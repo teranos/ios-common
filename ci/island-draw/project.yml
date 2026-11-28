@@ -12,7 +12,7 @@ packages:
     exactVersion: 9.32.0
   SacredError:
     url: https://github.com/teranos/sacred-error
-    revision: d8834c0089eb56c6ad0aae78b1d0406a2ca7011a
+    revision: f22fc765f6e2338c8617c3182ba87634648e6df0
 targets:
   IslandDraw:
     type: application

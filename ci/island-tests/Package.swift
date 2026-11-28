@@ -13,7 +13,7 @@ let package = Package(
     platforms: [.iOS("17.2")],
     dependencies: [
         .package(url: "https://github.com/getsentry/sentry-cocoa", exact: "9.32.0"),
-        .package(url: "https://github.com/teranos/sacred-error", revision: "7afcdfd0c060669ad7032f07467f61761a7fac39"),
+        .package(url: "https://github.com/teranos/sacred-error", revision: "f22fc765f6e2338c8617c3182ba87634648e6df0"),
     ],
     targets: [
         .target(
