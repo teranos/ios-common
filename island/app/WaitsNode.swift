@@ -312,7 +312,7 @@ private func seenAs(_ what: String) -> URLRequest? {
 
 // Asks the node at path, a path of its API, with what is sent there. Throws
 // 「[Opus 5.5] the SacredError of what the node answered when it did not do it.」
-func waitsNodeIsAsked(_ path: String, _ sent: [String: Any]) async throws {
+func waitsNodeIsAsked(_ path: String, _ sent: Any) async throws {
   // A path of the node's API and nothing else: what is asked never leaves the node.
   guard path.hasPrefix("/api/"), !path.contains(".."), !path.contains("//"), !path.contains("@") else {
     throw Island.failed("a press asked outside the node", "\(path) is no path of the node's", region: "node")
@@ -366,6 +366,7 @@ func waitsNodeIsAsked(_ path: String, _ sent: [String: Any]) async throws {
     }
   }
   guard (200..<300).contains(status) else {
-    throw Island.received("the node \(path)", said, hop: "the app pressed \(path) and was answered \(status)")
+    // 「[Opus 5.5] A node refuses a press as A2UI's error: received as one, passed on with this hop.」
+    throw Island.receivedA2UI("the node \(path)", said, hop: "the app pressed \(path) and was answered \(status)")
   }
 }

@@ -41,14 +41,26 @@ name `.island`, and its `Info.ios.plist` says `NSSupportsLiveActivities`.
 
 ## The node says, the app draws
 
-`WaitsAttributes` is decoded by the system from what the node sends (teranos/QNTX
-`server/phones.go`, `waitsOf` and `waitsShown`): the two are one shape, key for
-key, and a key one side has and the other lacks is a Live Activity that does
-not start. A node that is not QNTX's speaks the same: `/api/phones` takes the
-tokens, and a press asks a path under `/api/`.
+"and it should be A2UI native as well"
 
-A press is drawn as its mark and never as a word. `markOf` is the one place a
-press is given its mark.
+「[Opus 5.5] What stands is an A2UI v1.0 surface the node says, in the components of」
+「[Opus 5.5] [@teranos/elements' catalog](https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json):」
+「[Opus 5.5] a `Pill` whose title is what the island says, holding a `Roll` of `Approval`s or one」
+「[Opus 5.5] `Approval`. `WaitsAttributes.ContentState.a2ui` is its messages, a `createSurface` first;」
+「[Opus 5.5] `createSurface.metadata.due`, in seconds since 1970, is when it runs out.」
+「[Opus 5.5] `shared/Shown.swift` is what is drawn of it: the title, the first `Approval` not settled」
+「[Opus 5.5] with its checks and options, and the ones after it a line each. What it does not draw is」
+「[Opus 5.5] the island's Error, sent, and said where the title stands.」
+
+「[Opus 5.5] A press is A2UI's `action` (renderer_to_agent), POSTed to `/api/phones/action` on the」
+「[Opus 5.5] node that said the surface. A node that refuses it answers A2UI's `error` message, and」
+「[Opus 5.5] the island receives it as one (sacred-error's `receiveA2UI`).」
+
+「[Opus 5.5] A node that is not QNTX's speaks the same: `/api/phones` takes the tokens, and」
+「[Opus 5.5] `/api/phones/action` takes a press.」
+
+「[Opus 5.5] An option is drawn as its mark and never as a word: `mark`, else what it `means`.」
+「[Opus 5.5] `markOf` is the one place an option is given its mark.」
 
 ## The app's main is not this repo's
 

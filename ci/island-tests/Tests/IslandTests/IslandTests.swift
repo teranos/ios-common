@@ -16,8 +16,9 @@ final class EveryFailureIsASacredError: XCTestCase {
         XCTAssertEqual(error.why, "the network is down")
         XCTAssertEqual(error.severity, .warn)
         XCTAssertEqual(error.context, Context(surface: "island", region: "node"))
-        XCTAssertEqual(error.source, "swift")
-        XCTAssertTrue(error.id.hasPrefix("err-island-"))
+        // 「[Opus 5.5] The island's origin (sacred-error's Origin("island")) names its source and its ids.」
+        XCTAssertEqual(error.source, "island")
+        XCTAssertTrue(error.id.hasPrefix("island-"))
         XCTAssertTrue(error.location?.contains("IslandTests.swift") == true, "it does not say where it was made: \(String(describing: error.location))")
         XCTAssertFalse(error.at.isEmpty)
     }
@@ -72,25 +73,21 @@ final class APressAsksTheNodeAndNothingElse: XCTestCase {
 }
 
 final class APressIsDrawnAndHeld: XCTestCase {
-    // One mark for each kind of press, wherever it stands, and none mistaken for another.
-    func testEachPressHasItsOwnMark() {
-        let marks = ["approve", "delay", "cancel"].map(markOf)
-        XCTAssertEqual(Set(marks).count, 3)
-        XCTAssertEqual(markOf("approve"), "checkmark")
-        XCTAssertEqual(markOf("cancel"), "nosign")
-        XCTAssertEqual(markOf("something new"), "questionmark.square.dashed")
-    }
-
-    // What a press asks is one thing to compare, whatever order its fields were sent in.
-    func testWhatAPressAsksIsTheSameHoweverItWasSent() {
-        let one = WaitsPress(says: "cancel", does: "cancel", then: "canceled", path: "/api/collected/cancel",
-                             sent: ["to": "did:key:z6Mkbirch", "drawn": "abc"], armed: true)
-        var other = one
-        other.sent = ["drawn": "abc", "to": "did:key:z6Mkbirch"]
-        XCTAssertEqual(one.asks, other.asks)
-        XCTAssertEqual(one.asks, "/api/collected/cancel?drawn=abc&to=did:key:z6Mkbirch")
-        other.sent["drawn"] = "changed"
-        XCTAssertNotEqual(one.asks, other.asks, "a press drawn with other things asks the same")
+    // 「[Opus 5.5] What an option asks is drawn with the surface, the Approval, its title and the option:」
+    // 「[Opus 5.5] drawn with anything else, it asks something else.」
+    func testWhatAnOptionAsksChangesWithWhatWasDrawn() throws {
+        let said = try JSONDecoder().decode([JSON].self, from: Data("""
+            [{"version": "1.0", "createSurface": {"surfaceId": "s", "components": [
+              {"id": "root", "component": "Pill", "title": "t", "child": "a"},
+              {"id": "a", "component": "Approval", "title": "merge PR #27", "options": [{"label": "y"}, {"label": "n"}]}]}}]
+            """.utf8))
+        let surface = try Surface.of(said).get()
+        let lead = try XCTUnwrap(surface.shown.lead)
+        XCTAssertEqual(asksOf(surface, lead, 0), asksOf(surface, lead, 0))
+        XCTAssertNotEqual(asksOf(surface, lead, 0), asksOf(surface, lead, 1))
+        var retitled = lead
+        retitled.title = "merge PR #28"
+        XCTAssertNotEqual(asksOf(surface, lead, 0), asksOf(surface, retitled, 0), "an option drawn with another title asks the same")
     }
 
     // A second tap while the first is asked asks nothing: one press of one thing at a time.

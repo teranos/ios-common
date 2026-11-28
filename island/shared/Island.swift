@@ -85,6 +85,18 @@ enum Island {
     return error
   }
 
+  // "and it should be A2UI native as well"
+  /// 「[Opus 5.5] The same, where the other layer answers as A2UI v1.0's error message: received as」
+  /// 「[Opus 5.5] one (sacred-error's receiveA2UI), passed on with the island's one line, and sent.」
+  @discardableResult
+  static func receivedA2UI(
+    _ asked: String, _ answered: Data, hop: String, file: String = #fileID, line: Int = #line
+  ) -> SacredError {
+    let error = here.receiveA2UI(asked, answered, file: file, line: line).pass(hop)
+    send(error)
+    return error
+  }
+
   /// 「[Opus 5.5] What another layer threw, as the island's: a SacredError stays the one」
   /// 「[Opus 5.5] it is, and was sent when it was made; anything else is made one here,」
   /// 「[Opus 5.5] with what it said and what it is.」

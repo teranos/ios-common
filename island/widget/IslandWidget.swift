@@ -9,8 +9,8 @@ import WidgetKit
 // What waits on a person, drawn: the compact pill with the time left, the
 // view held open with what it is and its presses, and the lock screen. The
 // Mac's menu bar shows the same. Everything drawn is what the node said
-// (island/shared/WaitsAttributes.swift); a press is PressWaits
-// (island/shared/WaitsPress.swift).
+// 「[Opus 5.5] (island/shared/WaitsAttributes.swift), an A2UI surface read by island/shared/Shown.swift;」
+// a press is PressWaits (island/shared/WaitsPress.swift).
 //
 // Near-black surfaces, the app's own accent, the system monospace, the app's
 // mark and no emoji. Whose it is the widget's Info.plist says, written when
@@ -93,82 +93,127 @@ private struct TimeLeft: View {
   }
 }
 
-// The person's answers, each one a press that asks the node without the app being opened.
+// 「[Opus 5.5] The person's answers, an option each of the Approval that leads, each a press that asks the」
+// 「[Opus 5.5] node without the app being opened. What means no is drawn red: it is the one that cannot be undone.」
 @available(iOS 17.2, *)
 private struct Presses: View {
   let activity: String
-  let presses: [WaitsPress]
+  let surface: Surface
+  let lead: Waiting
 
   var body: some View {
     HStack(spacing: 8) {
-      ForEach(Array(presses.enumerated()), id: \.offset) { at, press in
-        Button(intent: PressWaits(activity: activity, press: at, asks: press.asks)) {
+      ForEach(Array(lead.options.enumerated()), id: \.offset) { at, option in
+        Button(intent: PressWaits(activity: activity, option: at, asks: asksOf(surface, lead, at))) {
           // A press is the system's own mark and no word: the word is what is read out for it.
-          Image(systemName: markOf(press.does))
+          Image(systemName: markOf(option))
             .font(.system(size: 18, weight: .semibold))
-            .foregroundColor(press.armed ? armedRed : .white)
+            .foregroundColor(option.means == "no" ? armedRed : .white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
             .background(raised)
             .clipShape(RoundedRectangle(cornerRadius: 9))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(press.says)
+        .accessibilityLabel(option.label)
       }
     }
   }
+}
+
+// 「[Opus 5.5] What the island draws, read once from what the node said: the surface and what is shown of」
+// 「[Opus 5.5] it, or why it is none. What is no surface, and what of one is not drawn, is the island's Error,」
+// 「[Opus 5.5] made and sent here, and said where the title would stand.」
+@available(iOS 17.2, *)
+private struct Read {
+  let surface: Surface?
+  let shown: Shown
+  let headline: String
+  let preview: String
+
+  init(_ state: WaitsAttributes.ContentState, title: String) {
+    switch state.surface {
+    case .success(let said):
+      surface = said
+      shown = said.shown
+      for what in shown.notDrawn {
+        Island.failed("the island does not draw all of what was said", what, region: "draw")
+      }
+    case .failure(let refused):
+      Island.failed("what the node said is no surface", refused.why, region: "draw")
+      surface = nil
+      shown = Shown(title: "", lead: nil, after: [], due: 0, notDrawn: [refused.why])
+    }
+    let said = state.told ?? (shown.title.isEmpty ? shown.notDrawn.first ?? "" : shown.title)
+    headline = title.isEmpty ? said : "\(said) \(title)"
+    // 「[Opus 5.5] The Pill's title says what leads; under it what the lead says, and a line for each after it.」
+    let lines = [shown.lead?.says ?? ""].filter { !$0.isEmpty } + shown.after
+    preview = lines.joined(separator: "\n")
+  }
+
+  var presses: Bool { surface != nil && shown.lead.map { !$0.options.isEmpty } == true }
+}
+
+// 「[Opus 5.5] When what stands runs out, for the compact island, which draws nothing else of it: where」
+// 「[Opus 5.5] it is no surface, the lock screen and the expanded island already said so.」
+@available(iOS 17.2, *)
+private func dueOf(_ state: WaitsAttributes.ContentState) -> Double {
+  if case .success(let said) = state.surface { return said.due }
+  return 0
 }
 
 @available(iOS 17.2, *)
 struct WaitsLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: WaitsAttributes.self) { context in
+      let read = Read(context.state, title: context.attributes.title)
       // The lock screen.
       VStack(alignment: .leading, spacing: 10) {
         HStack {
           (markDrawn + Text(" \(name) · \(context.attributes.kind)")).font(mono).foregroundColor(onDarkTertiary)
           Spacer()
-          TimeLeft(due: context.state.due, size: 13)
+          TimeLeft(due: read.shown.due, size: 13)
         }
         VStack(alignment: .leading, spacing: 3) {
-          Text("\(context.state.says) \(context.attributes.title)")
+          Text(read.headline)
             .font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
-          if !context.state.preview.isEmpty {
-            Text(context.state.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(4)
+          if !read.preview.isEmpty {
+            Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(4)
           }
         }
-        if !context.state.segments.isEmpty {
-          Segments(segments: context.state.segments, height: 5)
+        if let checks = read.shown.lead?.checks, !checks.isEmpty {
+          Segments(segments: checks, height: 5)
         }
-        if !context.state.presses.isEmpty {
-          Presses(activity: context.activityID, presses: context.state.presses)
+        if read.presses, context.state.asking != true, let surface = read.surface, let lead = read.shown.lead {
+          Presses(activity: context.activityID, surface: surface, lead: lead)
         }
       }
       .padding(16)
       .activityBackgroundTint(surface)
       .activitySystemActionForegroundColor(onDark)
     } dynamicIsland: { context in
-      DynamicIsland {
+      let read = Read(context.state, title: context.attributes.title)
+      return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
           markDrawn.font(.system(size: 16, design: .monospaced)).foregroundColor(accent)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          TimeLeft(due: context.state.due, size: 15)
+          TimeLeft(due: read.shown.due, size: 15)
         }
         DynamicIslandExpandedRegion(.center) {
-          Text("\(context.state.says) \(context.attributes.title)")
+          Text(read.headline)
             .font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1)
         }
         DynamicIslandExpandedRegion(.bottom) {
           VStack(alignment: .leading, spacing: 8) {
-            if !context.state.preview.isEmpty {
-              Text(context.state.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(3)
+            if !read.preview.isEmpty {
+              Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(3)
             }
-            if !context.state.segments.isEmpty {
-              Segments(segments: context.state.segments, height: 4)
+            if let checks = read.shown.lead?.checks, !checks.isEmpty {
+              Segments(segments: checks, height: 4)
             }
-            if !context.state.presses.isEmpty {
-              Presses(activity: context.activityID, presses: context.state.presses)
+            if read.presses, context.state.asking != true, let surface = read.surface, let lead = read.shown.lead {
+              Presses(activity: context.activityID, surface: surface, lead: lead)
             }
           }
         }
@@ -176,7 +221,7 @@ struct WaitsLiveActivity: Widget {
         markDrawn.font(.system(size: 14, design: .monospaced)).foregroundColor(accent)
       } compactTrailing: {
         // Hours, minutes and seconds in the compact island: drawn whole, and smaller where it would be cut.
-        TimeLeft(due: context.state.due, size: 13)
+        TimeLeft(due: dueOf(context.state), size: 13)
           .lineLimit(1)
           .minimumScaleFactor(0.75)
           .frame(maxWidth: 64)
