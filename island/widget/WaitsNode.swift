@@ -6,7 +6,7 @@ import SacredError
 // asking of the node stands (island/app/WaitsNode.swift), so that the press
 // 「[Opus 5.5] compiles here too. A press that did run here is a failure, and is sent.」
 
-func waitsNodeIsAsked(_ path: String, _ sent: [String: Any]) async throws {
+func waitsNodeIsAsked(_ path: String, _ sent: Any) async throws {
   throw Island.failed(
     "a press ran in the widget", "\(path) is asked from the app's process, and this is the widget's", region: "press")
 }

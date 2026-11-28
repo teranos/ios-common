@@ -8,12 +8,10 @@ import SacredError
 // runs it in the app's process, and it asks the node what the press says to
 // ask, in the session the app is in: no token is made for it.
 //
-// It is named by the activity it was pressed on, the place of the press among
-// its presses, and what that press asked when it was drawn. What it asks is
-// read from what the activity shows now, for the node said it, and it is
-// asked only when that is still what was drawn: the node may have moved what
-// stands between the drawing and the press, and a press never asks what the
-// person did not see.
+// 「[Opus 5.5] It is named by the activity it was pressed on, the Approval and the option pressed, and」
+// 「[Opus 5.5] what that option asked when it was drawn. What it sends is A2UI's action, made from what the」
+// 「[Opus 5.5] activity shows now, and only when that is still what was drawn: the node may have moved what」
+// 「[Opus 5.5] stands between the drawing and the press, and a press never asks what the person did not see.」
 @available(iOS 17.2, *)
 struct PressWaits: LiveActivityIntent {
   static var title: LocalizedStringResource = "Answer what waits"
@@ -22,17 +20,17 @@ struct PressWaits: LiveActivityIntent {
   @Parameter(title: "What waits")
   var activity: String
 
-  @Parameter(title: "The press")
-  var press: Int
+  @Parameter(title: "The option")
+  var option: Int
 
   @Parameter(title: "What it asks")
   var asks: String
 
   init() {}
 
-  init(activity: String, press: Int, asks: String) {
+  init(activity: String, option: Int, asks: String) {
     self.activity = activity
-    self.press = press
+    self.option = option
     self.asks = asks
   }
 
@@ -52,15 +50,29 @@ struct PressWaits: LiveActivityIntent {
       return .result()
     }
     let shown = stands.content.state
-    guard shown.presses.indices.contains(press), shown.presses[press].asks == asks else {
+    let surface: Surface
+    switch shown.surface {
+    case .success(let said): surface = said
+    case .failure(let refused):
+      Island.failed("a press found no surface", refused.why, region: "press")
+      return .result()
+    }
+    guard let lead = surface.shown.lead, lead.options.indices.contains(option),
+      asksOf(surface, lead, option) == asks
+    else {
       // What stands changed under the finger: nothing is asked, and it says so.
       await waitsIsHeard("press-not-done it-changed of=\(stands.attributes.waits) asked=\(asks)")
       var changed = shown
-      changed.says = "it changed: press again"
+      changed.told = "it changed: press again"
       await stands.update(ActivityContent(state: changed, staleDate: nil))
       return .result()
     }
-    let pressed = shown.presses[press]
+    let pressed = lead.options[option]
+    guard let action = surface.action(lead, pressed, at: Date()) else {
+      Island.failed(
+        "a press has nothing to send", "\(lead.id) of \(surface.id) names no action event", region: "press")
+      return .result()
+    }
     // One press of one thing at a time: a second tap before the first is
     // answered asks the node nothing.
     guard PressesInHand.take(activity) else {
@@ -68,38 +80,48 @@ struct PressWaits: LiveActivityIntent {
       return .result()
     }
     defer { PressesInHand.give(activity) }
-    await waitsIsHeard("pressed \(pressed.does) of=\(stands.attributes.waits)")
+    await waitsIsHeard("pressed \(pressed.label) of=\(stands.attributes.waits)")
 
     // Pressed: nothing more is pressed while the node is asked.
     var asking = shown
-    asking.presses = []
-    asking.says = pressed.says + "…"
+    asking.asking = true
+    asking.told = pressed.label + "…"
     await stands.update(ActivityContent(state: asking, staleDate: nil))
 
     do {
-      try await waitsNodeIsAsked(pressed.path, pressed.sent)
-      await waitsIsHeard("press-done \(pressed.does) of=\(stands.attributes.waits)")
-      // Done: it says what became of it and leaves. What was delayed leaves at
-      // once, for it is not over: the node starts it again for the wait
-      // before its new time. What was sent or canceled leaves in a minute.
+      try await waitsNodeIsAsked(actionPath, action.foundation)
+      await waitsIsHeard("press-done \(pressed.label) of=\(stands.attributes.waits)")
+      // 「[Opus 5.5] Done: it says what became of it and leaves. What was put later leaves at once, for it is」
+      // 「[Opus 5.5] not over: the node starts it again before its new time. Anything else leaves in a minute,」
+      // 「[Opus 5.5] or stands as the node says next.」
       // "WHEN DELAY CANT WE MAKE IT BE DISMISSED UNTIL ITS TIME TO SHOW AGAIN /"
       var done = asking
-      done.says = pressed.then
-      done.due = 0
+      done.told = pressed.says
       await stands.end(
         ActivityContent(state: done, staleDate: nil),
-        dismissalPolicy: pressed.does == "delay" ? .immediate : .after(Date().addingTimeInterval(60)))
+        dismissalPolicy: pressed.mark == "later" ? .immediate : .after(Date().addingTimeInterval(60)))
     } catch {
       // Not done: it says so. What the node said meanwhile stands; where it
-      // said nothing, the presses are there to press again.
+      // said nothing, the options are there to press again.
       let failure = Island.failed("a press was not done", from: error, region: "press")
-      await waitsIsHeard("press-not-done \(pressed.does) of=\(stands.attributes.waits): \(failure.title)")
+      await waitsIsHeard("press-not-done \(pressed.label) of=\(stands.attributes.waits): \(failure.title)")
       var failed = stands.content.state == asking ? shown : stands.content.state
-      failed.says = "\(pressed.says) was not done: \(failure.title)"
+      failed.asking = nil
+      failed.told = "\(pressed.label) was not done: \(failure.title)"
       await stands.update(ActivityContent(state: failed, staleDate: nil))
     }
     return .result()
   }
+}
+
+/// 「[Opus 5.5] Where every island's press is sent: A2UI's action, to the node that said the surface.」
+let actionPath = "/api/phones/action"
+
+/// 「[Opus 5.5] What a press of `option` on `lead` asks, as one thing to compare: the surface, the Approval,」
+/// 「[Opus 5.5] what it is titled and the option. Drawn with anything else, it asks something else.」
+func asksOf(_ surface: Surface, _ lead: Waiting, _ option: Int) -> String {
+  let label = lead.options.indices.contains(option) ? lead.options[option].label : ""
+  return [surface.id, lead.id, lead.title, label].joined(separator: "\u{1f}")
 }
 
 // What is being asked of the node now, by the activity it was pressed on.
@@ -117,12 +139,5 @@ enum PressesInHand {
     turn.lock()
     asking.remove(activity)
     turn.unlock()
-  }
-}
-
-extension WaitsPress {
-  // What the press asks of the node, as one thing to compare: the path, and what is sent there.
-  var asks: String {
-    path + "?" + sent.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "&")
   }
 }

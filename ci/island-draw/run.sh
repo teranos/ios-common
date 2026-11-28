@@ -21,6 +21,11 @@ sleep 5
 mkdir -p seen
 xcrun simctl io "$UDID" screenshot seen/island.png
 xcrun simctl spawn "$UDID" log show --last 5m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/log.txt
+# 「[Opus 5.5] Everything the app's and the island's processes said, and how each ended where it」
+# 「[Opus 5.5] crashed, kept beside the screenshot: an app that says nothing is otherwise a guess.」
+xcrun simctl spawn "$UDID" log show --last 5m --style compact \
+  --predicate 'process == "IslandDraw" OR process == "IslandWidget" OR eventMessage CONTAINS "islanddraw"' > seen/process.txt
+cp "$HOME"/Library/Logs/DiagnosticReports/Island*.ips seen/ 2>/dev/null || echo "no crash report of the app or the island" > seen/crashes.txt
 grep -F "DRAW" seen/log.txt
 
 grep -q -F "DRAW started" seen/log.txt

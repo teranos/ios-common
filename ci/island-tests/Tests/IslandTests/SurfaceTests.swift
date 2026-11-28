@@ -1,0 +1,142 @@
+// "and it should be A2UI native as well"
+//
+// 「[Opus 5.5] What the island reads of an A2UI surface, and the action a press of it sends: the surface is」
+// 「[Opus 5.5] said as laye and the web say it, in @teranos/elements' catalog (a Pill holding a Roll of」
+// 「[Opus 5.5] Approvals), and nothing of it needs a phone to be proven.」
+
+import Foundation
+import XCTest
+
+@testable import Island
+
+private func messages(_ text: String) throws -> [JSON] {
+  try JSONDecoder().decode([JSON].self, from: Data(text.utf8))
+}
+
+// 「[Opus 5.5] What waits on a person, as the catalog's instructions say it: one Pill, a Roll, an Approval each.」
+private let waits = """
+  [{"version": "1.0", "createSurface": {
+    "surfaceId": "laye/waits-on/birch",
+    "catalogId": "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json",
+    "metadata": {"due": 1795000000},
+    "dataModel": {"title": "2 wait", "first": {}},
+    "components": [
+      {"id": "root", "component": "Pill", "title": {"@path": "/title"}, "child": "roll"},
+      {"id": "roll", "component": "Roll", "children": ["first", "second"]},
+      {"id": "first", "component": "Approval", "title": "Alder: merge PR #27", "says": "the pond is drained",
+       "checks": [{"name": "build", "state": "done"}, {"name": "tests", "state": "running"}],
+       "options": [
+         {"label": "send now", "means": "yes"},
+         {"label": "delay", "mark": "later"},
+         {"label": "cancel", "means": "no", "steps": [{"says": "canceled", "settles": "now"}]}],
+       "value": {"@path": "/first"},
+       "action": {"event": {"name": "decided", "context": {"collection": "a", "stands": {"@path": "/first"}}}}},
+      {"id": "second", "component": "Approval", "title": "Hazel: deploy k",
+       "options": [{"label": "approve", "means": "yes"}, {"label": "deny", "means": "no"}],
+       "action": {"event": {"name": "decided"}}}
+    ]}}]
+  """
+
+final class ASurfaceIsReadAsItsMessagesSay: XCTestCase {
+  func testWhatWaitsIsTheTitleTheLeadAndALineForEachAfter() throws {
+    let surface = try Surface.of(messages(waits)).get()
+    let shown = surface.shown
+    XCTAssertEqual(shown.title, "2 wait")
+    XCTAssertEqual(shown.lead?.title, "Alder: merge PR #27")
+    XCTAssertEqual(shown.lead?.says, "the pond is drained")
+    XCTAssertEqual(shown.lead?.checks, [WaitsSegment(name: "build", state: "done"), WaitsSegment(name: "tests", state: "running")])
+    XCTAssertEqual(shown.lead?.options.map(\.label), ["send now", "delay", "cancel"])
+    XCTAssertEqual(shown.after, ["Hazel: deploy k"])
+    XCTAssertEqual(shown.due, 1_795_000_000)
+    XCTAssertEqual(shown.notDrawn, [])
+  }
+
+  func testWhatTheDataModelIsToldAfterIsWhatIsDrawn() throws {
+    var said = try messages(waits)
+    said.append(contentsOf: try messages("""
+      [{"version": "1.0", "updateDataModel": {"surfaceId": "laye/waits-on/birch", "path": "/title", "value": "1 waits"}}]
+      """))
+    XCTAssertEqual(try Surface.of(said).get().shown.title, "1 waits")
+  }
+
+  func testASettledApprovalNoLongerLeads() throws {
+    var said = try messages(waits)
+    said.append(contentsOf: try messages("""
+      [{"version": "1.0", "updateComponents": {"surfaceId": "laye/waits-on/birch", "components": [
+        {"id": "first", "component": "Approval", "title": "Alder: merge PR #27", "settled": true,
+         "options": [{"label": "a"}, {"label": "b"}]}]}}]
+      """))
+    let shown = try Surface.of(said).get().shown
+    XCTAssertEqual(shown.lead?.title, "Hazel: deploy k")
+    XCTAssertEqual(shown.after, ["Alder: merge PR #27"])
+  }
+
+  func testWhatIsNoSurfaceSaysWhy() throws {
+    let refused: [(String, String)] = [
+      ("[]", "no message creates a surface"),
+      (#"[{"version": "0.9", "createSurface": {"surfaceId": "s"}}]"#, "message 0 is no A2UI 1.0 message"),
+      (#"[{"version": "1.0", "updateDataModel": {"surfaceId": "s", "value": 1}}]"#, "message 0 comes before the surface is created"),
+      (#"[{"version": "1.0", "createSurface": {"surfaceId": "s"}}, {"version": "1.0", "updateDataModel": {"surfaceId": "t", "value": 1}}]"#,
+       "message 1 updates another surface's data"),
+    ]
+    for (said, why) in refused {
+      XCTAssertEqual(Surface.of(try messages(said)), .failure(NoSurface(why: why)), said)
+    }
+  }
+
+  // 「[Opus 5.5] What the island does not draw is said, and what is around it is drawn.」
+  func testWhatIsNotDrawnIsSaid() throws {
+    let said = try messages("""
+      [{"version": "1.0", "createSurface": {"surfaceId": "s", "components": [
+        {"id": "root", "component": "Pill", "title": "t", "child": "roll"},
+        {"id": "roll", "component": "Roll", "children": ["a", "b"]},
+        {"id": "a", "component": "Table"},
+        {"id": "b", "component": "Approval", "title": "drawn", "options": [{"label": "y"}, {"label": "n"}]}]}}]
+      """)
+    let shown = try Surface.of(said).get().shown
+    XCTAssertEqual(shown.notDrawn, ["a is Table, not an Approval"])
+    XCTAssertEqual(shown.lead?.title, "drawn")
+  }
+}
+
+final class APressIsA2UIsAction: XCTestCase {
+  func testAPressWritesWhatStandsAndSendsTheContextReadThen() throws {
+    let surface = try Surface.of(messages(waits)).get()
+    let lead = try XCTUnwrap(surface.shown.lead)
+    let cancel = try XCTUnwrap(lead.options.last)
+    let at = Date(timeIntervalSince1970: 1_795_000_000)
+    let action = try XCTUnwrap(surface.action(lead, cancel, at: at))
+    XCTAssertEqual(action["version"], .string("1.0"))
+    let said = try XCTUnwrap(action["action"])
+    XCTAssertEqual(said["name"], .string("decided"))
+    XCTAssertEqual(said["surfaceId"], .string("laye/waits-on/birch"))
+    XCTAssertEqual(said["sourceComponentId"], .string("first"))
+    XCTAssertEqual(said["timestamp"], .string("2026-11-18T11:06:40Z"))
+    XCTAssertEqual(said["context"]?["collection"], .string("a"))
+    XCTAssertEqual(
+      said["context"]?["stands"],
+      .object(["option": .string("cancel"), "says": .string("canceled"), "settles": .string("now")]))
+  }
+
+  func testAnApprovalWithNoEventSendsNothing() throws {
+    let said = try messages("""
+      [{"version": "1.0", "createSurface": {"surfaceId": "s", "components": [
+        {"id": "root", "component": "Pill", "title": "t", "child": "a"},
+        {"id": "a", "component": "Approval", "title": "x", "options": [{"label": "y"}, {"label": "n"}]}]}}]
+      """)
+    let surface = try Surface.of(said).get()
+    let lead = try XCTUnwrap(surface.shown.lead)
+    XCTAssertNil(surface.action(lead, lead.options[0], at: Date()))
+  }
+
+  // 「[Opus 5.5] One mark for each kind of option, and none mistaken for another.」
+  func testEachOptionHasItsOwnMark() {
+    let of = { (mark: String?, means: String?) in markOf(Option(label: "", means: means, mark: mark, says: "")) }
+    XCTAssertEqual(of(nil, "yes"), "checkmark")
+    XCTAssertEqual(of(nil, "no"), "nosign")
+    XCTAssertEqual(of("later", nil), "clock.arrow.circlepath")
+    XCTAssertEqual(of("merge", "yes"), "arrow.triangle.merge")
+    XCTAssertEqual(of(nil, nil), "questionmark.square.dashed")
+    XCTAssertEqual(Set(["yes", "no", "merge", "later"].map { of($0, nil) }).count, 4)
+  }
+}
