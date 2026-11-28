@@ -44,6 +44,36 @@ final class EveryFailureIsASacredError: XCTestCase {
     }
 }
 
+// "i want A2UI typed sacred error throught the call chain from where it starts to whre it ends"
+// 「[Opus 5.5] What the node answers a press it did not do with leaves the island as it came, A2UI's code」
+// 「[Opus 5.5] and every hop's line in it, with the island's one line after them.」
+final class ANodesErrorCrossesTheIslandWhole: XCTestCase {
+    func testWhatTheNodeAnsweredIsReceivedWholeAndPassedWithTheIslandsLine() throws {
+        let made = Origin("laye").make(
+            What(
+                severity: .warn, context: Context(surface: "collected"), title: "nothing waits for did:key:zA at this laye",
+                why: "", code: Code(domain: "a2ui.org", reason: "EXECUTION_ERROR")))
+            .pass("laye did what google:1 asked of what waits for did:key:zA")
+            .pass("laye took google:1's cancel on laye/waits from the island")
+        let answered = try JSONEncoder().encode(made)
+        let out = Island.received(
+            "the node /api/phones/action", answered, hop: "the app pressed /api/phones/action and was answered 409")
+        XCTAssertEqual(out.title, "nothing waits for did:key:zA at this laye")
+        XCTAssertEqual(out.source, "laye")
+        XCTAssertEqual(out.code, Code(domain: "a2ui.org", reason: "EXECUTION_ERROR"))
+        XCTAssertEqual(
+            out.trace,
+            [
+                "laye did what google:1 asked of what waits for did:key:zA",
+                "laye took google:1's cancel on laye/waits from the island",
+                "the app pressed /api/phones/action and was answered 409",
+            ])
+        // 「[Opus 5.5] Kept on the activity as JSON and read back, it is the same Error.」
+        let kept = try JSONDecoder().decode(JSON.self, from: JSONEncoder().encode(out))
+        XCTAssertEqual(try JSONDecoder().decode(SacredError.self, from: JSONEncoder().encode(kept)), out)
+    }
+}
+
 final class APressAsksTheNodeAndNothingElse: XCTestCase {
     func testAPathOutsideTheNodesAPIIsRefused() async {
         for path in ["/auth/logout", "/api/../auth/logout", "/api//evil", "https://evil.example/api/x", "/api/x@evil"] {

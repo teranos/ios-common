@@ -366,7 +366,9 @@ func waitsNodeIsAsked(_ path: String, _ sent: Any) async throws {
     }
   }
   guard (200..<300).contains(status) else {
-    // 「[Opus 5.5] A node refuses a press as A2UI's error: received as one, passed on with this hop.」
-    throw Island.receivedA2UI("the node \(path)", said, hop: "the app pressed \(path) and was answered \(status)")
+    // "i want A2UI typed sacred error throught the call chain from where it starts to whre it ends"
+    // 「[Opus 5.5] The node answers with its Error whole, A2UI's code in it: received as it was made, and」
+    // 「[Opus 5.5] passed on with this hop.」
+    throw Island.received("the node \(path)", said, hop: "the app pressed \(path) and was answered \(status)")
   }
 }

@@ -44,9 +44,11 @@ struct PressWaits: LiveActivityIntent {
       await waitsIsHeard("press-not-done nothing-stands-as \(activity) asked=\(asks)")
       // 「[Opus 5.5] Nothing stands to show it on, and a press that throws is let go of by」
       // 「[Opus 5.5] the system: it is sent, and the press ends.」
-      Island.failed(
-        "a press found nothing standing", "pressed \(asks) on \(activity), which no longer stands here",
-        region: "press")
+      await nowhereToShow(
+        Island.failed(
+          "a press found nothing standing", "pressed \(asks) on \(activity), which no longer stands here",
+          region: "press"),
+        because: "the activity it was pressed on no longer stands")
       return .result()
     }
     let shown = stands.content.state
@@ -54,7 +56,7 @@ struct PressWaits: LiveActivityIntent {
     switch shown.surface {
     case .success(let said): surface = said
     case .failure(let refused):
-      Island.failed("a press found no surface", refused.why, region: "press")
+      await shows(Island.failed("a press found no surface", refused.why, region: "press"), on: stands, over: shown)
       return .result()
     }
     guard let lead = surface.shown.lead, lead.options.indices.contains(option),
@@ -62,21 +64,29 @@ struct PressWaits: LiveActivityIntent {
     else {
       // What stands changed under the finger: nothing is asked, and it says so.
       await waitsIsHeard("press-not-done it-changed of=\(stands.attributes.waits) asked=\(asks)")
-      var changed = shown
-      changed.told = "it changed: press again"
-      await stands.update(ActivityContent(state: changed, staleDate: nil))
+      let changed = Island.failed(
+        "it changed under your finger: press again",
+        "pressed \(asks) on \(stands.attributes.waits), and what stands now asks something else",
+        region: "press", severity: .warn)
+      await shows(changed, on: stands, over: shown)
       return .result()
     }
     let pressed = lead.options[option]
     guard let action = surface.action(lead, pressed, at: Date()) else {
-      Island.failed(
+      let nothing = Island.failed(
         "a press has nothing to send", "\(lead.id) of \(surface.id) names no action event", region: "press")
+      await shows(nothing, on: stands, over: shown)
       return .result()
     }
     // One press of one thing at a time: a second tap before the first is
     // answered asks the node nothing.
     guard PressesInHand.take(activity) else {
       await waitsIsHeard("press-not-done already-asking of=\(stands.attributes.waits)")
+      await nowhereToShow(
+        Island.failed(
+          "a second press was not asked", "\(stands.attributes.waits) is being asked already", region: "press",
+          severity: .info),
+        because: "the press being asked is what stands drawn")
       return .result()
     }
     defer { PressesInHand.give(activity) }
@@ -105,13 +115,37 @@ struct PressWaits: LiveActivityIntent {
       // 「[Fable 5.2, Opus 5.5] said nothing, the options are there to press again.」
       let failure = Island.failed("a press was not done", from: error, region: "press")
       await waitsIsHeard("press-not-done \(pressed.label) of=\(stands.attributes.waits): \(failure.title)")
-      var failed = stands.content.state == asking ? shown : stands.content.state
-      failed.asking = nil
-      failed.told = "\(pressed.label) was not done: \(failure.title)"
-      await stands.update(ActivityContent(state: failed, staleDate: nil))
+      await shows(failure, on: stands, over: stands.content.state == asking ? shown : stands.content.state)
     }
     return .result()
   }
+}
+
+// "observability doesnt start at sentry, or OTEL, it starts at the user experience"
+// "and pressing it sould open up the bigger one on the laye app. the bigger expanded full callchain error"
+/// 「[Opus 5.5] A press not done, shown where it was pressed: its title over what stands, and the」
+/// 「[Opus 5.5] whole Error kept on the activity, which a tap opens in the app (IslandWidget, errorURL).」
+@available(iOS 17.2, *)
+func shows(_ failure: SacredError, on stands: Activity<WaitsAttributes>, over state: WaitsAttributes.ContentState)
+  async
+{
+  var failed = state
+  failed.asking = nil
+  failed.told = failure.title
+  do {
+    failed.failure = try JSONDecoder().decode(JSON.self, from: JSONEncoder().encode(failure))
+  } catch {
+    // 「[Opus 5.5] Its title still stands; that it could not be kept whole is sent too.」
+    Island.failed("a press's Error was not kept on the island", from: error, region: "press")
+  }
+  await stands.update(ActivityContent(state: failed, staleDate: nil))
+}
+
+/// 「[Opus 5.5] A press's Error with nowhere to be drawn: sent when it was made, and why it is not drawn」
+/// 「[Opus 5.5] said to the node as a step, by its id. The island's wall lets an Error a press makes reach」
+/// 「[Opus 5.5] only this or shows.」
+func nowhereToShow(_ failure: SacredError, because why: String) async {
+  await waitsIsHeard("not-drawn \(failure.id) \(failure.title): \(why)")
 }
 
 /// 「[Opus 5.5] Where every island's press is sent: A2UI's action, to the node that said the surface.」
