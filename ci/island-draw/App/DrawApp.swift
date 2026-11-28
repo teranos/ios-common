@@ -7,7 +7,7 @@ import os
 // 「[Opus 5.5] island.rs says it: a Pill holding a Roll, one Approval with three options waiting first and」
 // 「[Opus 5.5] one after it.」
 // Each step is said in the system log, where run.sh reads it.
-private let said = Logger(subsystem: "nl.abcd.islanddraw", category: "draw")
+private let said = Logger(subsystem: "nl.sbvh.islanddraw", category: "draw")
 
 private func waiting(due: Double) -> String {
   """
