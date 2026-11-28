@@ -6,7 +6,7 @@ import Foundation
 // 「[Opus 5.5] Approval. What it does not draw is said in place, in `notDrawn`, for the widget to make an」
 // 「[Opus 5.5] Error of.」
 
-/// One part of what waits, and the state it is drawn in: waiting, running, done or failed.
+/// 「[Fable 5.2, Opus 5.5] One part of what waits, and the state it is drawn in: waiting, running, done or failed.」
 struct WaitsSegment: Codable, Hashable {
   var name: String
   var state: String
@@ -15,11 +15,11 @@ struct WaitsSegment: Codable, Hashable {
 /// 「[Opus 5.5] One option of an Approval, as it is drawn and what a press of it writes.」
 struct Option: Hashable {
   var label: String
-  /// yes, no, or neither.
+  /// 「[Fable 5.2, Opus 5.5] yes, no, or neither.」
   var means: String?
-  /// yes, no, merge or later: drawn in place of the label.
+  /// 「[Fable 5.2, Opus 5.5] yes, no, merge or later: drawn in place of the label.」
   var mark: String?
-  /// What its first press says it does, and how that settles.
+  /// 「[Fable 5.2, Opus 5.5] What its first press says it does, and how that settles.」
   var says: String
   var settles: String?
 }
@@ -34,7 +34,7 @@ struct Waiting: Hashable {
   /// 「[Opus 5.5] The A2UI action a press sends: its event's name and context, unresolved.」
   var event: String?
   var context: [String: JSON]
-  /// Where what now stands is written at a press.
+  /// 「[Fable 5.2, Opus 5.5] Where what now stands is written at a press.」
   var value: String?
 }
 
