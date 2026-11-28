@@ -10,7 +10,7 @@ import Foundation
 // 「[Opus 5.5] Approval's checks and options. A press is A2UI's action, sent to the node. Nothing here is」
 // 「[Opus 5.5] shaped by hand for one node: laye and QNTX say the same surface.」
 
-/// A JSON value, as A2UI's messages and data model are.
+/// 「[Fable 5.2, Opus 5.5] A JSON value, as A2UI's messages and data model are.」
 enum JSON: Codable, Hashable {
   case null
   case bool(Bool)
@@ -83,7 +83,7 @@ enum JSON: Codable, Hashable {
     return nil
   }
 
-  /// As Foundation's JSON, for what is sent.
+  /// 「[Fable 5.2, Opus 5.5] As Foundation's JSON, for what is sent.」
   var foundation: Any {
     switch self {
     case .null: return NSNull()
@@ -96,7 +96,7 @@ enum JSON: Codable, Hashable {
   }
 }
 
-/// The catalog the island draws: @teranos/elements' own.
+/// 「[Fable 5.2, Opus 5.5] The catalog the island draws: @teranos/elements' own.」
 let elementsCatalog = "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json"
 
 /// 「[Opus 5.5] One A2UI surface, as its messages left it: its components by id and its data model.」
