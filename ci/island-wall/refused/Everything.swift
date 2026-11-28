@@ -18,3 +18,12 @@ func everything(_ maybe: Int?, _ some: Any) throws {
   preconditionFailure("x")
   _ = (a, b, c, d)
 }
+
+// 「[Opus 5.5] A press that makes an Error and only sends it, and one that keeps it and shows it nowhere.」
+struct APress {
+  func perform() {
+    Island.failed("a press was not done", "it was only sent", region: "press")
+    let kept = Island.received("the node", Data(), hop: "the app pressed")
+    _ = kept
+  }
+}

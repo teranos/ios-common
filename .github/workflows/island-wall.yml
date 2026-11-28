@@ -14,7 +14,7 @@
         },
         {
           "name": "The wall refuses every way it is to refuse",
-          "run": "set +e\n.build/release/island-wall refused > refused.txt\nstatus=$?\nset -e\ncat refused.txt\ntest \"$status\" -eq 1\ntail -1 refused.txt | grep -q -F \"1 files read, 11 refused\"\n",
+          "run": "set +e\n.build/release/island-wall refused > refused.txt\nstatus=$?\nset -e\ncat refused.txt\ntest \"$status\" -eq 1\ntail -1 refused.txt | grep -q -F \"1 files read, 13 refused\"\n",
           "working-directory": "ci/island-wall"
         },
         {

@@ -154,6 +154,32 @@ private struct Read {
   var presses: Bool { surface != nil && shown.lead.map { !$0.options.isEmpty } == true }
 }
 
+// "and pressing it sould open up the bigger one on the laye app. the bigger expanded full callchain error"
+// 「[Opus 5.5] Where a tap on a press not done opens the app: <scheme>://error?e=<the Error, base64url>, the」
+// 「[Opus 5.5] scheme the app names first in its Info.plist. The widget is in the app's PlugIns, so the app's」
+// 「[Opus 5.5] bundle is two up from its own. No Error, no link; an app that names no scheme is the island's Error.」
+@available(iOS 17.2, *)
+private func errorURL(_ state: WaitsAttributes.ContentState) -> URL? {
+  guard let failure = state.failure else { return nil }
+  let app = Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent())
+  let types = app?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
+  guard let scheme = types?.first.flatMap({ ($0["CFBundleURLSchemes"] as? [String])?.first }) else {
+    Island.failed(
+      "a press's Error cannot be opened in the app", "the app's Info.plist names no URL scheme", region: "draw")
+    return nil
+  }
+  let whole: Data
+  do {
+    whole = try JSONEncoder().encode(failure)
+  } catch {
+    Island.failed("a press's Error cannot be opened in the app", from: error, region: "draw")
+    return nil
+  }
+  let said = whole.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+    .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+  return URL(string: "\(scheme)://error?e=\(said)")
+}
+
 // 「[Opus 5.5] When what stands runs out, for the compact island, which draws nothing else of it: where」
 // 「[Opus 5.5] it is no surface, the lock screen and the expanded island already said so.」
 @available(iOS 17.2, *)
@@ -191,6 +217,7 @@ struct WaitsLiveActivity: Widget {
       .padding(16)
       .activityBackgroundTint(surface)
       .activitySystemActionForegroundColor(onDark)
+      .widgetURL(errorURL(context.state))
     } dynamicIsland: { context in
       let read = Read(context.state, title: context.attributes.title)
       return DynamicIsland {
@@ -228,6 +255,7 @@ struct WaitsLiveActivity: Widget {
       } minimal: {
         markDrawn.font(.system(size: 13, design: .monospaced)).foregroundColor(accent)
       }
+      .widgetURL(errorURL(context.state))
     }
   }
 }

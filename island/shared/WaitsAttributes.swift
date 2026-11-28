@@ -19,6 +19,10 @@ struct WaitsAttributes: ActivityAttributes {
     var told: String?
     // 「[Opus 5.5] While a press is asked nothing more is pressed.」
     var asking: Bool?
+    // "and pressing it sould open up the bigger one on the laye app. the bigger expanded full callchain error"
+    // 「[Opus 5.5] The whole Error of the press that was not done, as sacred-error writes it: a tap opens it in」
+    // 「[Opus 5.5] the app. The node never says it, and it is gone with the next thing the node says.」
+    var failure: JSON?
   }
 
   // What it is on the node: collected/ and an agent's DID after it.

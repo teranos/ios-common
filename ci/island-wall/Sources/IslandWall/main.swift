@@ -70,6 +70,24 @@ final class Wall: SyntaxVisitor {
         return .visitChildren
     }
 
+    // "and dropping the error, you need to make it forbidden in this interpretation of what a live activity is"
+    // "observability doesnt start at sentry, or OTEL, it starts at the user experience"
+    //
+    // 「[Opus 5.5] A press is a person's thumb on the Live Activity, and what it did not do is shown there.」
+    // 「[Opus 5.5] In a press (a func perform), every Error the island makes or receives (Island.failed,」
+    // 「[Opus 5.5] Island.received, Island.receivedA2UI) is handed to shows(...), which draws it over what」
+    // 「[Opus 5.5] stands and keeps it whole for the app, or to nowhereToShow(...), which says why nothing」
+    // 「[Opus 5.5] stands to draw it on. Made and only sent, it is refused: Sentry is not where a person looks.」
+    override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+        guard node.name.text == "perform", let body = node.body else { return .visitChildren }
+        let press = Press(viewMode: .sourceAccurate)
+        press.walk(body)
+        for made in press.made where !press.reaches(made) {
+            refuse(made, "an Error a press made or received is not shown: hand it to shows(...), or to nowhereToShow(...) with why")
+        }
+        return .visitChildren
+    }
+
     // What is printed reaches no one: a phone has no console.
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
         if let called = node.calledExpression.as(DeclReferenceExprSyntax.self) {
@@ -83,6 +101,53 @@ final class Wall: SyntaxVisitor {
             }
         }
         return .visitChildren
+    }
+}
+
+/// 「[Opus 5.5] One press's body, read: each Error it makes or receives, and the names handed on to be shown.」
+final class Press: SyntaxVisitor {
+    static let makers: Set<String> = ["failed", "received", "receivedA2UI"]
+    static let showers: Set<String> = ["shows", "nowhereToShow"]
+    var made: [FunctionCallExprSyntax] = []
+    var shown: Set<String> = []
+
+    override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        if let member = node.calledExpression.as(MemberAccessExprSyntax.self),
+            member.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == "Island",
+            Press.makers.contains(member.declName.baseName.text)
+        {
+            made.append(node)
+        }
+        if Press.showers.contains(Press.name(of: node) ?? ""),
+            let first = node.arguments.first?.expression.as(DeclReferenceExprSyntax.self)
+        {
+            shown.insert(first.baseName.text)
+        }
+        return .visitChildren
+    }
+
+    static func name(of call: FunctionCallExprSyntax) -> String? {
+        call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text
+    }
+
+    /// 「[Opus 5.5] Whether an Error reaches the person: an argument of shows or nowhereToShow, maybe」
+    /// 「[Opus 5.5] under await, or the value of a let whose name is handed to one.」
+    func reaches(_ made: FunctionCallExprSyntax) -> Bool {
+        var at: Syntax = Syntax(made)
+        while let up = at.parent {
+            if let call = up.as(FunctionCallExprSyntax.self) {
+                return Press.showers.contains(Press.name(of: call) ?? "")
+            }
+            if let binding = up.as(PatternBindingSyntax.self) {
+                guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text else { return false }
+                return shown.contains(name)
+            }
+            if up.is(CodeBlockItemSyntax.self) || up.is(ReturnStmtSyntax.self) || up.is(ThrowStmtSyntax.self) {
+                return false
+            }
+            at = up
+        }
+        return false
     }
 }
 
