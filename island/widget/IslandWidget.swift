@@ -10,7 +10,7 @@ import WidgetKit
 // view held open with what it is and its presses, and the lock screen. The
 // Mac's menu bar shows the same. Everything drawn is what the node said
 // 「[Opus 5.5] (island/shared/WaitsAttributes.swift), an A2UI surface read by island/shared/Shown.swift;」
-// a press is PressWaits (island/shared/WaitsPress.swift).
+// 「[Fable 5.2, Opus 5.5] a press is PressWaits (island/shared/WaitsPress.swift).」
 //
 // Near-black surfaces, the app's own accent, the system monospace, the app's
 // mark and no emoji. Whose it is the widget's Info.plist says, written when
