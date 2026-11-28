@@ -102,7 +102,7 @@ struct PressWaits: LiveActivityIntent {
         dismissalPolicy: pressed.mark == "later" ? .immediate : .after(Date().addingTimeInterval(60)))
     } catch {
       // Not done: it says so. What the node said meanwhile stands; where it
-      // said nothing, the options are there to press again.
+      // 「[Fable 5.2, Opus 5.5] said nothing, the options are there to press again.」
       let failure = Island.failed("a press was not done", from: error, region: "press")
       await waitsIsHeard("press-not-done \(pressed.label) of=\(stands.attributes.waits): \(failure.title)")
       var failed = stands.content.state == asking ? shown : stands.content.state
