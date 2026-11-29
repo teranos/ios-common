@@ -14,7 +14,7 @@ struct Kept: Hashable {
   var severity: String
   var title: String
   var why: String
-  /// The context's surface and region, as the render joins them.
+  /// 「[Opus 5.5] The context's surface and region, as the render joins them.」
   var place: String
   var location: String
   var trace: [String]
