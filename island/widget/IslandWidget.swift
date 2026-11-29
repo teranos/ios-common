@@ -180,6 +180,69 @@ private func errorURL(_ state: WaitsAttributes.ContentState) -> URL? {
   return URL(string: "\(scheme)://error?e=\(said)")
 }
 
+// "and the personality o the error already exists"
+// "inide of Web"
+// 「[Opus 5.5] The colours QNTX-Web draws an Error in (css/tokens.css --sacred-*), which are sacred-error's render's」
+// 「[Opus 5.5] (src/element.ts SHEET, RIBBON): ground, border, the label, the why and the trace, and a ribbon each severity.」
+private let sacredGround = Color(red: 0x2a / 255, green: 0x0c / 255, blue: 0x0c / 255)
+private let sacredBorder = Color(red: 0x4a / 255, green: 0x14 / 255, blue: 0x14 / 255)
+private let sacredLabel = Color(red: 0x88 / 255, green: 0x88 / 255, blue: 0x88 / 255)
+private let sacredWhy = Color(red: 0xdd / 255, green: 0xdd / 255, blue: 0xdd / 255)
+private let sacredTrace = Color(red: 0xaa / 255, green: 0xaa / 255, blue: 0xaa / 255)
+
+private func ribbonOf(_ severity: String) -> Color {
+  switch severity {
+  case "info": return Color(red: 0x88 / 255, green: 0x88 / 255, blue: 0xff / 255)
+  case "warn": return Color(red: 0xff / 255, green: 0xcc / 255, blue: 0x66 / 255)
+  case "panic": return Color(red: 0xff / 255, green: 0x00 / 255, blue: 0xff / 255)
+  default: return Color(red: 0xff / 255, green: 0x66 / 255, blue: 0x66 / 255)
+  }
+}
+
+// 「[Opus 5.5] The block the render draws: monospace 12, a line and a half, 8 by 10 inside, a 3-wide ribbon on」
+// 「[Opus 5.5] the left in the severity's colour. Its rows, as it lays them, each to the line a Live Activity has.」
+private struct SacredBlock: View {
+  let kept: Kept
+  let room: Int
+
+  private func row(_ label: String, _ text: String, _ color: Color) -> some View {
+    (Text(label).foregroundColor(sacredLabel) + Text(text).foregroundColor(color)).lineLimit(1)
+  }
+
+  var body: some View {
+    let ribbon = ribbonOf(kept.severity)
+    let trace = traceIn(kept, room: room)
+    VStack(alignment: .leading, spacing: 0) {
+      row("error: ", kept.title, ribbon)
+      row("why:   ", kept.why, sacredWhy)
+      if !kept.place.isEmpty { row("where: ", kept.place, sacredWhy) }
+      if !kept.location.isEmpty { row("at:    ", kept.location, sacredWhy) }
+      if !kept.trace.isEmpty {
+        Text("trace:").foregroundColor(sacredLabel)
+        if trace.above > 0 { Text("…").foregroundColor(sacredTrace).padding(.leading, 18) }
+        ForEach(Array(trace.shown.enumerated()), id: \.offset) { _, step in
+          Text(step).foregroundColor(sacredTrace).lineLimit(1).padding(.leading, 18)
+        }
+      }
+    }
+    .font(.system(size: 12, design: .monospaced))
+    .lineSpacing(6)
+    .padding(.vertical, 8)
+    .padding(.horizontal, 10)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(sacredGround)
+    .overlay(Rectangle().stroke(sacredBorder, lineWidth: 1))
+    .overlay(alignment: .leading) { Rectangle().fill(ribbon).frame(width: 3) }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+// 「[Opus 5.5] The mark in the kept Error's colour, so even the smallest island says it.」
+@available(iOS 17.2, *)
+private func markColor(_ state: WaitsAttributes.ContentState) -> Color {
+  keptOf(state.failure).map { ribbonOf($0.severity) } ?? accent
+}
+
 // 「[Opus 5.5] When what stands runs out, for the compact island, which draws nothing else of it: where」
 // 「[Opus 5.5] it is no surface, the lock screen and the expanded island already said so.」
 @available(iOS 17.2, *)
@@ -200,11 +263,15 @@ struct WaitsLiveActivity: Widget {
           Spacer()
           TimeLeft(due: read.shown.due, size: 13)
         }
-        VStack(alignment: .leading, spacing: 3) {
-          Text(read.headline)
-            .font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
-          if !read.preview.isEmpty {
-            Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(4)
+        if let kept = keptOf(context.state.failure) {
+          SacredBlock(kept: kept, room: 2)
+        } else {
+          VStack(alignment: .leading, spacing: 3) {
+            Text(read.headline)
+              .font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+            if !read.preview.isEmpty {
+              Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(4)
+            }
           }
         }
         if let checks = read.shown.lead?.checks, !checks.isEmpty {
@@ -215,14 +282,14 @@ struct WaitsLiveActivity: Widget {
         }
       }
       .padding(16)
-      .activityBackgroundTint(surface)
+      .activityBackgroundTint(keptOf(context.state.failure) == nil ? surface : sacredGround)
       .activitySystemActionForegroundColor(onDark)
       .widgetURL(errorURL(context.state))
     } dynamicIsland: { context in
       let read = Read(context.state, title: context.attributes.title)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          markDrawn.font(.system(size: 16, design: .monospaced)).foregroundColor(accent)
+          markDrawn.font(.system(size: 16, design: .monospaced)).foregroundColor(markColor(context.state))
         }
         DynamicIslandExpandedRegion(.trailing) {
           TimeLeft(due: read.shown.due, size: 15)
@@ -233,7 +300,9 @@ struct WaitsLiveActivity: Widget {
         }
         DynamicIslandExpandedRegion(.bottom) {
           VStack(alignment: .leading, spacing: 8) {
-            if !read.preview.isEmpty {
+            if let kept = keptOf(context.state.failure) {
+              SacredBlock(kept: kept, room: 1)
+            } else if !read.preview.isEmpty {
               Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(3)
             }
             if let checks = read.shown.lead?.checks, !checks.isEmpty {
@@ -245,7 +314,7 @@ struct WaitsLiveActivity: Widget {
           }
         }
       } compactLeading: {
-        markDrawn.font(.system(size: 14, design: .monospaced)).foregroundColor(accent)
+        markDrawn.font(.system(size: 14, design: .monospaced)).foregroundColor(markColor(context.state))
       } compactTrailing: {
         // Hours, minutes and seconds in the compact island: drawn whole, and smaller where it would be cut.
         TimeLeft(due: dueOf(context.state), size: 13)
@@ -253,7 +322,7 @@ struct WaitsLiveActivity: Widget {
           .minimumScaleFactor(0.75)
           .frame(maxWidth: 64)
       } minimal: {
-        markDrawn.font(.system(size: 13, design: .monospaced)).foregroundColor(accent)
+        markDrawn.font(.system(size: 13, design: .monospaced)).foregroundColor(markColor(context.state))
       }
       .widgetURL(errorURL(context.state))
     }

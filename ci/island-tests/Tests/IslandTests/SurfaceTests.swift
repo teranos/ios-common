@@ -140,3 +140,32 @@ final class APressIsA2UIsAction: XCTestCase {
     XCTAssertEqual(Set(["yes", "no", "merge", "later"].map { of($0, nil) }).count, 4)
   }
 }
+
+// "the error has personality, the live activity changes, it needs to being me to the app wth the full callchain"
+// 「[Opus 5.5] A kept Error is read as sacred-error's render reads one: its rows, and the trace that fits.」
+final class AKeptErrorIsReadAsTheRenderReadsIt: XCTestCase {
+  func testItsRowsAreTheRenders() throws {
+    let said = """
+      {"severity": "warn", "title": "nothing waits", "why": "canceled", "location": "collected.rs:682",
+       "context": {"surface": "collected", "region": "did:key:zA"},
+       "trace": ["one", "two", "three"]}
+      """
+    let kept = try XCTUnwrap(keptOf(try JSONDecoder().decode(JSON.self, from: Data(said.utf8))))
+    XCTAssertEqual(kept.severity, "warn")
+    XCTAssertEqual(kept.title, "nothing waits")
+    XCTAssertEqual(kept.why, "canceled")
+    XCTAssertEqual(kept.place, "collected · did:key:zA")
+    XCTAssertEqual(kept.location, "collected.rs:682")
+    let fits = traceIn(kept, room: 2)
+    XCTAssertEqual(fits.above, 1)
+    XCTAssertEqual(fits.shown, ["two", "three"])
+  }
+
+  // 「[Opus 5.5] Nothing kept, nothing drawn; kept, never drawn as nothing.」
+  func testNothingKeptIsNoneAndWhatIsKeptIsNeverBlank() throws {
+    XCTAssertNil(keptOf(nil))
+    let kept = try XCTUnwrap(keptOf(.object([:])))
+    XCTAssertFalse(kept.title.isEmpty)
+    XCTAssertEqual(kept.severity, "error")
+  }
+}

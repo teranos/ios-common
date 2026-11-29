@@ -30,6 +30,17 @@ private func waiting(due: Double) -> String {
   """
 }
 
+// 「[Opus 5.5] A press not done, whole, as laye answers one and the island passes it on.」
+private let failed = """
+  {"id": "laye-2026-11-29T00:00:00Z-1", "severity": "warn", "context": {"surface": "collected"},
+   "title": "nothing waits for did:key:zA at this laye", "why": "it was canceled before this press",
+   "location": "crates/laye-front/src/collected.rs:682",
+   "trace": ["laye did what google:1 asked of what waits for did:key:zA",
+             "laye took google:1's cancel on laye/waits from the island",
+             "the app pressed /api/phones/action and was answered 409"],
+   "at": "2026-11-29T00:00:00Z", "source": "laye", "code": {"domain": "a2ui.org", "reason": "EXECUTION_ERROR"}}
+  """
+
 @main
 struct DrawApp: App {
   init() {
@@ -39,7 +50,10 @@ struct DrawApp: App {
       do {
         let messages = try JSONDecoder().decode(
           [JSON].self, from: Data(waiting(due: Date().addingTimeInterval(6 * 3600).timeIntervalSince1970).utf8))
-        let state = WaitsAttributes.ContentState(a2ui: messages)
+        // "the error has personality, the live activity changes, it needs to being me to the app wth the full callchain"
+        // 「[Opus 5.5] Started holding a press not done, as laye answered it, so the island is drawn wearing it.」
+        let kept = try JSONDecoder().decode(JSON.self, from: Data(failed.utf8))
+        let state = WaitsAttributes.ContentState(a2ui: messages, told: "nothing waits for did:key:zA at this laye", failure: kept)
         let size = try JSONEncoder().encode(state).count
         said.log("DRAW state=\(size, privacy: .public) bytes")
         let started = try Activity.request(
@@ -56,6 +70,8 @@ struct DrawApp: App {
       }
       let standing = Activity<WaitsAttributes>.activities
       var title = ""
+      let kept = standing.first.flatMap { keptOf($0.content.state.failure) }
+      said.log("DRAW kept=\(kept?.severity ?? "none", privacy: .public) hops=\(kept?.trace.count ?? 0, privacy: .public)")
       if let first = standing.first, case .success(let surface) = first.content.state.surface {
         title = surface.shown.title
       }
