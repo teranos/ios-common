@@ -30,3 +30,5 @@ grep -F "DRAW" seen/log.txt
 
 grep -q -F "DRAW started" seen/log.txt
 grep -q -F "DRAW standing=1 states=active says=2 wait" seen/log.txt
+# 「[Opus 5.5] It stands wearing the press not done it keeps.」
+grep -q -F "DRAW kept=warn hops=3" seen/log.txt
