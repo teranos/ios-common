@@ -51,11 +51,20 @@ final class PressTests: XCTestCase {
     photograph("\(outcome)-1-stands")
 
     cancel.tap()
-    // 「[Opus 5.5] Every second for fifteen after the press: how soon it answers on itself is seen, not guessed.」
-    for second in 1...15 {
-      sleep(1)
-      photograph("\(outcome)-2-after-\(String(format: "%02d", second))s")
+    let tapped = Date()
+    // 「[Opus 5.5] Photographed until the outcome stands and five seconds more, each named by the seconds since」
+    // 「[Opus 5.5] the press as the clock says them: how soon it answers on itself is measured, not guessed.」
+    let became = springboard.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS %@", outcome == "ok" ? "done:" : "nothing waits for did:key:zA")).firstMatch
+    var stood: Date?
+    while Date().timeIntervalSince(tapped) < 60 {
+      photograph("\(outcome)-2-at-\(String(format: "%04.1f", Date().timeIntervalSince(tapped)))s")
+      if stood == nil, became.exists { stood = Date() }
+      if let stood, Date().timeIntervalSince(stood) > 5 { break }
     }
+    let took = stood.map { String(format: "%.1f", $0.timeIntervalSince(tapped)) } ?? "never"
+    print("PRESS \(outcome) outcome stood after \(took)s")
+    XCTAssertNotNil(stood, "the \(outcome) outcome stands on the Live Activity within a minute")
 
     guard outcome == "fail" else { return }
     // 「[Opus 5.5] The red Error tapped where its title is drawn: the app opens on it.」

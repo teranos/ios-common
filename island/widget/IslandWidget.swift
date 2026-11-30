@@ -320,7 +320,10 @@ struct WaitsLiveActivity: Widget {
         if let checks = read.shown.lead?.checks, !checks.isEmpty {
           Segments(segments: checks, height: 5)
         }
-        if read.presses, context.state.asking != true, let surface = read.surface, let lead = read.shown.lead {
+        // 「[Opus 5.5] Asked, or not done: no presses. Not done, the Error is the press: a tap opens it in the app.」
+        if read.presses, !pressed(context.state) || context.state.done == true, let surface = read.surface,
+          let lead = read.shown.lead
+        {
           Presses(activity: context.activityID, surface: surface, lead: lead)
         }
       }
@@ -353,7 +356,9 @@ struct WaitsLiveActivity: Widget {
             if let checks = read.shown.lead?.checks, !checks.isEmpty {
               Segments(segments: checks, height: 4)
             }
-            if read.presses, context.state.asking != true, let surface = read.surface, let lead = read.shown.lead {
+            if read.presses, !pressed(context.state) || context.state.done == true, let surface = read.surface,
+              let lead = read.shown.lead
+            {
               Presses(activity: context.activityID, surface: surface, lead: lead)
             }
           }

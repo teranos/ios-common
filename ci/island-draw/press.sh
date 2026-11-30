@@ -15,10 +15,11 @@ for outcome in ok fail; do
   node=$!
   rm -rf "seen/$outcome.xcresult"
   status=0
+  set -o pipefail
   TEST_RUNNER_DRAW_NODE="http://127.0.0.1:$port" TEST_RUNNER_DRAW_OUTCOME="$outcome" \
     xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator \
     -destination "id=$UDID" -derivedDataPath dd-test -resultBundlePath "seen/$outcome.xcresult" -quiet \
-    ENABLE_DEBUG_DYLIB=NO || status=$?
+    ENABLE_DEBUG_DYLIB=NO 2>&1 | tee "seen/$outcome-test.txt" || status=$?
   kill "$node" || true
   # 「[Opus 5.5] The press reached the node, or it proved nothing.」
   grep -q -F "pressed /api/phones/action" "seen/$outcome-node.txt" || { echo "press.sh: the $outcome press never reached the node"; status=1; }
@@ -27,5 +28,6 @@ for outcome in ok fail; do
 done
 said
 grep -F "DRAW" seen/press-log.txt | tail -20
+grep -h "PRESS " seen/*-test.txt || true
 # 「[Opus 5.5] Refused, the tap opened the app on laye's Error, whole.」
 grep -q -F "DRAW opened error title=nothing waits for did:key:zA at this laye" seen/press-log.txt
