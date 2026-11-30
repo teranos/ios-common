@@ -23,6 +23,9 @@ struct WaitsAttributes: ActivityAttributes {
     // 「[Opus 5.5] The whole Error of the press that was not done, as sacred-error writes it: a tap opens it in」
     // 「[Opus 5.5] the app. The node never says it, and it is gone with the next thing the node says.」
     var failure: JSON?
+    // "and outcome communicated directly"
+    // 「[Opus 5.5] The press was done: said as done, not as what was pressed.」
+    var done: Bool?
   }
 
   // What it is on the node: collected/ and an agent's DID after it.

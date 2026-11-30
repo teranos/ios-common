@@ -35,12 +35,16 @@ final class PressTests: XCTestCase {
 
     // 「[Opus 5.5] iOS asks once whether an app's Live Activities may be pressed on the lock screen; until it」
     // 「[Opus 5.5] is answered, a press runs nothing. A person has answered it for the app they use: so is it here.」
-    let allow = springboard.buttons["Allow"]
-    if allow.waitForExistence(timeout: 10) {
-      allow.tap()
-      sleep(2)
+    // 「[Opus 5.5] It asks it twice: "Allow", and later "Always Allow".」
+    for answer in ["Allow", "Always Allow"] {
+      let button = springboard.buttons[answer]
+      if button.waitForExistence(timeout: 5) {
+        button.tap()
+        sleep(2)
+      }
     }
     XCTAssertFalse(springboard.buttons["Allow"].exists, "iOS's question about Live Activities is answered")
+    XCTAssertFalse(springboard.buttons["Always Allow"].exists, "iOS's second question is answered")
 
     let cancel = springboard.buttons["cancel"]
     XCTAssertTrue(cancel.waitForExistence(timeout: 15), "the Live Activity's cancel is on the lock screen")

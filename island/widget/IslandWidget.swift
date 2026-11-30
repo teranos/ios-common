@@ -237,6 +237,49 @@ private struct SacredBlock: View {
   }
 }
 
+// "immediate feedback on the activity itself on press"
+// "and outcome communicated directly"
+// 「[Opus 5.5] A press asked and a press done, drawn as the Error is drawn: the same block, its own ribbon,」
+// 「[Opus 5.5] so the three ways a press goes read as one family: pending, done, not done.」
+private let pendingRibbon = Color(red: 0xff / 255, green: 0xcc / 255, blue: 0x66 / 255)
+private let doneRibbon = Color(red: 0x66 / 255, green: 0xcc / 255, blue: 0x66 / 255)
+
+private struct OutcomeBlock: View {
+  let label: String
+  let text: String
+  let ribbon: Color
+
+  var body: some View {
+    (Text(label).foregroundColor(sacredLabel) + Text(text).foregroundColor(ribbon))
+      .lineLimit(2)
+      .font(.system(size: 13, design: .monospaced))
+      .padding(.vertical, 8)
+      .padding(.horizontal, 10)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Color.white.opacity(0.06))
+      .overlay(alignment: .leading) { Rectangle().fill(ribbon).frame(width: 3) }
+      .accessibilityElement(children: .combine)
+  }
+}
+
+/// 「[Opus 5.5] What a press has become, if anything: not done, asked, or done.」
+@available(iOS 17.2, *)
+@ViewBuilder
+private func outcome(_ state: WaitsAttributes.ContentState, room: Int) -> some View {
+  if let kept = keptOf(state.failure) {
+    SacredBlock(kept: kept, room: room)
+  } else if state.asking == true {
+    OutcomeBlock(label: "pending: ", text: state.told ?? "asked", ribbon: pendingRibbon)
+  } else if state.done == true {
+    OutcomeBlock(label: "done:    ", text: state.told ?? "done", ribbon: doneRibbon)
+  }
+}
+
+@available(iOS 17.2, *)
+private func pressed(_ state: WaitsAttributes.ContentState) -> Bool {
+  state.failure != nil || state.asking == true || state.done == true
+}
+
 // 「[Opus 5.5] The mark in the kept Error's colour, so even the smallest island says it.」
 @available(iOS 17.2, *)
 private func markColor(_ state: WaitsAttributes.ContentState) -> Color {
@@ -263,8 +306,8 @@ struct WaitsLiveActivity: Widget {
           Spacer()
           TimeLeft(due: read.shown.due, size: 13)
         }
-        if let kept = keptOf(context.state.failure) {
-          SacredBlock(kept: kept, room: 2)
+        if pressed(context.state) {
+          outcome(context.state, room: 2)
         } else {
           VStack(alignment: .leading, spacing: 3) {
             Text(read.headline)
@@ -282,6 +325,8 @@ struct WaitsLiveActivity: Widget {
         }
       }
       .padding(16)
+      // 「[Opus 5.5] Dimmed by the system the moment a press is tapped, before the app is even asked.」
+      .invalidatableContent()
       .activityBackgroundTint(keptOf(context.state.failure) == nil ? surface : sacredGround)
       .activitySystemActionForegroundColor(onDark)
       .widgetURL(errorURL(context.state))
@@ -300,8 +345,8 @@ struct WaitsLiveActivity: Widget {
         }
         DynamicIslandExpandedRegion(.bottom) {
           VStack(alignment: .leading, spacing: 8) {
-            if let kept = keptOf(context.state.failure) {
-              SacredBlock(kept: kept, room: 1)
+            if pressed(context.state) {
+              outcome(context.state, room: 1)
             } else if !read.preview.isEmpty {
               Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(3)
             }
@@ -312,6 +357,7 @@ struct WaitsLiveActivity: Widget {
               Presses(activity: context.activityID, surface: surface, lead: lead)
             }
           }
+          .invalidatableContent()
         }
       } compactLeading: {
         markDrawn.font(.system(size: 14, design: .monospaced)).foregroundColor(markColor(context.state))
