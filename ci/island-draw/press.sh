@@ -6,6 +6,9 @@
 # 「[Opus 5.5] the test takes is exported to seen/. Run from ci/island-draw, after run.sh, with $UDID a booted iPhone.」
 set -euxo pipefail
 mkdir -p seen
+# 「[Opus 5.5] What the app said is kept however the press ended: a failed press says why only there.」
+said() { xcrun simctl spawn "$UDID" log show --last 15m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/press-log.txt || true; }
+trap said EXIT
 for outcome in ok fail; do
   port=$([ "$outcome" = ok ] && echo 8951 || echo 8952)
   python3 node.py "$port" "$outcome" > "seen/$outcome-node.txt" 2>&1 &
@@ -22,7 +25,7 @@ for outcome in ok fail; do
   xcrun xcresulttool export attachments --path "seen/$outcome.xcresult" --output-path "seen/$outcome-photographs" || true
   [ "$status" = 0 ] || { echo "press.sh: the $outcome press did not pass"; exit "$status"; }
 done
-xcrun simctl spawn "$UDID" log show --last 10m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/press-log.txt
+said
 grep -F "DRAW" seen/press-log.txt | tail -20
 # 「[Opus 5.5] Refused, the tap opened the app on laye's Error, whole.」
 grep -q -F "DRAW opened error title=nothing waits for did:key:zA at this laye" seen/press-log.txt
