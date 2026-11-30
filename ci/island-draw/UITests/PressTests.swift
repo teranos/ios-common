@@ -33,6 +33,14 @@ final class PressTests: XCTestCase {
     XCUIDevice.shared.press(.home)
     sleep(2)
 
+    // 「[Opus 5.5] iOS asks once whether an app's Live Activities may be pressed on the lock screen; until it」
+    // 「[Opus 5.5] is answered, a press runs nothing. A person has answered it for the app they use: so is it here.」
+    let allow = springboard.buttons["Allow"]
+    if allow.waitForExistence(timeout: 5) {
+      allow.tap()
+      sleep(2)
+    }
+
     let cancel = springboard.buttons["cancel"]
     XCTAssertTrue(cancel.waitForExistence(timeout: 15), "the Live Activity's cancel is on the lock screen")
     photograph("\(outcome)-1-stands")
