@@ -17,6 +17,8 @@ for outcome in ok fail; do
     -destination "id=$UDID" -derivedDataPath dd-test -resultBundlePath "seen/$outcome.xcresult" -quiet \
     ENABLE_DEBUG_DYLIB=NO || status=$?
   kill "$node" || true
+  # 「[Opus 5.5] The press reached the node, or it proved nothing.」
+  grep -q -F "pressed /api/phones/action" "seen/$outcome-node.txt" || { echo "press.sh: the $outcome press never reached the node"; status=1; }
   xcrun xcresulttool export attachments --path "seen/$outcome.xcresult" --output-path "seen/$outcome-photographs" || true
   [ "$status" = 0 ] || { echo "press.sh: the $outcome press did not pass"; exit "$status"; }
 done

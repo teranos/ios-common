@@ -36,21 +36,22 @@ final class PressTests: XCTestCase {
     // 「[Opus 5.5] iOS asks once whether an app's Live Activities may be pressed on the lock screen; until it」
     // 「[Opus 5.5] is answered, a press runs nothing. A person has answered it for the app they use: so is it here.」
     let allow = springboard.buttons["Allow"]
-    if allow.waitForExistence(timeout: 5) {
+    if allow.waitForExistence(timeout: 10) {
       allow.tap()
       sleep(2)
     }
+    XCTAssertFalse(springboard.buttons["Allow"].exists, "iOS's question about Live Activities is answered")
 
     let cancel = springboard.buttons["cancel"]
     XCTAssertTrue(cancel.waitForExistence(timeout: 15), "the Live Activity's cancel is on the lock screen")
     photograph("\(outcome)-1-stands")
 
     cancel.tap()
-    sleep(1)
-    photograph("\(outcome)-2-pending")
-
-    sleep(10)
-    photograph("\(outcome)-3-outcome")
+    // 「[Opus 5.5] Every second for fifteen after the press: how soon it answers on itself is seen, not guessed.」
+    for second in 1...15 {
+      sleep(1)
+      photograph("\(outcome)-2-after-\(String(format: "%02d", second))s")
+    }
 
     guard outcome == "fail" else { return }
     // 「[Opus 5.5] The red Error tapped where its title is drawn: the app opens on it.」
@@ -58,6 +59,7 @@ final class PressTests: XCTestCase {
     let error = springboard.descendants(matching: .any)
       .matching(NSPredicate(format: "label CONTAINS %@", "nothing waits for did:key:zA")).firstMatch
     XCTAssertTrue(error.waitForExistence(timeout: 5), "the refused press's Error stands on the lock screen")
+    photograph("fail-3-red")
     error.tap()
     sleep(3)
     if app.state != .runningForeground {
