@@ -1,5 +1,6 @@
 import ActivityKit
 import SwiftUI
+import UIKit
 import os
 
 // What the island draws, started as the node starts it, in the Simulator:
@@ -47,13 +48,18 @@ struct DrawApp: App {
     Task { @MainActor in
       said.log("DRAW enabled=\(ActivityAuthorizationInfo().areActivitiesEnabled, privacy: .public)")
       let to = "did:key:z6MkBirchBirchBirchBirchBirchBirchBirchBirch"
+      let pressing = CommandLine.arguments.contains("-press")
       do {
         let messages = try JSONDecoder().decode(
           [JSON].self, from: Data(waiting(due: Date().addingTimeInterval(6 * 3600).timeIntervalSince1970).utf8))
         // "the error has personality, the live activity changes, it needs to being me to the app wth the full callchain"
         // 「[Opus 5.5] Started holding a press not done, as laye answered it, so the island is drawn wearing it.」
         let kept = try JSONDecoder().decode(JSON.self, from: Data(failed.utf8))
-        let state = WaitsAttributes.ContentState(a2ui: messages, told: "nothing waits for did:key:zA at this laye", failure: kept)
+        // 「[Opus 5.5] To be pressed, it starts as what waits; else wearing the press not done it keeps.」
+        let state =
+          pressing
+          ? WaitsAttributes.ContentState(a2ui: messages)
+          : WaitsAttributes.ContentState(a2ui: messages, told: "nothing waits for did:key:zA at this laye", failure: kept)
         let size = try JSONEncoder().encode(state).count
         said.log("DRAW state=\(size, privacy: .public) bytes")
         let started = try Activity.request(
@@ -67,6 +73,12 @@ struct DrawApp: App {
         try await Task.sleep(nanoseconds: 3_000_000_000)
       } catch {
         said.log("DRAW not waited: \(String(describing: error), privacy: .public)")
+      }
+      // "immediate feedback on the activity itself on press"
+      // 「[Opus 5.5] Pressed for real, when asked to (ci/island-draw/press.sh): the island's own press, cancel on」
+      // 「[Opus 5.5] what goes out next, asked of the node on this Mac, which answers as it is told to.」
+      if let at = CommandLine.arguments.firstIndex(of: "-press"), CommandLine.arguments.count > at + 1 {
+        await pressCancel(on: CommandLine.arguments[at + 1])
       }
       let standing = Activity<WaitsAttributes>.activities
       var title = ""
@@ -82,4 +94,34 @@ struct DrawApp: App {
   var body: some Scene {
     WindowGroup { Text("the island is drawn") }
   }
+}
+
+// 「[Opus 5.5] Cancel pressed on what stands, as the lock screen's button presses it, once the app is in the」
+// 「[Opus 5.5] background: kept running for it, and every step said to the log run.sh and press.sh read.」
+@MainActor
+private func pressCancel(on node: String) async {
+  let held = UIApplication.shared.beginBackgroundTask(withName: "press")
+  defer { UIApplication.shared.endBackgroundTask(held) }
+  do {
+    try await Task.sleep(nanoseconds: 8_000_000_000)
+  } catch {
+    said.log("DRAW press not waited: \(String(describing: error), privacy: .public)")
+    return
+  }
+  guard let url = URL(string: node), let stands = Activity<WaitsAttributes>.activities.first,
+    case .success(let surface) = stands.content.state.surface, let lead = surface.shown.lead,
+    let cancel = lead.options.firstIndex(where: { $0.label == "cancel" })
+  else {
+    said.log("DRAW press found nothing to press on \(node, privacy: .public)")
+    return
+  }
+  waitsTestedAgainst = WaitsTestedAgainst(node: url, session: "drawn")
+  said.log("DRAW pressing cancel against \(node, privacy: .public)")
+  do {
+    _ = try await PressWaits(activity: stands.id, option: cancel, asks: asksOf(surface, lead, cancel)).perform()
+  } catch {
+    said.log("DRAW press threw: \(String(describing: error), privacy: .public)")
+  }
+  let after = stands.content.state
+  said.log("DRAW pressed told=\(after.told ?? "", privacy: .public) kept=\(keptOf(after.failure)?.title ?? "none", privacy: .public) state=\(String(describing: stands.activityState), privacy: .public)")
 }
