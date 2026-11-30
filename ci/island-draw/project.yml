@@ -27,6 +27,11 @@ targets:
       properties:
         NSSupportsLiveActivities: true
         UILaunchScreen: {}
+        # 「[Opus 5.5] The scheme a tap on a press not done opens the app by (IslandWidget, errorURL).」
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [islanddraw]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: nl.sbvh.islanddraw.app
@@ -64,3 +69,32 @@ targets:
     dependencies:
       - package: Sentry
       - package: SacredError
+  # "immediate feedback on the activity itself on press"
+  # 「[Opus 5.5] The island pressed on the lock screen, as a finger presses it (press.sh).」
+  IslandDrawUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.2"
+    sources:
+      - path: UITests
+    dependencies:
+      - target: IslandDraw
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: nl.sbvh.islanddraw.uitests
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        TEST_TARGET_NAME: IslandDraw
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  IslandDraw:
+    build:
+      targets:
+        IslandDraw: all
+    run:
+      config: Release
+    test:
+      config: Debug
+      targets:
+        - IslandDrawUITests
