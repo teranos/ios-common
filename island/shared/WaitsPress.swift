@@ -106,6 +106,8 @@ struct PressWaits: LiveActivityIntent {
       // 「[Opus 5.5] or stands as the node says next.」
       // "WHEN DELAY CANT WE MAKE IT BE DISMISSED UNTIL ITS TIME TO SHOW AGAIN /"
       var done = asking
+      done.asking = nil
+      done.done = true
       done.told = pressed.says
       await stands.end(
         ActivityContent(state: done, staleDate: nil),

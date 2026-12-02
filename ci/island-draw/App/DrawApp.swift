@@ -41,19 +41,46 @@ private let failed = """
    "at": "2026-11-29T00:00:00Z", "source": "laye", "code": {"domain": "a2ui.org", "reason": "EXECUTION_ERROR"}}
   """
 
+// "immediate feedback on the activity itself on press"
+// 「[Opus 5.5] Where a press is asked when the island is pressed (ci/island-draw/press.sh, -node <url>): kept,」
+// 「[Opus 5.5] so the process the system runs a press in asks it too, however it was started.」
+private let nodeKey = "draw.node"
+
 @main
 struct DrawApp: App {
+  @State private var opened: Kept?
+
   init() {
+    let args = CommandLine.arguments
+    if let at = args.firstIndex(of: "-node"), args.count > at + 1 {
+      UserDefaults.standard.set(args[at + 1], forKey: nodeKey)
+    }
+    if let node = UserDefaults.standard.string(forKey: nodeKey).flatMap(URL.init(string:)) {
+      waitsTestedAgainst = WaitsTestedAgainst(node: node, session: "drawn")
+      said.log("DRAW presses ask \(node.absoluteString, privacy: .public)")
+    }
+    // 「[Opus 5.5] Only the process the app was launched as starts what stands; one the system starts for a press」
+    // 「[Opus 5.5] does not.」
+    guard args.contains("-node") || args.contains("-draw") else { return }
+    let pressing = args.contains("-node")
     Task { @MainActor in
       said.log("DRAW enabled=\(ActivityAuthorizationInfo().areActivitiesEnabled, privacy: .public)")
+      // 「[Opus 5.5] What an earlier run left standing ends, so what is photographed is this run's.」
+      for old in Activity<WaitsAttributes>.activities {
+        await old.end(nil, dismissalPolicy: .immediate)
+      }
       let to = "did:key:z6MkBirchBirchBirchBirchBirchBirchBirchBirch"
       do {
         let messages = try JSONDecoder().decode(
           [JSON].self, from: Data(waiting(due: Date().addingTimeInterval(6 * 3600).timeIntervalSince1970).utf8))
         // "the error has personality, the live activity changes, it needs to being me to the app wth the full callchain"
-        // 「[Opus 5.5] Started holding a press not done, as laye answered it, so the island is drawn wearing it.」
+        // 「[Opus 5.5] Started holding a press not done, as laye answered it, so the island is drawn wearing it; to be」
+        // 「[Opus 5.5] pressed, it starts as what waits.」
         let kept = try JSONDecoder().decode(JSON.self, from: Data(failed.utf8))
-        let state = WaitsAttributes.ContentState(a2ui: messages, told: "nothing waits for did:key:zA at this laye", failure: kept)
+        let state =
+          pressing
+          ? WaitsAttributes.ContentState(a2ui: messages)
+          : WaitsAttributes.ContentState(a2ui: messages, told: "nothing waits for did:key:zA at this laye", failure: kept)
         let size = try JSONEncoder().encode(state).count
         said.log("DRAW state=\(size, privacy: .public) bytes")
         let started = try Activity.request(
@@ -80,6 +107,28 @@ struct DrawApp: App {
   }
 
   var body: some Scene {
-    WindowGroup { Text("the island is drawn") }
+    WindowGroup {
+      // "if failure, i get to be able to press on it, it opens the app"
+      // 「[Opus 5.5] What a tap on a press not done opens: the whole Error, as the island kept it.」
+      VStack(alignment: .leading, spacing: 4) {
+        if let kept = opened {
+          Text("opened: " + kept.title).accessibilityIdentifier("opened")
+          Text("why: " + kept.why)
+          ForEach(Array(kept.trace.enumerated()), id: \.offset) { _, hop in Text("  " + hop) }
+        } else {
+          Text("the island is drawn")
+        }
+      }
+      .font(.system(size: 12, design: .monospaced))
+      .padding()
+      .onOpenURL { url in
+        let e = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "e" }?.value ?? ""
+        var b64 = e.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        b64 += String(repeating: "=", count: (4 - b64.count % 4) % 4)
+        let json = Data(base64Encoded: b64).flatMap { try? JSONDecoder().decode(JSON.self, from: $0) }
+        opened = keptOf(json)
+        said.log("DRAW opened \(url.host ?? "", privacy: .public) title=\(opened?.title ?? "none", privacy: .public) hops=\(opened?.trace.count ?? 0, privacy: .public)")
+      }
+    }
   }
 }

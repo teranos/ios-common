@@ -43,6 +43,12 @@
         run = "bash run.sh";
       }
       {
+        # "immediate feedback on the activity itself on press"
+        name = "Press it: pending, then done; pending, then refused";
+        working-directory = "ci/island-draw";
+        run = "bash press.sh";
+      }
+      {
         "if" = "always()";
         uses = "actions/upload-artifact@v4";
         "with" = {

@@ -20,6 +20,11 @@
           "working-directory": "ci/island-draw"
         },
         {
+          "name": "Press it: pending, then done; pending, then refused",
+          "run": "bash press.sh",
+          "working-directory": "ci/island-draw"
+        },
+        {
           "if": "always()",
           "uses": "actions/upload-artifact@v4",
           "with": {

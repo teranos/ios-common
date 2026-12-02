@@ -12,7 +12,7 @@ xcodebuild build -project IslandDraw.xcodeproj -scheme IslandDraw -configuration
 APP=dd/Build/Products/Release-iphonesimulator/IslandDraw.app
 
 xcrun simctl install "$UDID" "$APP"
-xcrun simctl launch "$UDID" nl.sbvh.islanddraw.app
+xcrun simctl launch "$UDID" nl.sbvh.islanddraw.app -draw
 sleep 10
 # In the background, what stands is drawn on the island and the lock screen.
 xcrun simctl launch "$UDID" com.apple.Preferences
