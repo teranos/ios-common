@@ -2,10 +2,10 @@
 
 What the iOS apps share: QNTX-App, laye, and any other.
 
-"i really like having the island be available to both the existing QNTX App and laye now as well,"
-"i feel like there is a good argument to put the island into its own repo, and a generalised thing all other projects of mine use that would be using it, and the same really goes for everything else that laye app would be using from QNTX-App"
-
-"and the same really goes for everything else that laye app would be using from QNTX-App"
+"
+i really like having the island be available to both the existing QNTX App and laye now as well,"
+i feel like there is a good argument to put the island into its own repo, and a generalised thing all other projects of mine use that would be using it, and the same really goes for everything else that laye app would be using from QNTX-App
+"
 
 | Path | What it is |
 |---|---|
