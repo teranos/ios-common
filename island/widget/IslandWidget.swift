@@ -328,8 +328,6 @@ struct WaitsLiveActivity: Widget {
         }
       }
       .padding(16)
-      // 「[Opus 5.5] Dimmed by the system the moment a press is tapped, before the app is even asked.」
-      .invalidatableContent()
       .activityBackgroundTint(keptOf(context.state.failure) == nil ? surface : sacredGround)
       .activitySystemActionForegroundColor(onDark)
       .widgetURL(errorURL(context.state))
@@ -362,7 +360,6 @@ struct WaitsLiveActivity: Widget {
               Presses(activity: context.activityID, surface: surface, lead: lead)
             }
           }
-          .invalidatableContent()
         }
       } compactLeading: {
         markDrawn.font(.system(size: 14, design: .monospaced)).foregroundColor(markColor(context.state))
