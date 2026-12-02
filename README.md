@@ -1,9 +1,8 @@
 # ios-common
 
-What the iOS apps share: QNTX-App, laye, and any other.
-
 "
-Having the island infra be available to both the existing QNTX App and laye as well, and the same really goes for everything else that laye app would be using from QNTX-App
+Having the island infra be available to both the existing QNTX App and laye as well,
+the same really goes for everything else that laye app would be using from QNTX-App.
 "
 
 | Path | What it is |
