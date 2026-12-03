@@ -1,7 +1,7 @@
 // swift-tools-version:5.9
 // The island's own Swift, compiled and tested in the iPhone Simulator: the
 // same files the app and its widget compile (island/shared, island/app),
-// linked here, with the same Sentry and SacredError the build pins
+// 「[Opus 5.5] linked here, with the same SacredError the build pins」
 // (apple/ios-project.py). What the island asks of a real node is tested by
 // the app whose node it is (QNTX-App's ci/island-tests).
 //
@@ -12,15 +12,14 @@ let package = Package(
     name: "IslandTests",
     platforms: [.iOS("17.2")],
     dependencies: [
-        .package(url: "https://github.com/getsentry/sentry-cocoa", exact: "9.32.0"),
-        .package(url: "https://github.com/teranos/sacred-error", revision: "f22fc765f6e2338c8617c3182ba87634648e6df0"),
+        .package(url: "https://github.com/teranos/sacred-error", revision: "30fec3a0b46b877fe4d5225d49833f2f767d7dd2"),
     ],
     targets: [
         .target(
             name: "Island",
             dependencies: [
-                .product(name: "Sentry", package: "sentry-cocoa"),
                 .product(name: "SacredError", package: "sacred-error"),
+                .product(name: "SacredErrorReport", package: "sacred-error"),
             ],
             path: "Sources",
             // Objective-C, which a Swift target does not hold: it only begins the hand-over at launch.
