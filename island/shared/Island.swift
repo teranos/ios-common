@@ -1,6 +1,6 @@
 import Foundation
 import SacredError
-import Sentry
+import SacredErrorReport
 
 // "the island is too critical. we need observability into the thing"
 //
@@ -28,26 +28,13 @@ enum Island {
   // 「[Fable 5.2] The island, as the layer that makes and receives Errors. The id, the」
   // 「[Fable 5.2] time, the source and the calling line are sacred-error's to say.」
   private static let here = Origin("island")
-  // Touched on the main thread only.
-  private static var started = false
-
   // Sentry is begun on the main thread as each process starts, before anything
   // can fail there: the app's at launch (WaitsTokens.begin), the widget's when
-  // its bundle is made (IslandWidgets). Sentry begun on another thread starts
-  // later, on the main thread, and what is sent before then is lost.
+  // 「[Opus 5.5] its bundle is made (IslandWidgets). Once, by sacred-error, which holds it.」
+  // 「[Opus 5.5] A build that names no DSN is refused when it is made (ios-project.py), so」
+  // 「[Opus 5.5] one that runs names one.」
   static func start() {
-    guard Thread.isMainThread else {
-      DispatchQueue.main.async { start() }
-      return
-    }
-    if started { return }
-    started = true
-    // A build that names no DSN is refused when it is made (ios-project.py),
-    // so one that runs names one.
-    SentrySDK.start { options in
-      options.dsn = dsn
-      options.releaseName = (said("IslandRelease") ?? "island") + "@" + build
-    }
+    Report.start(dsn: dsn, release: (said("IslandRelease") ?? "island") + "@" + build, tags: ["build": build])
   }
 
   /// 「[Opus 5.5] The build this is, as the bundle names it.」
@@ -112,26 +99,7 @@ enum Island {
   }
 
   private static func send(_ error: SacredError) {
-    let event = Event(level: level(error.severity))
-    event.message = SentryMessage(formatted: error.title)
-    event.tags = ["surface": error.context.surface, "region": error.context.region ?? "", "build": build]
-    // 「[Opus 5.5] One issue for one failure, whatever its words said this time.」
-    event.fingerprint = [error.context.region ?? "", error.title]
-    var whole: [String: Any] = [
-      "id": error.id, "why": error.why, "at": error.at, "location": error.location ?? "", "raw": error.raw ?? "",
-    ]
-    whole["trace"] = error.trace
-    event.context = ["sacred_error": whole]
-    // Sent once Sentry is begun: where it is not yet, on the main thread,
-    // after it is.
-    if SentrySDK.isEnabled {
-      SentrySDK.capture(event: event)
-    } else {
-      DispatchQueue.main.async {
-        start()
-        SentrySDK.capture(event: event)
-      }
-    }
+    Report.send(error) { start() }
   }
 
   /// 「[Opus 5.5] Sends what is waiting before the process is let go of: a press runs in a」
@@ -142,21 +110,10 @@ enum Island {
   // after it carries the steps that led to it, and a step that never ended is
   // the last one named.
   static func step(_ what: String, region: String) {
-    let crumb = Breadcrumb(level: .info, category: "island." + region)
-    crumb.message = what
-    SentrySDK.addBreadcrumb(crumb)
+    Report.step(what, category: "island." + region)
   }
 
   static func flush() {
-    SentrySDK.flush(timeout: 2)
-  }
-
-  private static func level(_ severity: Severity) -> SentryLevel {
-    switch severity {
-    case .info: return .info
-    case .warn: return .warning
-    case .error: return .error
-    case .panic: return .fatal
-    }
+    Report.flush(timeout: 2)
   }
 }

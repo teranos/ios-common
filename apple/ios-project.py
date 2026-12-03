@@ -71,8 +71,8 @@ ISLAND_TARGET = """  IslandWidget:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 {widget_info}
     dependencies:
-      - package: Sentry
       - package: SacredError
+        products: [SacredError, SacredErrorReport]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: {id}
@@ -84,15 +84,12 @@ ISLAND_TARGET = """  IslandWidget:
 """
 
 # 「[Opus 5.5] What the island's every failure is, and where it is sent (island/shared/Island.swift).」
-# 「[Opus 5.5] Pinned, as everything a build signs is: sacred-error by the commit that added」
-# 「[Opus 5.5] Swift and its CI, Sentry by a release.」
+# 「[Opus 5.5] Pinned, as everything a build signs is: sacred-error by the commit that owns」
+# 「[Opus 5.5] the sending. It pins Sentry itself.」
 ISLAND_PACKAGES = """packages:
-  Sentry:
-    url: https://github.com/getsentry/sentry-cocoa
-    exactVersion: 9.32.0
   SacredError:
     url: https://github.com/teranos/sacred-error
-    revision: f22fc765f6e2338c8617c3182ba87634648e6df0
+    revision: 3977baef6e137d28cc0d42471c3ee57365079bed
 """
 
 
@@ -199,8 +196,8 @@ def the_island(path, lines, island):
     lines[embed + 1:embed + 1] = [
         "      - target: IslandWidget",
         "        embed: true",
-        "      - package: Sentry",
         "      - package: SacredError",
+        "        products: [SacredError, SacredErrorReport]",
     ]
     before = lines.index(SOURCES_BEFORE)
     lines[before:before] = ["      - path: " + where + "/app", "      - path: " + where + "/shared"]
