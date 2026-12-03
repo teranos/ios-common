@@ -130,6 +130,9 @@ private struct Read {
   let shown: Shown
   let headline: String
   let preview: String
+  // 「[Opus 5.5] What stands, as the node says it, never what the island said over it: under a kept Error,」
+  // 「[Opus 5.5] the island's own words are that Error's title already.」
+  let stands: String
 
   init(_ state: WaitsAttributes.ContentState, title: String) {
     switch state.surface {
@@ -146,6 +149,7 @@ private struct Read {
     }
     let said = state.told ?? (shown.title.isEmpty ? shown.notDrawn.first ?? "" : shown.title)
     headline = title.isEmpty ? said : "\(said) \(title)"
+    stands = [shown.title, title].filter { !$0.isEmpty }.joined(separator: " ")
     // 「[Opus 5.5] The Pill's title says what leads; under it what the lead says, and a line for each after it.」
     let lines = [shown.lead?.says ?? ""].filter { !$0.isEmpty } + shown.after
     preview = lines.joined(separator: "\n")
@@ -185,8 +189,6 @@ private func errorURL(_ state: WaitsAttributes.ContentState) -> URL? {
 // 「[Opus 5.5] The colours QNTX-Web draws an Error in (css/tokens.css --sacred-*), which are sacred-error's render's」
 // 「[Opus 5.5] (src/element.ts SHEET, RIBBON): ground, border, the label, the why and the trace, and a ribbon each severity.」
 private let sacredGround = Color(red: 0x2a / 255, green: 0x0c / 255, blue: 0x0c / 255)
-private let sacredBorder = Color(red: 0x4a / 255, green: 0x14 / 255, blue: 0x14 / 255)
-private let sacredLabel = Color(red: 0x88 / 255, green: 0x88 / 255, blue: 0x88 / 255)
 private let sacredWhy = Color(red: 0xdd / 255, green: 0xdd / 255, blue: 0xdd / 255)
 private let sacredTrace = Color(red: 0xaa / 255, green: 0xaa / 255, blue: 0xaa / 255)
 
@@ -199,40 +201,46 @@ private func ribbonOf(_ severity: String) -> Color {
   }
 }
 
-// 「[Opus 5.5] The block the render draws: monospace 12, a line and a half, 8 by 10 inside, a 3-wide ribbon on」
-// 「[Opus 5.5] the left in the severity's colour. Its rows, as it lays them, each to the line a Live Activity has.」
-private struct SacredBlock: View {
+// "The entire title area is simply useless"
+// "The error itself is already giving us what it is"
+// 「[Opus 5.5] The kept Error as lines and nothing around them: its title in the severity's colour with the」
+// 「[Opus 5.5] time left at the end of its line, then why. No labels, no box, no ribbon: the colour says it is」
+// 「[Opus 5.5] an Error, and where it was made, the trace and the rest open in the app.」
+@available(iOS 17.2, *)
+private struct SacredLines: View {
   let kept: Kept
-  let room: Int
-
-  private func row(_ label: String, _ text: String, _ color: Color) -> some View {
-    (Text(label).foregroundColor(sacredLabel) + Text(text).foregroundColor(color)).lineLimit(1)
-  }
+  let due: Double
 
   var body: some View {
-    let ribbon = ribbonOf(kept.severity)
-    let trace = traceIn(kept, room: room)
-    VStack(alignment: .leading, spacing: 0) {
-      row("error: ", kept.title, ribbon)
-      row("why:   ", kept.why, sacredWhy)
-      if !kept.place.isEmpty { row("where: ", kept.place, sacredWhy) }
-      if !kept.location.isEmpty { row("at:    ", kept.location, sacredWhy) }
-      if !kept.trace.isEmpty {
-        Text("trace:").foregroundColor(sacredLabel)
-        if trace.above > 0 { Text("…").foregroundColor(sacredTrace).padding(.leading, 18) }
-        ForEach(Array(trace.shown.enumerated()), id: \.offset) { _, step in
-          Text(step).foregroundColor(sacredTrace).lineLimit(1).padding(.leading, 18)
-        }
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(kept.title).foregroundColor(ribbonOf(kept.severity)).lineLimit(1)
+        Spacer(minLength: 0)
+        TimeLeft(due: due, size: 13)
+      }
+      if !kept.why.isEmpty {
+        Text(kept.why).foregroundColor(sacredWhy).lineLimit(2)
       }
     }
-    .font(.system(size: 12, design: .monospaced))
-    .lineSpacing(6)
-    .padding(.vertical, 8)
-    .padding(.horizontal, 10)
+    .font(.system(size: 13, design: .monospaced))
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(sacredGround)
-    .overlay(Rectangle().stroke(sacredBorder, lineWidth: 1))
-    .overlay(alignment: .leading) { Rectangle().fill(ribbon).frame(width: 3) }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+// 「[Opus 5.5] What stands under a kept Error, drawn as the Error is: its line, then the first thing it says.」
+@available(iOS 17.2, *)
+private struct StandsLines: View {
+  let read: Read
+
+  var body: some View {
+    let first = read.preview.split(separator: "\n").first.map(String.init) ?? ""
+    VStack(alignment: .leading, spacing: 2) {
+      Text(read.stands).foregroundColor(.white).lineLimit(1)
+      if !first.isEmpty { Text(first).foregroundColor(sacredTrace).lineLimit(1) }
+    }
+    .font(.system(size: 13, design: .monospaced))
+    .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .combine)
   }
 }
@@ -258,14 +266,15 @@ struct WaitsLiveActivity: Widget {
       let read = Read(context.state, title: context.attributes.title)
       // The lock screen.
       VStack(alignment: .leading, spacing: 10) {
-        HStack {
-          (markDrawn + Text(" \(name) · \(context.attributes.kind)")).font(mono).foregroundColor(onDarkTertiary)
-          Spacer()
-          TimeLeft(due: read.shown.due, size: 13)
-        }
         if let kept = keptOf(context.state.failure) {
-          SacredBlock(kept: kept, room: 2)
+          SacredLines(kept: kept, due: read.shown.due)
+          if !read.stands.isEmpty { StandsLines(read: read) }
         } else {
+          HStack {
+            (markDrawn + Text(" \(name) · \(context.attributes.kind)")).font(mono).foregroundColor(onDarkTertiary)
+            Spacer()
+            TimeLeft(due: read.shown.due, size: 13)
+          }
           VStack(alignment: .leading, spacing: 3) {
             Text(read.headline)
               .font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
@@ -300,8 +309,11 @@ struct WaitsLiveActivity: Widget {
         }
         DynamicIslandExpandedRegion(.bottom) {
           VStack(alignment: .leading, spacing: 8) {
+            // 「[Opus 5.5] The expanded island's own title line already says the Error's title: under it, why.」
             if let kept = keptOf(context.state.failure) {
-              SacredBlock(kept: kept, room: 1)
+              if !kept.why.isEmpty {
+                Text(kept.why).font(.system(size: 13, design: .monospaced)).foregroundColor(sacredWhy).lineLimit(2)
+              }
             } else if !read.preview.isEmpty {
               Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(3)
             }
