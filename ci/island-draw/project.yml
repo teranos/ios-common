@@ -9,7 +9,7 @@ options:
 packages:
   SacredError:
     url: https://github.com/teranos/sacred-error
-    revision: 30fec3a0b46b877fe4d5225d49833f2f767d7dd2
+    revision: 3977baef6e137d28cc0d42471c3ee57365079bed
 targets:
   IslandDraw:
     type: application
