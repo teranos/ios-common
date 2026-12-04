@@ -1,0 +1,40 @@
+{
+  "concurrency": {
+    "cancel-in-progress": false,
+    "group": "tag"
+  },
+  "jobs": {
+    "tag": {
+      "name": "main is the next tag",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v5",
+          "with": {
+            "fetch-depth": 0
+          }
+        },
+        {
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "name": "Tag main",
+          "run": "set -euo pipefail\nif git tag --points-at HEAD | grep -q '^v'; then\n  echo \"$(git tag --points-at HEAD) is already here\"\n  exit 0\nfi\nlast=$(git tag --list 'v*' --sort=-v:refname | head -1)\nIFS=. read -r major minor patch <<< \"${last#v}\"\nnext=\"v$major.$minor.$((patch + 1))\"\n# 「[Opus 5.5] The merged pull request's title; a merge commit's own message only names the branch.」\ntitle=$(gh api \"repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls\" --jq '.[0].title // empty' || true)\n[ -n \"$title\" ] || title=$(git log -1 --format=%s HEAD^2 2>/dev/null || true)\n[ -n \"$title\" ] || title=$(git log -1 --format=%s HEAD)\ngit config user.name \"github-actions[bot]\"\ngit config user.email \"41898282+github-actions[bot]@users.noreply.github.com\"\ngit tag -a \"$next\" -m \"$next: $title\" HEAD\ngit push origin \"$next\"\necho \"$next on $(git rev-parse --short HEAD): $title\"\n"
+        }
+      ],
+      "timeout-minutes": 5
+    }
+  },
+  "name": "Tag",
+  "on": {
+    "push": {
+      "branches": [
+        "main"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "write",
+    "pull-requests": "read"
+  }
+}
