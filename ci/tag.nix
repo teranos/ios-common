@@ -38,22 +38,26 @@
         env.GH_TOKEN = "\${{ github.token }}";
         run = ''
           set -euo pipefail
-          if git tag --points-at HEAD | grep -q '^v'; then
-            echo "$(git tag --points-at HEAD) is already here"
-            exit 0
-          fi
-          last=$(git tag --list 'v*' --sort=-v:refname | head -1)
-          IFS=. read -r major minor patch <<< "''${last#v}"
-          next="v$major.$minor.$((patch + 1))"
-          # 「[Opus 5.5] The merged pull request's title; a merge commit's own message only names the branch.」
-          title=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].title // empty' || true)
-          [ -n "$title" ] || title=$(git log -1 --format=%s HEAD^2 2>/dev/null || true)
-          [ -n "$title" ] || title=$(git log -1 --format=%s HEAD)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$next" -m "$next: $title" HEAD
-          git push origin "$next"
-          echo "$next on $(git rev-parse --short HEAD): $title"
+          last=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          # 「[Opus 5.5] Every merge on main since the newest tag, oldest first: a run waiting behind another is」
+          # 「[Opus 5.5] dropped by GitHub when a newer one arrives, so the run that does go tags what it skipped.」
+          for sha in $(git rev-list --reverse --first-parent "$last..HEAD"); do
+            if git tag --points-at "$sha" | grep -q '^v'; then
+              continue
+            fi
+            IFS=. read -r major minor patch <<< "''${last#v}"
+            next="v$major.$minor.$((patch + 1))"
+            # 「[Opus 5.5] The merged pull request's title; a merge commit's own message only names the branch.」
+            title=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" --jq '.[0].title // empty' || true)
+            [ -n "$title" ] || title=$(git log -1 --format=%s "$sha^2" 2>/dev/null || true)
+            [ -n "$title" ] || title=$(git log -1 --format=%s "$sha")
+            git tag -a "$next" -m "$next: $title" "$sha"
+            git push origin "$next"
+            echo "$next on $(git rev-parse --short "$sha"): $title"
+            last=$next
+          done
         '';
       }
     ];
