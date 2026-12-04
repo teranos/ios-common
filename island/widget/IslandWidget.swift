@@ -236,7 +236,7 @@ private struct StandsLines: View {
   var body: some View {
     let first = read.preview.split(separator: "\n").first.map(String.init) ?? ""
     VStack(alignment: .leading, spacing: 2) {
-      Text(read.stands).foregroundColor(.white).lineLimit(1)
+      if !read.stands.isEmpty { Text(read.stands).foregroundColor(.white).lineLimit(1) }
       if !first.isEmpty { Text(first).foregroundColor(sacredTrace).lineLimit(1) }
     }
     .font(.system(size: 13, design: .monospaced))
@@ -268,7 +268,7 @@ struct WaitsLiveActivity: Widget {
       VStack(alignment: .leading, spacing: 10) {
         if let kept = keptOf(context.state.failure) {
           SacredLines(kept: kept, due: read.shown.due)
-          if !read.stands.isEmpty { StandsLines(read: read) }
+          if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
         } else {
           HStack {
             (markDrawn + Text(" \(name) · \(context.attributes.kind)")).font(mono).foregroundColor(onDarkTertiary)
