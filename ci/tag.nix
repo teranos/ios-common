@@ -1,7 +1,7 @@
-# What main is, tagged. .github/workflows/tag.yml is emitted from this and is
-# never edited by hand:
+# 「[Opus 5.5] What main is, tagged. .github/workflows/tag.yml is emitted from this and is」
+# 「[Opus 5.5] never edited by hand:」
 #
-#   nix eval --json --file ci/tag.nix | jq . > .github/workflows/tag.yml
+#   「[Opus 5.5] nix eval --json --file ci/tag.nix | jq . > .github/workflows/tag.yml」
 #
 # "This is broken"
 # "I should not have to do this"
