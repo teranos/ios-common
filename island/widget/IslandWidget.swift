@@ -1,4 +1,5 @@
 import ActivityKit
+import SacredError
 import AppIntents
 import SwiftUI
 import UIKit
@@ -186,19 +187,17 @@ private func errorURL(_ state: WaitsAttributes.ContentState) -> URL? {
 
 // "and the personality o the error already exists"
 // "inide of Web"
-// 「[Opus 5.5] The colours QNTX-Web draws an Error in (css/tokens.css --sacred-*), which are sacred-error's render's」
-// 「[Opus 5.5] (src/element.ts SHEET, RIBBON): ground, border, the label, the why and the trace, and a ribbon each severity.」
-private let sacredGround = Color(red: 0x2a / 255, green: 0x0c / 255, blue: 0x0c / 255)
-private let sacredWhy = Color(red: 0xdd / 255, green: 0xdd / 255, blue: 0xdd / 255)
-private let sacredTrace = Color(red: 0xaa / 255, green: 0xaa / 255, blue: 0xaa / 255)
+// "yes, that i what i am saying why cant they be goverened by the same css essentially?"
+// 「[Opus 5.5] An Error's colours are sacred-error's (its colours.json), the ones QNTX-Web draws with too.」
+private func drawn(_ rgb: RGB) -> Color { Color(red: rgb.red, green: rgb.green, blue: rgb.blue) }
+private let sacredGround = drawn(Colours.ground)
+private let sacredWhy = drawn(Colours.why)
+private let sacredTrace = drawn(Colours.trace)
 
+// 「[Opus 5.5] The severity as either shape says it, warn or SEVERITY_WARN; one it does not name is an error.」
 private func ribbonOf(_ severity: String) -> Color {
-  switch severity {
-  case "info": return Color(red: 0x88 / 255, green: 0x88 / 255, blue: 0xff / 255)
-  case "warn": return Color(red: 0xff / 255, green: 0xcc / 255, blue: 0x66 / 255)
-  case "panic": return Color(red: 0xff / 255, green: 0x00 / 255, blue: 0xff / 255)
-  default: return Color(red: 0xff / 255, green: 0x66 / 255, blue: 0x66 / 255)
-  }
+  let plain = severity.lowercased().replacingOccurrences(of: "severity_", with: "")
+  return drawn(Colours.of(Severity(rawValue: plain) ?? .error))
 }
 
 // "The entire title area is simply useless"
