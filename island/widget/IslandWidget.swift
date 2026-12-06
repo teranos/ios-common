@@ -205,6 +205,10 @@ private func ribbonOf(_ severity: String) -> Color {
 // 「[Opus 5.5] The kept Error as lines and nothing around them: its title in the severity's colour with the」
 // 「[Opus 5.5] time left at the end of its line, then why. No labels, no box, no ribbon: the colour says it is」
 // 「[Opus 5.5] an Error, and where it was made, the trace and the rest open in the app.」
+//
+// "why not just show it and use the space like you promised me in the artifact?"
+// 「[Opus 5.5] The title takes the line and the time left only its own width: a timer the system draws takes」
+// 「[Opus 5.5] all the width it is offered, and cut the title at half the line.」
 @available(iOS 17.2, *)
 private struct SacredLines: View {
   let kept: Kept
@@ -213,9 +217,9 @@ private struct SacredLines: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(kept.title).foregroundColor(ribbonOf(kept.severity)).lineLimit(1)
+        Text(kept.title).foregroundColor(ribbonOf(kept.severity)).lineLimit(2).layoutPriority(1)
         Spacer(minLength: 0)
-        TimeLeft(due: due, size: 13)
+        TimeLeft(due: due, size: 13).fixedSize()
       }
       if !kept.why.isEmpty {
         Text(kept.why).foregroundColor(sacredWhy).lineLimit(2)
