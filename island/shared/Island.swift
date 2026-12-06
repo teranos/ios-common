@@ -33,8 +33,13 @@ enum Island {
   // 「[Opus 5.5] its bundle is made (IslandWidgets). Once, by sacred-error, which holds it.」
   // 「[Opus 5.5] A build that names no DSN is refused when it is made (ios-project.py), so」
   // 「[Opus 5.5] one that runs names one.」
+  // "so what if that dsn is our own node, and it forwards?"
+  // 「[Opus 5.5] The node the island answers to, IslandNode, keeps its failures first, as island;」
+  // 「[Opus 5.5] the DSN gets them when the node does not take them.」
   static func start() {
-    Report.start(dsn: dsn, release: (said("IslandRelease") ?? "island") + "@" + build, tags: ["build": build])
+    Report.start(
+      node: said("IslandNode"), sender: "island", dsn: dsn,
+      release: (said("IslandRelease") ?? "island") + "@" + build, tags: ["build": build])
   }
 
   /// 「[Opus 5.5] The build this is, as the bundle names it.」

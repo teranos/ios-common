@@ -12,7 +12,7 @@ let package = Package(
     name: "IslandTests",
     platforms: [.iOS("17.2")],
     dependencies: [
-        .package(url: "https://github.com/teranos/sacred-error", revision: "fc8d5ec9467a55f4c6a0b79b64ebb2ac50380a61"),
+        .package(url: "https://github.com/teranos/sacred-error", revision: "689bd13a03cfe781fd71238503af688e748b6112"),
     ],
     targets: [
         .target(
