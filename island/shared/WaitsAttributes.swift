@@ -23,6 +23,10 @@ struct WaitsAttributes: ActivityAttributes {
     // 「[Opus 5.5] The whole Error of the press that was not done, as sacred-error writes it: a tap opens it in」
     // 「[Opus 5.5] the app. The node never says it, and it is gone with the next thing the node says.」
     var failure: JSON?
+    // "AND PRESSING IT BRINGS ME TO THE ACTUAL ERROR EXPANDED IN APP ?"
+    // 「[Opus 5.5] The whole Error a tap opens where it is not the one worn: the error shown under it, as」
+    // 「[Opus 5.5] QNTX shows its latest errors under Sentry's refusal. None, and a tap opens the one worn.」
+    var opens: JSON?
   }
 
   // What it is on the node: collected/ and an agent's DID after it.

@@ -163,9 +163,11 @@ private struct Read {
 // 「[Opus 5.5] Where a tap on a press not done opens the app: <scheme>://error?e=<the Error, base64url>, the」
 // 「[Opus 5.5] scheme the app names first in its Info.plist. The widget is in the app's PlugIns, so the app's」
 // 「[Opus 5.5] bundle is two up from its own. No Error, no link; an app that names no scheme is the island's Error.」
+// "AND PRESSING IT BRINGS ME TO THE ACTUAL ERROR EXPANDED IN APP ?"
+// 「[Opus 5.5] The Error opened is the one shown under the one worn, where the node says one (opens).」
 @available(iOS 17.2, *)
 private func errorURL(_ state: WaitsAttributes.ContentState) -> URL? {
-  guard let failure = state.failure else { return nil }
+  guard let failure = state.opens ?? state.failure else { return nil }
   let app = Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent())
   let types = app?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
   guard let scheme = types?.first.flatMap({ ($0["CFBundleURLSchemes"] as? [String])?.first }) else {
