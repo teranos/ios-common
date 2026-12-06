@@ -31,11 +31,28 @@ targets:
         SWIFT_VERSION: "5.0"
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
+    scheme:
+      testTargets: [IslandDrawLock]
     dependencies:
       - target: IslandWidget
         embed: true
       - package: SacredError
         products: [SacredError, SacredErrorReport]
+  IslandDrawLock:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.2"
+    sources:
+      - path: Lock
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        TEST_TARGET_NAME: IslandDraw
+    dependencies:
+      - target: IslandDraw
   IslandWidget:
     type: app-extension
     platform: iOS
