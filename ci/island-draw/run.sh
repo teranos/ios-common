@@ -40,7 +40,7 @@ for i in $(seq 1 90); do
   sleep 10
 done
 grep -q -F "testTheIslandIsDrawnLocked]' started" seen/lock.txt
-# Started, sent home, locked and allowed: about thirty seconds of the test's own.
+# 「[Opus 5.5] Started, sent home, locked and allowed: about thirty seconds of the test's own.」
 sleep 40
 xcrun simctl io "$UDID" screenshot seen/lock.png
 wait "$TESTING"
