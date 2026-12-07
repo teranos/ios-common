@@ -10,6 +10,11 @@ final class Lock: XCTestCase {
     XCUIDevice.shared.press(.home)
     sleep(3)
     XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+    sleep(5)
+    // 「[Opus 5.5] The first lock screen asks whether the app may show Live Activities, under the island.」
+    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+    if allow.waitForExistence(timeout: 10) { allow.tap() }
+    print("LOCKED")
     sleep(60)
   }
 }

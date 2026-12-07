@@ -211,6 +211,9 @@ private func ribbonOf(_ severity: String) -> Color {
 // "why not just show it and use the space like you promised me in the artifact?"
 // 「[Opus 5.5] The title takes the line and the time left only its own width: a timer the system draws takes」
 // 「[Opus 5.5] all the width it is offered, and cut the title at half the line.」
+// "but its just a red block"
+// 「[Opus 5.5] Its own width is the width hours, minutes and seconds take, as the compact island gives it: a」
+// 「[Opus 5.5] timer asked its own width with fixedSize is laid out at NaN, and the lock screen drew nothing.」
 @available(iOS 17.2, *)
 private struct SacredLines: View {
   let kept: Kept
@@ -221,7 +224,7 @@ private struct SacredLines: View {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(kept.title).foregroundColor(ribbonOf(kept.severity)).lineLimit(2).layoutPriority(1)
         Spacer(minLength: 0)
-        TimeLeft(due: due, size: 13).fixedSize()
+        TimeLeft(due: due, size: 13).lineLimit(1).frame(maxWidth: 64, alignment: .trailing)
       }
       if !kept.why.isEmpty {
         Text(kept.why).foregroundColor(sacredWhy).lineLimit(2)
