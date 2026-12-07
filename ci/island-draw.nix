@@ -50,6 +50,18 @@
           path = "ci/island-draw/seen";
         };
       }
+      # "i get to see a live simulated pic of it sent via mail"
+      # 「[Opus 5.5] The lock screen alone, as its own artifact: the node that watched the push mails it to」
+      # 「[Opus 5.5] ROOT (QNTX server/ci_island.go).」
+      {
+        "if" = "always()";
+        uses = "actions/upload-artifact@v4";
+        "with" = {
+          name = "island-locked";
+          path = "ci/island-draw/seen/lock.png";
+          if-no-files-found = "ignore";
+        };
+      }
     ];
   };
 }
