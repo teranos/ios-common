@@ -353,8 +353,10 @@ struct WaitsLiveActivity: Widget {
           // 「[Opus 5.5] Under a kept Error the line is its title, in its colour: what is shown under it is its own.」
           // 「[Opus 5.5] While a press is asked, the line is what was pressed: the Error kept is the last one's.」
           if context.state.asking != true, let kept = keptOf(context.state.failure) {
-            Text(kept.title).font(.system(size: 12, design: .monospaced)).foregroundColor(ribbonOf(kept.severity))
-              .lineLimit(1)
+            // 「[Opus 5.5] And whose it is, as read.headline said it: "for <called>" stays on the line.」
+            let whose = context.attributes.title.isEmpty ? "" : " \(context.attributes.title)"
+            (Text(kept.title).foregroundColor(ribbonOf(kept.severity)) + Text(whose).foregroundColor(.white))
+              .font(.system(size: 12, design: .monospaced)).lineLimit(1)
           } else {
             Text(read.headline)
               .font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1)
