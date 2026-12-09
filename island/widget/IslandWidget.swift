@@ -351,7 +351,8 @@ struct WaitsLiveActivity: Widget {
         }
         DynamicIslandExpandedRegion(.center) {
           // 「[Opus 5.5] Under a kept Error the line is its title, in its colour: what is shown under it is its own.」
-          if let kept = keptOf(context.state.failure) {
+          // 「[Opus 5.5] While a press is asked, the line is what was pressed: the Error kept is the last one's.」
+          if context.state.asking != true, let kept = keptOf(context.state.failure) {
             Text(kept.title).font(.system(size: 12, design: .monospaced)).foregroundColor(ribbonOf(kept.severity))
               .lineLimit(1)
           } else {
