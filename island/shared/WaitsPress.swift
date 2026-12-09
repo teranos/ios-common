@@ -96,7 +96,8 @@ struct PressWaits: LiveActivityIntent {
     var asking = shown
     asking.asking = true
     asking.told = pressed.label + "…"
-    await stands.update(ActivityContent(state: asking, staleDate: nil))
+    // 「[Opus 5.5] What the island says over the node keeps the node's stale-date: nil here erased it.」
+    await stands.update(ActivityContent(state: asking, staleDate: stands.content.staleDate))
 
     do {
       try await waitsNodeIsAsked(actionPath, action.foundation)
@@ -108,7 +109,7 @@ struct PressWaits: LiveActivityIntent {
       var done = asking
       done.told = pressed.says
       await stands.end(
-        ActivityContent(state: done, staleDate: nil),
+        ActivityContent(state: done, staleDate: stands.content.staleDate),
         dismissalPolicy: pressed.mark == "later" ? .immediate : .after(Date().addingTimeInterval(60)))
     } catch {
       // Not done: it says so. What the node said meanwhile stands; where it
@@ -141,7 +142,7 @@ func shows(_ failure: SacredError, on stands: Activity<WaitsAttributes>, over st
     // 「[Opus 5.5] Its title still stands; that it could not be kept whole is sent too.」
     Island.failed("a press's Error was not kept on the island", from: error, region: "press")
   }
-  await stands.update(ActivityContent(state: failed, staleDate: nil))
+  await stands.update(ActivityContent(state: failed, staleDate: stands.content.staleDate))
 }
 
 /// 「[Opus 5.5] A press's Error with nowhere to be drawn: sent when it was made, and why it is not drawn」
