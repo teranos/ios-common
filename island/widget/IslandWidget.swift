@@ -168,6 +168,12 @@ private struct Read {
 @available(iOS 17.2, *)
 private func errorURL(_ state: WaitsAttributes.ContentState) -> URL? {
   guard let failure = state.opens ?? state.failure else { return nil }
+  return errorURL(failure)
+}
+
+// 「[Opus 5.5] Where a tap on this one Error opens it in the app.」
+@available(iOS 17.2, *)
+private func errorURL(_ failure: JSON) -> URL? {
   let app = Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent())
   let types = app?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
   guard let scheme = types?.first.flatMap({ ($0["CFBundleURLSchemes"] as? [String])?.first }) else {
@@ -255,6 +261,35 @@ private struct StandsLines: View {
   }
 }
 
+// "Don't we have room for a third one if you used space more efficiently? Thin line between each item. And slightly smaller font size"
+// 「[Opus 5.5] The expanded island under a kept Error: its why on one line, then each Error the node shows」
+// 「[Opus 5.5] under it, its title in its own severity's colour over two lines and its why where it has one,」
+// 「[Opus 5.5] a thin line between each. A tap on one opens that one in the app.」
+@available(iOS 17.2, *)
+private struct ShowsLines: View {
+  let kept: Kept
+  let shows: [JSON]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      if !kept.why.isEmpty { Text(kept.why).foregroundColor(sacredWhy).lineLimit(1) }
+      ForEach(Array(shows.enumerated()), id: \.offset) { _, whole in
+        if let one = keptOf(whole) {
+          Rectangle().fill(raised).frame(height: 0.5)
+          let lines = VStack(alignment: .leading, spacing: 1) {
+            Text(one.title).foregroundColor(ribbonOf(one.severity)).lineLimit(2)
+            if !one.why.isEmpty { Text(one.why).foregroundColor(sacredTrace).lineLimit(1) }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          if let url = errorURL(whole) { Link(destination: url) { lines } } else { lines }
+        }
+      }
+    }
+    .font(.system(size: 12, design: .monospaced))
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
 // 「[Opus 5.5] The mark in the kept Error's colour, so even the smallest island says it.」
 @available(iOS 17.2, *)
 private func markColor(_ state: WaitsAttributes.ContentState) -> Color {
@@ -311,18 +346,29 @@ struct WaitsLiveActivity: Widget {
           markDrawn.font(.system(size: 16, design: .monospaced)).foregroundColor(markColor(context.state))
         }
         DynamicIslandExpandedRegion(.trailing) {
-          TimeLeft(due: read.shown.due, size: 15)
+          // 「[Opus 5.5] One line, its own width: offered none, the system drew it a glyph a line.」
+          TimeLeft(due: read.shown.due, size: 13).lineLimit(1).frame(width: 64, alignment: .trailing)
         }
         DynamicIslandExpandedRegion(.center) {
-          Text(read.headline)
-            .font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+          // 「[Opus 5.5] Under a kept Error the line is its title, in its colour: what is shown under it is its own.」
+          // 「[Opus 5.5] While a press is asked, the line is what was pressed: the Error kept is the last one's.」
+          if context.state.asking != true, let kept = keptOf(context.state.failure) {
+            // 「[Opus 5.5] And whose it is, as read.headline said it: "for <called>" stays on the line.」
+            let whose = context.attributes.title.isEmpty ? "" : " \(context.attributes.title)"
+            (Text(kept.title).foregroundColor(ribbonOf(kept.severity)) + Text(whose).foregroundColor(.white))
+              .font(.system(size: 12, design: .monospaced)).lineLimit(1)
+          } else {
+            Text(read.headline)
+              .font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+          }
         }
         DynamicIslandExpandedRegion(.bottom) {
           VStack(alignment: .leading, spacing: 8) {
-            // 「[Opus 5.5] The expanded island's own title line already says the Error's title: under it, why.」
             if let kept = keptOf(context.state.failure) {
-              if !kept.why.isEmpty {
-                Text(kept.why).font(.system(size: 13, design: .monospaced)).foregroundColor(sacredWhy).lineLimit(2)
+              if let shows = context.state.shows, !shows.isEmpty {
+                ShowsLines(kept: kept, shows: shows)
+              } else if !kept.why.isEmpty {
+                Text(kept.why).font(.system(size: 12, design: .monospaced)).foregroundColor(sacredWhy).lineLimit(2)
               }
             } else if !read.preview.isEmpty {
               Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(3)

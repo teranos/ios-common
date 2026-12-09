@@ -133,6 +133,7 @@ func shows(_ failure: SacredError, on stands: Activity<WaitsAttributes>, over st
   failed.asking = nil
   // 「[Opus 5.5] A tap opens this press's Error, not the one the node showed before it (errorURL prefers opens).」
   failed.opens = nil
+  failed.shows = nil
   failed.told = failure.title
   do {
     failed.failure = try JSONDecoder().decode(JSON.self, from: JSONEncoder().encode(failure))
