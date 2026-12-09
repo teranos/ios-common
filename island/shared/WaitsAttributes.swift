@@ -27,6 +27,10 @@ struct WaitsAttributes: ActivityAttributes {
     // 「[Opus 5.5] The whole Error a tap opens where it is not the one worn: the error shown under it, as」
     // 「[Opus 5.5] QNTX shows its latest errors under Sentry's refusal. None, and a tap opens the one worn.」
     var opens: JSON?
+    // "Don't we have room for a third one if you used space more efficiently? Thin line between each item."
+    // 「[Opus 5.5] Each whole Error the expanded island draws under the one worn, each a tap opens: QNTX's」
+    // 「[Opus 5.5] latest errors whose turn it is under Sentry's refusal. None, and it draws what stands.」
+    var shows: [JSON]?
   }
 
   // What it is on the node: collected/ and an agent's DID after it.

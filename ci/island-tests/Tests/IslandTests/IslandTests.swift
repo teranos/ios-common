@@ -131,3 +131,29 @@ final class APressIsDrawnAndHeld: XCTestCase {
         PressesInHand.give("activity-1")
     }
 }
+
+// "Don't we have room for a third one if you used space more efficiently? Thin line between each item."
+final class TheIslandShowsTheNodesErrorsUnderTheOneWorn: XCTestCase {
+    // 「[Opus 5.5] As QNTX sends it under Sentry's refusal (server/phones_island.go): the refusal worn, and the」
+    // 「[Opus 5.5] two errors whose turn it is, each whole, each read as the expanded island draws it.」
+    func testEachErrorTheNodeShowsIsReadWithItsOwnSeverity() throws {
+        let said = """
+            {"a2ui": [],
+             "failure": {"severity": "panic", "title": "Sentry refuses this node's errors", "why": "error_usage_exceeded for the organization"},
+             "opens": {"severity": "warn", "title": "the Node Agent is not in a turn in Claude Code, so there is no stream to tail", "why": ""},
+             "shows": [
+               {"severity": "warn", "title": "the Node Agent is not in a turn in Claude Code, so there is no stream to tail", "why": ""},
+               {"severity": "error", "title": "laye answered 503 Service Unavailable", "why": "GET /am/statusline"}]}
+            """
+        let state = try JSONDecoder().decode(WaitsAttributes.ContentState.self, from: Data(said.utf8))
+        XCTAssertEqual(keptOf(state.failure)?.severity, "panic")
+        let shown = (state.shows ?? []).compactMap(keptOf)
+        XCTAssertEqual(shown.map(\.severity), ["warn", "error"])
+        XCTAssertEqual(shown.map(\.why), ["", "GET /am/statusline"])
+        XCTAssertEqual(shown.first?.title, keptOf(state.opens)?.title, "the first is the one a tap on the lock screen opens")
+
+        // 「[Opus 5.5] A node that says none: the island draws what stands, as before.」
+        let none = try JSONDecoder().decode(WaitsAttributes.ContentState.self, from: Data(#"{"a2ui": []}"#.utf8))
+        XCTAssertNil(none.shows)
+    }
+}
