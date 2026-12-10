@@ -54,16 +54,17 @@ grep -q -F "DRAW kept=warn hops=3" seen/log.txt
 # "Can't you just use ci for it."
 # 「[Opus 5.5] The node's alerting move (App/alerting-move.json), alerting 25 seconds after the app starts」
 # 「[Opus 5.5] the island of Sentry (DrawApp.swift). First with the app in the background, unlocked, then」
-# 「[Opus 5.5] locked; a screenshot every two seconds through each, in seen/alert-open and seen/alert-locked.」
-# 「[Opus 5.5] What the Simulator draws of an alert, if anything, is what the pictures show.」
-mkdir -p seen/alert-open seen/alert-locked
+# 「[Opus 5.5] locked. Screenshots came 6 to 18 seconds apart (run 48618052417): each run is recorded whole,」
+# 「[Opus 5.5] in seen/alert-open.mp4 and seen/alert-locked.mp4, with the log lines that time it. What the」
+# 「[Opus 5.5] Simulator draws of an alert, if anything, is what the recordings show.」
 xcrun simctl launch --terminate-running-process "$UDID" nl.sbvh.islanddraw.app alert open
 sleep 5
 xcrun simctl launch "$UDID" com.apple.Preferences
-for i in $(seq -w 1 20); do
-  xcrun simctl io "$UDID" screenshot "seen/alert-open/$i.png"
-  sleep 2
-done
+xcrun simctl io "$UDID" recordVideo --codec=h264 --force seen/alert-open.mp4 &
+RECORDING=$!
+sleep 40
+kill -INT "$RECORDING"
+wait "$RECORDING" || true
 xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
 cat seen/alert-open.txt
 
@@ -72,19 +73,18 @@ xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimu
   -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/alert-locked.txt 2>&1 &
 TESTING=$!
 for i in $(seq 1 90); do
-  grep -q -F "LOCKED FOR THE ALERT" seen/alert-locked.txt && break
+  grep -q -F "testTheAlertLightsTheLockedIsland]' started" seen/alert-locked.txt && break
   sleep 5
 done
-grep -q -F "LOCKED FOR THE ALERT" seen/alert-locked.txt
-for i in $(seq -w 1 25); do
-  xcrun simctl io "$UDID" screenshot "seen/alert-locked/$i.png"
-  sleep 2
-done
+grep -q -F "testTheAlertLightsTheLockedIsland]' started" seen/alert-locked.txt
+xcrun simctl io "$UDID" recordVideo --codec=h264 --force seen/alert-locked.mp4 &
+RECORDING=$!
 wait "$TESTING"
+kill -INT "$RECORDING"
+wait "$RECORDING" || true
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-locked-log.txt
 cat seen/alert-locked-log.txt
 
-# 「[Opus 5.5] Told as the node tells it, and ActivityKit took the move with its alert, both times.」
 # 「[Opus 5.5] Each run by its own name: the open run's lines never pass for the locked run's.」
 grep -q -F "DRAW alert run=open told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-open.txt
 grep -q -F "DRAW alerted run=open" seen/alert-open.txt

@@ -1,5 +1,6 @@
 import ActivityKit
 import SwiftUI
+import UIKit
 import os
 
 // What the island draws, started as the node starts it, in the Simulator:
@@ -96,6 +97,13 @@ private func alertAsTheNodeSaysIt(run: String) async {
     return
   }
   said.log("DRAW alert run=\(run, privacy: .public) started id=\(started.id, privacy: .public) shows=\(told.aps.contentState.shows?.count ?? 0, privacy: .public)")
+  // 「[Opus 5.5] In the background the app is suspended, and its wait with it (Island drawn, run 48618052417:」
+  // 「[Opus 5.5] 25 seconds took 54, and the move never came): it asks for the time to say it. On a phone」
+  // 「[Opus 5.5] the node's push moves it, and the app is not asked.」
+  let awake = UIApplication.shared.beginBackgroundTask(withName: "the node's alerting move") {
+    said.log("DRAW alert run=\(run, privacy: .public) not alerted: the background time ran out")
+  }
+  defer { UIApplication.shared.endBackgroundTask(awake) }
   do {
     try await Task.sleep(nanoseconds: alertsAfter * 1_000_000_000)
   } catch {

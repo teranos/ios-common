@@ -19,8 +19,8 @@ final class Lock: XCTestCase {
   }
 
   // "Can't you just use ci for it."
-  // 「[Opus 5.5] Locked when the node's alerting move comes (DrawApp.swift, alertsAfter): run.sh keeps a」
-  // 「[Opus 5.5] screenshot every two seconds while it is held locked.」
+  // 「[Opus 5.5] Locked when the node's alerting move comes (DrawApp.swift, alertsAfter): run.sh records」
+  // 「[Opus 5.5] the screen while it is held locked.」
   func testTheAlertLightsTheLockedIsland() throws {
     let app = XCUIApplication()
     app.launchArguments = ["alert", "locked"]
@@ -29,8 +29,12 @@ final class Lock: XCTestCase {
     XCUIDevice.shared.press(.home)
     sleep(3)
     XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
-    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
-    if allow.waitForExistence(timeout: 5) { allow.tap() }
+    // 「[Opus 5.5] Asked again, it is "Always Allow" (Island drawn, run 48618052417, seen/alert-locked).」
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    for label in ["Always Allow", "Allow"] where springboard.buttons[label].waitForExistence(timeout: 3) {
+      springboard.buttons[label].tap()
+      break
+    }
     print("LOCKED FOR THE ALERT")
     sleep(60)
   }
