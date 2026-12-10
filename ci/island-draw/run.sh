@@ -33,6 +33,7 @@ grep -F "DRAW" seen/log.txt
 # 「[Opus 5.5] locks the iPhone and holds it locked while it is kept, in seen/lock.png. The Simulator's」
 # 「[Opus 5.5] renderer says nothing of how it laid the island out, so the picture is what shows it.」
 xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+  -only-testing:IslandDrawLock/Lock/testTheIslandIsDrawnLocked \
   -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/lock.txt 2>&1 &
 TESTING=$!
 for i in $(seq 1 90); do
@@ -49,3 +50,41 @@ grep -q -F "DRAW started" seen/log.txt
 grep -q -F "DRAW standing=1 states=active says=2 wait" seen/log.txt
 # 「[Opus 5.5] It stands wearing the press not done it keeps.」
 grep -q -F "DRAW kept=warn hops=3" seen/log.txt
+
+# "Can't you just use ci for it."
+# 「[Opus 5.5] The node's alerting move (App/alerting-move.json), alerting 25 seconds after the app starts」
+# 「[Opus 5.5] the island of Sentry (DrawApp.swift). First with the app in the background, unlocked, then」
+# 「[Opus 5.5] locked; a screenshot every two seconds through each, in seen/alert-open and seen/alert-locked.」
+# 「[Opus 5.5] What the Simulator draws of an alert, if anything, is what the pictures show.」
+mkdir -p seen/alert-open seen/alert-locked
+xcrun simctl launch --terminate-running-process "$UDID" nl.sbvh.islanddraw.app alert
+sleep 5
+xcrun simctl launch "$UDID" com.apple.Preferences
+for i in $(seq -w 1 20); do
+  xcrun simctl io "$UDID" screenshot "seen/alert-open/$i.png"
+  sleep 2
+done
+xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
+cat seen/alert-open.txt
+
+xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+  -only-testing:IslandDrawLock/Lock/testTheAlertLightsTheLockedIsland \
+  -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/alert-locked.txt 2>&1 &
+TESTING=$!
+for i in $(seq 1 90); do
+  grep -q -F "LOCKED FOR THE ALERT" seen/alert-locked.txt && break
+  sleep 5
+done
+grep -q -F "LOCKED FOR THE ALERT" seen/alert-locked.txt
+for i in $(seq -w 1 25); do
+  xcrun simctl io "$UDID" screenshot "seen/alert-locked/$i.png"
+  sleep 2
+done
+wait "$TESTING"
+xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-locked-log.txt
+cat seen/alert-locked-log.txt
+
+# 「[Opus 5.5] Told as the node tells it, and ActivityKit took the move with its alert, both times.」
+grep -q -F "DRAW alert told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-open.txt
+grep -q -F "DRAW alerted" seen/alert-open.txt
+grep -q -F "DRAW alerted" seen/alert-locked-log.txt

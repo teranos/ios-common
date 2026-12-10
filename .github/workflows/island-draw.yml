@@ -35,6 +35,15 @@
             "name": "island-locked",
             "path": "ci/island-draw/seen/lock.png"
           }
+        },
+        {
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "if-no-files-found": "ignore",
+            "name": "island-alerted",
+            "path": "ci/island-draw/seen/alert-*"
+          }
         }
       ],
       "timeout-minutes": 45

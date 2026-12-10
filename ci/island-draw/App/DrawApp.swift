@@ -41,9 +41,81 @@ private let failed = """
    "at": "2026-11-29T00:00:00Z", "source": "laye", "code": {"domain": "a2ui.org", "reason": "EXECUTION_ERROR"}}
   """
 
+// "Can't you just use ci for it."
+// 「[Opus 5.5] alerting-move.json is a move as QNTX's node tells Apple it, alerting of a new error under」
+// 「[Opus 5.5] Sentry's refusal: written by QNTX's own sentryShown, sentryMoves and apns body() at 434039535」
+// 「[Opus 5.5] (teranos/QNTX#1974), byte for byte. Started as the node starts the island of Sentry, then moved」
+// 「[Opus 5.5] with what it says, the alert as Apple would hand it to ActivityKit. A push does not reach a」
+// 「[Opus 5.5] Live Activity in CI's Simulator (QNTX-App#31): everything after the push runs for real.」
+private struct Told: Decodable {
+  struct Alert: Decodable {
+    let title: String
+    let body: String
+  }
+  struct APS: Decodable {
+    let event: String
+    let contentState: WaitsAttributes.ContentState
+    let alert: Alert
+    enum CodingKeys: String, CodingKey {
+      case event, alert
+      case contentState = "content-state"
+    }
+  }
+  let aps: APS
+}
+
+// 「[Opus 5.5] How long after it is started the move alerts: run.sh and Lock.swift have it in the」
+// 「[Opus 5.5] background, or locked, by then.」
+private let alertsAfter: UInt64 = 25
+
+@MainActor
+private func alertAsTheNodeSaysIt() async {
+  for standing in Activity<WaitsAttributes>.activities {
+    await standing.end(nil, dismissalPolicy: .immediate)
+  }
+  let told: Told
+  do {
+    guard let url = Bundle.main.url(forResource: "alerting-move", withExtension: "json") else {
+      said.log("DRAW alert not told: alerting-move.json is not in the app")
+      return
+    }
+    told = try JSONDecoder().decode(Told.self, from: Data(contentsOf: url))
+  } catch {
+    said.log("DRAW alert not told: \(String(describing: error), privacy: .public)")
+    return
+  }
+  // 「[Opus 5.5] The move's stale-date is the hour it was written for, long past: an hour from now in its place.」
+  let content = ActivityContent(state: told.aps.contentState, staleDate: Date().addingTimeInterval(3600))
+  let started: Activity<WaitsAttributes>
+  do {
+    started = try Activity.request(attributes: WaitsAttributes(waits: "sentry/errors", kind: "sentry", title: ""), content: content)
+  } catch {
+    said.log("DRAW alert not started: \(String(describing: error), privacy: .public)")
+    return
+  }
+  said.log("DRAW alert started id=\(started.id, privacy: .public) shows=\(told.aps.contentState.shows?.count ?? 0, privacy: .public)")
+  do {
+    try await Task.sleep(nanoseconds: alertsAfter * 1_000_000_000)
+  } catch {
+    said.log("DRAW alert not waited: \(String(describing: error), privacy: .public)")
+    return
+  }
+  let alert = AlertConfiguration(
+    title: LocalizedStringResource(String.LocalizationValue(told.aps.alert.title)),
+    body: LocalizedStringResource(String.LocalizationValue(told.aps.alert.body)),
+    sound: .default)
+  said.log("DRAW alert told event=\(told.aps.event, privacy: .public) title=\(told.aps.alert.title, privacy: .public) body=\(told.aps.alert.body, privacy: .public)")
+  await started.update(content, alertConfiguration: alert)
+  said.log("DRAW alerted id=\(started.id, privacy: .public) state=\(String(describing: started.activityState), privacy: .public)")
+}
+
 @main
 struct DrawApp: App {
   init() {
+    if ProcessInfo.processInfo.arguments.contains("alert") {
+      Task { @MainActor in await alertAsTheNodeSaysIt() }
+      return
+    }
     Task { @MainActor in
       said.log("DRAW enabled=\(ActivityAuthorizationInfo().areActivitiesEnabled, privacy: .public)")
       let to = "did:key:z6MkBirchBirchBirchBirchBirchBirchBirchBirch"
