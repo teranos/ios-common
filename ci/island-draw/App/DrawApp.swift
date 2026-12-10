@@ -69,6 +69,16 @@ private struct Told: Decodable {
 // 「[Opus 5.5] background, or locked, by then.」
 private let alertsAfter: UInt64 = 25
 
+@MainActor
+private final class Awake {
+  var id: UIBackgroundTaskIdentifier = .invalid
+  func end() {
+    guard id != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(id)
+    id = .invalid
+  }
+}
+
 // 「[Opus 5.5] run is which run says it (run.sh: open; Lock.swift: locked), in each line it logs, so the」
 // 「[Opus 5.5] one run's lines never pass for the other's.」
 @MainActor
@@ -100,12 +110,19 @@ private func alertAsTheNodeSaysIt(run: String) async {
   // 「[Opus 5.5] In the background the app is suspended, and its wait with it (Island drawn, run 48618052417:」
   // 「[Opus 5.5] 25 seconds took 54, and the move never came): it asks for the time to say it. On a phone」
   // 「[Opus 5.5] the node's push moves it, and the app is not asked.」
-  let awake = UIApplication.shared.beginBackgroundTask(withName: "the node's alerting move") {
+  // 「[Opus 5.5] UIKit ends an app whose background time ran out without ending it (CodeRabbit on #24): when」
+  // 「[Opus 5.5] it runs out, the wait is cancelled and the time ended there, and ended once.」
+  let awake = Awake()
+  let waiting = Task { try await Task.sleep(nanoseconds: alertsAfter * 1_000_000_000) }
+  awake.id = UIApplication.shared.beginBackgroundTask(withName: "the node's alerting move") {
     said.log("DRAW alert run=\(run, privacy: .public) not alerted: the background time ran out")
+    waiting.cancel()
+    awake.end()
   }
-  defer { UIApplication.shared.endBackgroundTask(awake) }
+  defer { awake.end() }
   do {
-    try await Task.sleep(nanoseconds: alertsAfter * 1_000_000_000)
+    try await waiting.value
+    guard awake.id != .invalid else { return }
   } catch {
     said.log("DRAW alert run=\(run, privacy: .public) not waited: \(String(describing: error), privacy: .public)")
     return

@@ -59,9 +59,21 @@ grep -q -F "DRAW kept=warn hops=3" seen/log.txt
 # 「[Opus 5.5] Simulator draws of an alert, if anything, is what the recordings show.」
 # 「[Opus 5.5] Run 48624478392 began recording at 19:38:37, after the alert at 19:38:26: recording starts」
 # 「[Opus 5.5] first now, and each step's time is written to seen/alert-open-steps.txt.」
-xcrun simctl io "$UDID" recordVideo --codec=h264 --force seen/alert-open.mp4 &
-RECORDING=$!
-sleep 2
+# 「[Opus 5.5] A fixed wait does not show the capture began (CodeRabbit on #24): recordVideo says "Recording」
+# 「[Opus 5.5] started" once it captures, and nothing is launched until it says so. Run 48624478392: it said so」
+# 「[Opus 5.5] 11 and 26 seconds after it was launched; within 60 seconds, or the draw fails.」
+record() {
+  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$1" > "$1.said" 2>&1 &
+  RECORDING=$!
+  for i in $(seq 1 120); do
+    grep -q "Recording started" "$1.said" && return 0
+    sleep 0.5
+  done
+  cat "$1.said"
+  echo "recordVideo did not say it started recording $1 within 60 seconds" >&2
+  exit 1
+}
+record seen/alert-open.mp4
 echo "recording $(date -u +%H:%M:%S.%N)" > seen/alert-open-steps.txt
 xcrun simctl launch --terminate-running-process "$UDID" nl.sbvh.islanddraw.app alert open
 echo "launched $(date -u +%H:%M:%S.%N)" >> seen/alert-open-steps.txt
@@ -75,6 +87,7 @@ wait "$RECORDING" || true
 xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
 cat seen/alert-open.txt
 
+record seen/alert-locked.mp4
 xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
   -only-testing:IslandDrawLock/Lock/testTheAlertLightsTheLockedIsland \
   -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/alert-locked.txt 2>&1 &
@@ -84,8 +97,6 @@ for i in $(seq 1 90); do
   sleep 5
 done
 grep -q -F "testTheAlertLightsTheLockedIsland]' started" seen/alert-locked.txt
-xcrun simctl io "$UDID" recordVideo --codec=h264 --force seen/alert-locked.mp4 &
-RECORDING=$!
 wait "$TESTING"
 kill -INT "$RECORDING"
 wait "$RECORDING" || true
