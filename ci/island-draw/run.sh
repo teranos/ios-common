@@ -57,12 +57,19 @@ grep -q -F "DRAW kept=warn hops=3" seen/log.txt
 # 「[Opus 5.5] locked. Screenshots came 6 to 18 seconds apart (run 48618052417): each run is recorded whole,」
 # 「[Opus 5.5] in seen/alert-open.mp4 and seen/alert-locked.mp4, with the log lines that time it. What the」
 # 「[Opus 5.5] Simulator draws of an alert, if anything, is what the recordings show.」
-xcrun simctl launch --terminate-running-process "$UDID" nl.sbvh.islanddraw.app alert open
-sleep 5
-xcrun simctl launch "$UDID" com.apple.Preferences
+# 「[Opus 5.5] Run 48624478392 began recording at 19:38:37, after the alert at 19:38:26: recording starts」
+# 「[Opus 5.5] first now, and each step's time is written to seen/alert-open-steps.txt.」
 xcrun simctl io "$UDID" recordVideo --codec=h264 --force seen/alert-open.mp4 &
 RECORDING=$!
+sleep 2
+echo "recording $(date -u +%H:%M:%S.%N)" > seen/alert-open-steps.txt
+xcrun simctl launch --terminate-running-process "$UDID" nl.sbvh.islanddraw.app alert open
+echo "launched $(date -u +%H:%M:%S.%N)" >> seen/alert-open-steps.txt
+sleep 5
+xcrun simctl launch "$UDID" com.apple.Preferences
+echo "preferences $(date -u +%H:%M:%S.%N)" >> seen/alert-open-steps.txt
 sleep 40
+cat seen/alert-open-steps.txt
 kill -INT "$RECORDING"
 wait "$RECORDING" || true
 xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
