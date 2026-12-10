@@ -68,20 +68,22 @@ private struct Told: Decodable {
 // 「[Opus 5.5] background, or locked, by then.」
 private let alertsAfter: UInt64 = 25
 
+// 「[Opus 5.5] run is which run says it (run.sh: open; Lock.swift: locked), in each line it logs, so the」
+// 「[Opus 5.5] one run's lines never pass for the other's.」
 @MainActor
-private func alertAsTheNodeSaysIt() async {
+private func alertAsTheNodeSaysIt(run: String) async {
   for standing in Activity<WaitsAttributes>.activities {
     await standing.end(nil, dismissalPolicy: .immediate)
   }
   let told: Told
   do {
     guard let url = Bundle.main.url(forResource: "alerting-move", withExtension: "json") else {
-      said.log("DRAW alert not told: alerting-move.json is not in the app")
+      said.log("DRAW alert run=\(run, privacy: .public) not told: alerting-move.json is not in the app")
       return
     }
     told = try JSONDecoder().decode(Told.self, from: Data(contentsOf: url))
   } catch {
-    said.log("DRAW alert not told: \(String(describing: error), privacy: .public)")
+    said.log("DRAW alert run=\(run, privacy: .public) not told: \(String(describing: error), privacy: .public)")
     return
   }
   // 「[Opus 5.5] The move's stale-date is the hour it was written for, long past: an hour from now in its place.」
@@ -90,30 +92,32 @@ private func alertAsTheNodeSaysIt() async {
   do {
     started = try Activity.request(attributes: WaitsAttributes(waits: "sentry/errors", kind: "sentry", title: ""), content: content)
   } catch {
-    said.log("DRAW alert not started: \(String(describing: error), privacy: .public)")
+    said.log("DRAW alert run=\(run, privacy: .public) not started: \(String(describing: error), privacy: .public)")
     return
   }
-  said.log("DRAW alert started id=\(started.id, privacy: .public) shows=\(told.aps.contentState.shows?.count ?? 0, privacy: .public)")
+  said.log("DRAW alert run=\(run, privacy: .public) started id=\(started.id, privacy: .public) shows=\(told.aps.contentState.shows?.count ?? 0, privacy: .public)")
   do {
     try await Task.sleep(nanoseconds: alertsAfter * 1_000_000_000)
   } catch {
-    said.log("DRAW alert not waited: \(String(describing: error), privacy: .public)")
+    said.log("DRAW alert run=\(run, privacy: .public) not waited: \(String(describing: error), privacy: .public)")
     return
   }
   let alert = AlertConfiguration(
     title: LocalizedStringResource(String.LocalizationValue(told.aps.alert.title)),
     body: LocalizedStringResource(String.LocalizationValue(told.aps.alert.body)),
     sound: .default)
-  said.log("DRAW alert told event=\(told.aps.event, privacy: .public) title=\(told.aps.alert.title, privacy: .public) body=\(told.aps.alert.body, privacy: .public)")
+  said.log("DRAW alert run=\(run, privacy: .public) told event=\(told.aps.event, privacy: .public) title=\(told.aps.alert.title, privacy: .public) body=\(told.aps.alert.body, privacy: .public)")
   await started.update(content, alertConfiguration: alert)
-  said.log("DRAW alerted id=\(started.id, privacy: .public) state=\(String(describing: started.activityState), privacy: .public)")
+  said.log("DRAW alerted run=\(run, privacy: .public) id=\(started.id, privacy: .public) state=\(String(describing: started.activityState), privacy: .public)")
 }
 
 @main
 struct DrawApp: App {
   init() {
-    if ProcessInfo.processInfo.arguments.contains("alert") {
-      Task { @MainActor in await alertAsTheNodeSaysIt() }
+    let arguments = ProcessInfo.processInfo.arguments
+    if let at = arguments.firstIndex(of: "alert") {
+      let run = arguments.indices.contains(at + 1) ? arguments[at + 1] : "unnamed"
+      Task { @MainActor in await alertAsTheNodeSaysIt(run: run) }
       return
     }
     Task { @MainActor in

@@ -23,7 +23,7 @@ final class Lock: XCTestCase {
   // 「[Opus 5.5] screenshot every two seconds while it is held locked.」
   func testTheAlertLightsTheLockedIsland() throws {
     let app = XCUIApplication()
-    app.launchArguments = ["alert"]
+    app.launchArguments = ["alert", "locked"]
     app.launch()
     sleep(3)
     XCUIDevice.shared.press(.home)

@@ -57,7 +57,7 @@ grep -q -F "DRAW kept=warn hops=3" seen/log.txt
 # 「[Opus 5.5] locked; a screenshot every two seconds through each, in seen/alert-open and seen/alert-locked.」
 # 「[Opus 5.5] What the Simulator draws of an alert, if anything, is what the pictures show.」
 mkdir -p seen/alert-open seen/alert-locked
-xcrun simctl launch --terminate-running-process "$UDID" nl.sbvh.islanddraw.app alert
+xcrun simctl launch --terminate-running-process "$UDID" nl.sbvh.islanddraw.app alert open
 sleep 5
 xcrun simctl launch "$UDID" com.apple.Preferences
 for i in $(seq -w 1 20); do
@@ -85,6 +85,8 @@ xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsy
 cat seen/alert-locked-log.txt
 
 # 「[Opus 5.5] Told as the node tells it, and ActivityKit took the move with its alert, both times.」
-grep -q -F "DRAW alert told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-open.txt
-grep -q -F "DRAW alerted" seen/alert-open.txt
-grep -q -F "DRAW alerted" seen/alert-locked-log.txt
+# 「[Opus 5.5] Each run by its own name: the open run's lines never pass for the locked run's.」
+grep -q -F "DRAW alert run=open told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-open.txt
+grep -q -F "DRAW alerted run=open" seen/alert-open.txt
+grep -q -F "DRAW alert run=locked told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-locked-log.txt
+grep -q -F "DRAW alerted run=locked" seen/alert-locked-log.txt
