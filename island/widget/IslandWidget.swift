@@ -290,10 +290,20 @@ private struct ShowsLines: View {
   }
 }
 
-// 「[Opus 5.5] The mark in the kept Error's colour, so even the smallest island says it.」
+// 「[Opus 5.5] The mark in the kept Error's colour, so even the smallest island says it. Stale, it is grey:」
+// 「[Opus 5.5] what it stands for is past the time the node said it stands until.」
 @available(iOS 17.2, *)
-private func markColor(_ state: WaitsAttributes.ContentState) -> Color {
-  keptOf(state.failure).map { ribbonOf($0.severity) } ?? accent
+private func markColor(_ state: WaitsAttributes.ContentState, stale: Bool) -> Color {
+  stale ? onDarkTertiary : keptOf(state.failure).map { ribbonOf($0.severity) } ?? accent
+}
+
+// 「[Opus 5.5] Past the stale-date the node sent with it, and nothing newer came: what is drawn is the last」
+// 「[Opus 5.5] the node said, not what stands now.」
+private struct StaleLine: View {
+  var body: some View {
+    Text("stale · the node has said nothing newer")
+      .font(.system(size: 11, design: .monospaced)).foregroundColor(onDarkTertiary).lineLimit(1)
+  }
 }
 
 // 「[Opus 5.5] When what stands runs out, for the compact island, which draws nothing else of it: where」
@@ -311,6 +321,7 @@ struct WaitsLiveActivity: Widget {
       let read = Read(context.state, title: context.attributes.title)
       // The lock screen.
       VStack(alignment: .leading, spacing: 10) {
+        if context.isStale { StaleLine() }
         if let kept = keptOf(context.state.failure) {
           SacredLines(kept: kept, due: read.shown.due)
           if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
@@ -343,7 +354,7 @@ struct WaitsLiveActivity: Widget {
       let read = Read(context.state, title: context.attributes.title)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          markDrawn.font(.system(size: 16, design: .monospaced)).foregroundColor(markColor(context.state))
+          markDrawn.font(.system(size: 16, design: .monospaced)).foregroundColor(markColor(context.state, stale: context.isStale))
         }
         DynamicIslandExpandedRegion(.trailing) {
           // 「[Opus 5.5] One line, its own width: offered none, the system drew it a glyph a line.」
@@ -364,6 +375,7 @@ struct WaitsLiveActivity: Widget {
         }
         DynamicIslandExpandedRegion(.bottom) {
           VStack(alignment: .leading, spacing: 8) {
+            if context.isStale { StaleLine() }
             if let kept = keptOf(context.state.failure) {
               if let shows = context.state.shows, !shows.isEmpty {
                 ShowsLines(kept: kept, shows: shows)
@@ -382,7 +394,7 @@ struct WaitsLiveActivity: Widget {
           }
         }
       } compactLeading: {
-        markDrawn.font(.system(size: 14, design: .monospaced)).foregroundColor(markColor(context.state))
+        markDrawn.font(.system(size: 14, design: .monospaced)).foregroundColor(markColor(context.state, stale: context.isStale))
       } compactTrailing: {
         // Hours, minutes and seconds in the compact island: drawn whole, and smaller where it would be cut.
         TimeLeft(due: dueOf(context.state), size: 13)
@@ -390,7 +402,7 @@ struct WaitsLiveActivity: Widget {
           .minimumScaleFactor(0.75)
           .frame(maxWidth: 64)
       } minimal: {
-        markDrawn.font(.system(size: 13, design: .monospaced)).foregroundColor(markColor(context.state))
+        markDrawn.font(.system(size: 13, design: .monospaced)).foregroundColor(markColor(context.state, stale: context.isStale))
       }
       .widgetURL(errorURL(context.state))
     }

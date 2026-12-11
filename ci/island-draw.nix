@@ -62,6 +62,17 @@
           if-no-files-found = "ignore";
         };
       }
+      # "Can't you just use ci for it."
+      # 「[Opus 5.5] The node's alerting move, as the Simulator drew it: unlocked, then locked.」
+      {
+        "if" = "always()";
+        uses = "actions/upload-artifact@v4";
+        "with" = {
+          name = "island-alerted";
+          path = "ci/island-draw/seen/alert-*";
+          if-no-files-found = "ignore";
+        };
+      }
     ];
   };
 }
