@@ -62,6 +62,16 @@ grep -q -F "DRAW kept=warn hops=3" seen/log.txt
 # 「[Opus 5.5] A fixed wait does not show the capture began (CodeRabbit on #24): recordVideo says "Recording」
 # 「[Opus 5.5] started" once it captures, and nothing is launched until it says so. Run 48624478392: it said so」
 # 「[Opus 5.5] 11 and 26 seconds after it was launched; within 60 seconds, or the draw fails.」
+# 「[Opus 5.5] A recording still running when the draw exits, on a failure too, is stopped and waited」
+# 「[Opus 5.5] for, so its mp4 is finished: a failing run keeps its video (CodeRabbit on #24).」
+RECORDING=
+stopRecording() {
+  [ -n "$RECORDING" ] || return 0
+  kill -INT "$RECORDING" 2>/dev/null || true
+  wait "$RECORDING" || true
+  RECORDING=
+}
+trap stopRecording EXIT
 record() {
   xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$1" > "$1.said" 2>&1 &
   RECORDING=$!
@@ -86,8 +96,7 @@ echo "preferences $(date -u +%H:%M:%S.%N)" >> seen/alert-open-steps.txt
 # 「[Opus 5.5] and the recording was stopped at 20:29:36, before anything was drawn after it. 70 seconds.」
 sleep 70
 cat seen/alert-open-steps.txt
-kill -INT "$RECORDING"
-wait "$RECORDING" || true
+stopRecording
 xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
 cat seen/alert-open.txt
 
@@ -102,8 +111,7 @@ for i in $(seq 1 90); do
 done
 grep -q -F "testTheAlertLightsTheLockedIsland]' started" seen/alert-locked.txt
 wait "$TESTING"
-kill -INT "$RECORDING"
-wait "$RECORDING" || true
+stopRecording
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-locked-log.txt
 cat seen/alert-locked-log.txt
 
