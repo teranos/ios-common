@@ -89,7 +89,7 @@ ISLAND_TARGET = """  IslandWidget:
 ISLAND_PACKAGES = """packages:
   SacredError:
     url: https://github.com/teranos/sacred-error
-    revision: f16b1d15f35bae152a7048635b1067867c9c809f
+    revision: 08be9e1b413c497bdb452a1cc621e161dd14d9de
 """
 
 
