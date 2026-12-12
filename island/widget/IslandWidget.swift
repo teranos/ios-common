@@ -171,16 +171,34 @@ private func errorURL(_ state: WaitsAttributes.ContentState) -> URL? {
   return errorURL(failure)
 }
 
-// 「[Opus 5.5] Where a tap on this one Error opens it in the app.」
+// "One row per violating project and a link to the App and an element for it in Web"
+// 「[Opus 5.5] Where a tap opens the app: where the node names a place in it (link), there, else the Error.」
 @available(iOS 17.2, *)
-private func errorURL(_ failure: JSON) -> URL? {
+private func tapURL(_ state: WaitsAttributes.ContentState) -> URL? {
+  if state.link != nil {
+    guard let scheme = appScheme("a place the node names cannot be opened in the app") else { return nil }
+    return state.linked(scheme)
+  }
+  return errorURL(state)
+}
+
+// 「[Opus 5.5] The scheme the app names first in its Info.plist: the widget is in the app's PlugIns, so the」
+// 「[Opus 5.5] app's bundle is two up from its own. None is the island's Error, titled what could not be done.」
+@available(iOS 17.2, *)
+private func appScheme(_ undone: String) -> String? {
   let app = Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent())
   let types = app?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
   guard let scheme = types?.first.flatMap({ ($0["CFBundleURLSchemes"] as? [String])?.first }) else {
-    Island.failed(
-      "a press's Error cannot be opened in the app", "the app's Info.plist names no URL scheme", region: "draw")
+    Island.failed(undone, "the app's Info.plist names no URL scheme", region: "draw")
     return nil
   }
+  return scheme
+}
+
+// 「[Opus 5.5] Where a tap on this one Error opens it in the app.」
+@available(iOS 17.2, *)
+private func errorURL(_ failure: JSON) -> URL? {
+  guard let scheme = appScheme("a press's Error cannot be opened in the app") else { return nil }
   let whole: Data
   do {
     whole = try JSONEncoder().encode(failure)
@@ -290,6 +308,32 @@ private struct ShowsLines: View {
   }
 }
 
+// "One row per violating project and a link to the App and an element for it in Web"
+// 「[Opus 5.5] Under the Error worn, each row the node says, a thin line between, then the link into the app:」
+// 「[Opus 5.5] what is pressed of it is pressed there. A row is drawn whole, smaller where it would be cut.」
+@available(iOS 17.2, *)
+private struct RowsLines: View {
+  let rows: [String]
+  let link: URL?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+        Rectangle().fill(raised).frame(height: 0.5)
+        Text(row).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
+      }
+      if let link {
+        Rectangle().fill(raised).frame(height: 0.5)
+        Link(destination: link) {
+          Text("Open in QNTX \u{203A}").foregroundColor(accent).frame(maxWidth: .infinity, alignment: .center)
+        }
+      }
+    }
+    .font(.system(size: 12, design: .monospaced))
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
 // 「[Opus 5.5] The mark in the kept Error's colour, so even the smallest island says it. Stale, it is grey:」
 // 「[Opus 5.5] what it stands for is past the time the node said it stands until.」
 @available(iOS 17.2, *)
@@ -324,7 +368,9 @@ struct WaitsLiveActivity: Widget {
         if context.isStale { StaleLine() }
         if let kept = keptOf(context.state.failure) {
           SacredLines(kept: kept, due: read.shown.due)
-          if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
+          if let rows = context.state.rows, !rows.isEmpty {
+            RowsLines(rows: rows, link: tapURL(context.state))
+          } else if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
         } else {
           HStack {
             (markDrawn + Text(" \(name) · \(context.attributes.kind)")).font(mono).foregroundColor(onDarkTertiary)
@@ -349,7 +395,7 @@ struct WaitsLiveActivity: Widget {
       .padding(16)
       .activityBackgroundTint(keptOf(context.state.failure) == nil ? surface : sacredGround)
       .activitySystemActionForegroundColor(onDark)
-      .widgetURL(errorURL(context.state))
+      .widgetURL(tapURL(context.state))
     } dynamicIsland: { context in
       let read = Read(context.state, title: context.attributes.title)
       return DynamicIsland {
@@ -377,7 +423,9 @@ struct WaitsLiveActivity: Widget {
           VStack(alignment: .leading, spacing: 8) {
             if context.isStale { StaleLine() }
             if let kept = keptOf(context.state.failure) {
-              if let shows = context.state.shows, !shows.isEmpty {
+              if let rows = context.state.rows, !rows.isEmpty {
+                RowsLines(rows: rows, link: tapURL(context.state))
+              } else if let shows = context.state.shows, !shows.isEmpty {
                 ShowsLines(kept: kept, shows: shows)
               } else if !kept.why.isEmpty {
                 Text(kept.why).font(.system(size: 12, design: .monospaced)).foregroundColor(sacredWhy).lineLimit(2)
@@ -404,7 +452,7 @@ struct WaitsLiveActivity: Widget {
       } minimal: {
         markDrawn.font(.system(size: 13, design: .monospaced)).foregroundColor(markColor(context.state, stale: context.isStale))
       }
-      .widgetURL(errorURL(context.state))
+      .widgetURL(tapURL(context.state))
     }
   }
 }

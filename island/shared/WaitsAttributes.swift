@@ -31,6 +31,13 @@ struct WaitsAttributes: ActivityAttributes {
     // 「[Opus 5.5] Each whole Error the expanded island draws under the one worn, each a tap opens: QNTX's」
     // 「[Opus 5.5] latest errors whose turn it is under Sentry's refusal. None, and it draws what stands.」
     var shows: [JSON]?
+    // "One row per violating project and a link to the App and an element for it in Web"
+    // 「[Opus 5.5] Each line the island draws under the one worn in place of shows: QNTX's projects whose Sentry」
+    // 「[Opus 5.5] day is full, one row each. None, and it draws shows or what stands.」
+    var rows: [String]?
+    // 「[Opus 5.5] Where in the app a tap opens, in place of the Error: the element QNTX names, as」
+    // 「[Opus 5.5] <scheme>://<link>. None, and a tap opens the Error.」
+    var link: String?
   }
 
   // What it is on the node: collected/ and an agent's DID after it.
@@ -44,4 +51,10 @@ struct WaitsAttributes: ActivityAttributes {
 extension WaitsAttributes.ContentState {
   /// 「[Opus 5.5] The surface it says, or why it is none.」
   var surface: Result<Surface, NoSurface> { Surface.of(a2ui) }
+
+  /// 「[Opus 5.5] Where a tap opens in the app the node names, under the app's scheme: nil where it names none.」
+  func linked(_ scheme: String) -> URL? {
+    guard let link, !link.isEmpty else { return nil }
+    return URL(string: "\(scheme)://\(link)")
+  }
 }
