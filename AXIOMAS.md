@@ -12,9 +12,10 @@
 
 ## Slot 1
 
-> Slot 1: right side of symbol, left side of camera inset. Here is space for two rows of short text.
-
-> And on the right side also designated two rows, but slightly more horizontal space.
+> Slot 1 has:  
+> 1a Symbol - left corner  
+> 1b left ear - two short lines of text right from Symbol  
+> 1c right ear - three short lines of text right aligned, same text size as 1b
 
 ## Slot 2 and 3
 
