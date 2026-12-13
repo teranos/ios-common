@@ -141,4 +141,29 @@ wait "$TESTING"
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/shade-log.txt
 cat seen/shade-log.txt
 grep -q -F "DRAW shade started" seen/shade-log.txt
-grep -q -F "rows=2 shows=1" seen/shade-log.txt
+grep -q -F "rows=3 shows=1" seen/shade-log.txt
+
+# "This version I accept."
+# 「[Fable 5.2] The expanded island, held open by a long press (Lock/, testTheIslandIsDrawnExpanded): the island of」
+# 「[Fable 5.2] Sentry's month and each configuration of slot 4, a picture each in seen/expanded-*.png. The screen is」
+# 「[Fable 5.2] also kept every three seconds while it runs, in seen/expanding/, should the test keep none.」
+rm -rf /tmp/island-expanded
+mkdir -p seen/expanding
+xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+  -only-testing:IslandDrawLock/Lock/testTheIslandIsDrawnExpanded \
+  -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/expanded.txt 2>&1 &
+TESTING=$!
+for i in $(seq 1 90); do
+  grep -q -F "testTheIslandIsDrawnExpanded]' started" seen/expanded.txt && break
+  sleep 5
+done
+grep -q -F "testTheIslandIsDrawnExpanded]' started" seen/expanded.txt
+at=0
+while kill -0 "$TESTING" 2>/dev/null; do
+  xcrun simctl io "$UDID" screenshot "seen/expanding/$(printf %03d "$at").png" > /dev/null 2>&1 || true
+  at=$((at + 1))
+  sleep 3
+done
+wait "$TESTING" || { tail -60 seen/expanded.txt; exit 1; }
+cp /tmp/island-expanded/expanded-*.png seen/ || echo "the test kept no picture in /tmp/island-expanded" > seen/expanded-none.txt
+ls seen

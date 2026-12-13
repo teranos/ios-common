@@ -58,4 +58,35 @@ final class Lock: XCTestCase {
     print("LOCKED FOR THE SHADE")
     sleep(60)
   }
+
+  // "This version I accept."
+  // 「[Fable 5.2] The expanded island, held open by a long press on it, for the island of Sentry's month and」
+  // 「[Fable 5.2] for each configuration of slot 4: each kept as a picture in /tmp/island-expanded, which run.sh」
+  // 「[Fable 5.2] keeps in seen/, and in the test's own attachments.」
+  func testTheIslandIsDrawnExpanded() throws {
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let kept = URL(fileURLWithPath: "/tmp/island-expanded")
+    try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
+    for (name, arguments) in [
+      ("sentry", ["shade"]), ("four-1", ["four", "1"]), ("four-2", ["four", "2"]), ("four-3", ["four", "3"]),
+      ("four-4", ["four", "4"]),
+    ] {
+      let app = XCUIApplication()
+      app.launchArguments = arguments
+      app.launch()
+      sleep(8)
+      XCUIDevice.shared.press(.home)
+      sleep(4)
+      springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.2)
+      sleep(2)
+      let picture = XCUIScreen.main.screenshot()
+      let attached = XCTAttachment(screenshot: picture)
+      attached.name = "expanded-\(name)"
+      attached.lifetime = .keepAlways
+      add(attached)
+      try picture.pngRepresentation.write(to: kept.appendingPathComponent("expanded-\(name).png"))
+      print("EXPANDED \(name)")
+      sleep(4)
+    }
+  }
 }

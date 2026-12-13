@@ -10,7 +10,22 @@ import os
 // Each step is said in the system log, where run.sh reads it.
 private let said = Logger(subsystem: "nl.sbvh.islanddraw", category: "draw")
 
-private func waiting(due: Double) -> String {
+// "4a three unfilled / 4a two unfilled and 4d / 4a 4b+4c as one button and then 4d / 4a, 4b, 4c, 4d"
+// 「[Fable 5.2] The first Approval's options for each configuration of slot 4, by how many it has.」
+private func options(_ four: Int) -> String {
+  let yes = #"{"label": "send now", "means": "yes"}"#
+  let edit = #"{"label": "edit", "mark": "edit"}"#
+  let later = #"{"label": "delay", "mark": "later"}"#
+  let no = #"{"label": "cancel", "means": "no"}"#
+  switch four {
+  case 1: return "[\(yes)]"
+  case 2: return "[\(yes), \(no)]"
+  case 4: return "[\(yes), \(edit), \(later), \(no)]"
+  default: return "[\(yes), \(later), \(no)]"
+  }
+}
+
+private func waiting(due: Double, four: Int = 3) -> String {
   """
   [{"version": "1.0", "createSurface": {
     "surfaceId": "laye/waits-on/birch",
@@ -21,7 +36,7 @@ private func waiting(due: Double) -> String {
       {"id": "root", "component": "Pill", "title": {"@path": "/title"}, "child": "roll"},
       {"id": "roll", "component": "Roll", "children": ["a", "b"]},
       {"id": "a", "component": "Approval", "title": "Alder: pull request one is open", "says": "goes out next",
-       "options": [{"label": "send now", "means": "yes"}, {"label": "delay", "mark": "later"}, {"label": "cancel", "means": "no"}],
+       "options": \(options(four)),
        "value": {"@path": "/a"},
        "action": {"event": {"name": "decided", "context": {"collection": "a", "stands": {"@path": "/a"}}}}},
       {"id": "b", "component": "Approval", "title": "Hazel: the pond is drained",
@@ -167,6 +182,26 @@ struct DrawApp: App {
     let arguments = ProcessInfo.processInfo.arguments
     if arguments.contains("shade") {
       Task { @MainActor in await shadeAsTheNodeSaysIt() }
+      return
+    }
+    // 「[Fable 5.2] One configuration of slot 4, standing with nothing kept, for the expanded island's picture.」
+    if let at = arguments.firstIndex(of: "four") {
+      let four = arguments.indices.contains(at + 1) ? Int(arguments[at + 1]) ?? 3 : 3
+      Task { @MainActor in
+        for standing in Activity<WaitsAttributes>.activities {
+          await standing.end(nil, dismissalPolicy: .immediate)
+        }
+        do {
+          let messages = try JSONDecoder().decode(
+            [JSON].self, from: Data(waiting(due: Date().addingTimeInterval(6 * 3600).timeIntervalSince1970, four: four).utf8))
+          let started = try Activity.request(
+            attributes: WaitsAttributes(waits: "collected/four", kind: "collected", title: "for Birch"),
+            content: ActivityContent(state: WaitsAttributes.ContentState(a2ui: messages), staleDate: nil))
+          said.log("DRAW four=\(four, privacy: .public) started id=\(started.id, privacy: .public)")
+        } catch {
+          said.log("DRAW four=\(four, privacy: .public) not started: \(String(describing: error), privacy: .public)")
+        }
+      }
       return
     }
     if let at = arguments.firstIndex(of: "alert") {

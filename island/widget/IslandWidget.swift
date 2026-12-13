@@ -94,34 +94,6 @@ private struct TimeLeft: View {
   }
 }
 
-// 「[Opus 5.5] The person's answers, an option each of the Approval that leads, each a press that asks the」
-// 「[Opus 5.5] node without the app being opened. What means no is drawn red: it is the one that cannot be undone.」
-@available(iOS 17.2, *)
-private struct Presses: View {
-  let activity: String
-  let surface: Surface
-  let lead: Waiting
-
-  var body: some View {
-    HStack(spacing: 8) {
-      ForEach(Array(lead.options.enumerated()), id: \.offset) { at, option in
-        Button(intent: PressWaits(activity: activity, option: at, asks: asksOf(surface, lead, at))) {
-          // A press is the system's own mark and no word: the word is what is read out for it.
-          Image(systemName: markOf(option))
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundColor(option.means == "no" ? armedRed : .white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
-            .background(raised)
-            .clipShape(RoundedRectangle(cornerRadius: 9))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(option.label)
-      }
-    }
-  }
-}
-
 // 「[Opus 5.5] What the island draws, read once from what the node said: the surface and what is shown of」
 // 「[Opus 5.5] it, or why it is none. What is no surface, and what of one is not drawn, is the island's Error,」
 // 「[Opus 5.5] made and sent here, and said where the title would stand.」
@@ -280,46 +252,6 @@ private struct StandsLines: View {
   }
 }
 
-// "Don't we have room for a third one if you used space more efficiently? Thin line between each item. And slightly smaller font size"
-// 「[Opus 5.5] The expanded island under a kept Error: its why on one line, then each Error the node shows」
-// 「[Opus 5.5] under it, its title in its own severity's colour over two lines and its why where it has one,」
-// 「[Opus 5.5] a thin line between each. A tap on one opens that one in the app.」
-@available(iOS 17.2, *)
-private struct ShowsLines: View {
-  let kept: Kept
-  let shows: [JSON]
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      if !kept.why.isEmpty { Text(kept.why).foregroundColor(sacredWhy).lineLimit(1) }
-      ForEach(Array(shows.enumerated()), id: \.offset) { _, whole in ShownLine(whole: whole) }
-    }
-    .font(.system(size: 12, design: .monospaced))
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-}
-
-// 「[Opus 5.5] One Error the node shows, after a thin line: its title in its own severity's colour over two」
-// 「[Opus 5.5] lines and its why where it has one. A tap on it opens that one in the app.」
-@available(iOS 17.2, *)
-private struct ShownLine: View {
-  let whole: JSON
-
-  var body: some View {
-    if let one = keptOf(whole) {
-      Rectangle().fill(raised).frame(height: 0.5)
-      let lines = VStack(alignment: .leading, spacing: 1) {
-        // "NEVER CUT TEXT"
-        // 「[Fable 5.2] The title and the why are drawn whole, on as many lines as they take.」
-        Text(one.title).foregroundColor(ribbonOf(one.severity)).fixedSize(horizontal: false, vertical: true)
-        if !one.why.isEmpty { Text(one.why).foregroundColor(sacredTrace).fixedSize(horizontal: false, vertical: true) }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      if let url = errorURL(whole) { Link(destination: url) { lines } } else { lines }
-    }
-  }
-}
-
 // "One row per violating project and a link to the App and an element for it in Web"
 // "And are those errors on the rows errors that belong to the quota breaking project?"
 // 「[Opus 5.5] Under the Error worn, each row the node says, then the Errors the node shows of them, a thin line」
@@ -345,6 +277,8 @@ private func sparkOf(_ row: String) -> (name: String, hours: [Int], rate: String
 // "NOT ROWS OF BARS"
 // 「[Fable 5.2] The hours as one line, as QNTX draws a sparkline (@teranos/elements, renderSparkline): a stroke a」
 // 「[Fable 5.2] point wide through each hour, nothing filled.」
+// "Line at zero value should not be rendered"
+// 「[Fable 5.2] Between two hours of nothing, nothing is drawn.」
 @available(iOS 17.2, *)
 private struct SparkLine: Shape {
   let hours: [Int]
@@ -352,75 +286,392 @@ private struct SparkLine: Shape {
   func path(in rect: CGRect) -> Path {
     var path = Path()
     guard hours.count > 1 else { return path }
-    for (at, step) in hours.enumerated() {
-      let x = rect.minX + rect.width * CGFloat(at) / CGFloat(hours.count - 1)
-      let y = rect.maxY - 1 - (rect.height - 2) * CGFloat(step) / CGFloat(sparkSteps.count - 1)
-      if at == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+    func point(_ at: Int) -> CGPoint {
+      CGPoint(
+        x: rect.minX + rect.width * CGFloat(at) / CGFloat(hours.count - 1),
+        y: rect.maxY - 1 - (rect.height - 2) * CGFloat(hours[at]) / CGFloat(sparkSteps.count - 1))
+    }
+    for at in 1..<hours.count where hours[at - 1] > 0 || hours[at] > 0 {
+      path.move(to: point(at - 1))
+      path.addLine(to: point(at))
     }
     return path
   }
 }
 
+// "I want to see a faint vertical line on each hour"
 @available(iOS 17.2, *)
-private struct SparkRow: View {
-  let name: String
-  let hours: [Int]
-  let rate: String
-  let tint: Color
-
-  var body: some View {
-    HStack(alignment: .center, spacing: 8) {
-      Text(name).foregroundColor(.white).fixedSize()
-      SparkLine(hours: hours).stroke(tint, lineWidth: 1).frame(maxWidth: .infinity).frame(height: 16)
-      Text(rate).foregroundColor(.white).fixedSize()
-    }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel("\(name) \(rate)")
-  }
-}
-
-// "THREE AT MOST" "FOUR EXPANDED" "NEVER CUT TEXT" "ITS CUT ON MY PHONE / THAT IS PREVENTABLE"
-// 「[Fable 5.2] The first so many of the rows and then the errors, each drawn whole.」
-@available(iOS 17.2, *)
-private struct RowsDrawn: View {
-  let rows: [String]
-  let shows: [JSON]
-  let tint: Color
+private struct HourLines: Shape {
   let count: Int
 
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ForEach(Array(rows.prefix(count).enumerated()), id: \.offset) { at, row in
-        if let spark = sparkOf(row) {
-          SparkRow(name: spark.name, hours: spark.hours, rate: spark.rate, tint: tint)
-        } else {
-          if at > 0 { Rectangle().fill(raised).frame(height: 0.5) }
-          Text(row).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      ForEach(Array(shows.prefix(max(0, count - rows.count)).enumerated()), id: \.offset) { _, whole in ShownLine(whole: whole) }
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    guard count > 1 else { return path }
+    for at in 0..<count {
+      let x = rect.minX + rect.width * CGFloat(at) / CGFloat(count - 1)
+      path.move(to: CGPoint(x: x, y: rect.minY))
+      path.addLine(to: CGPoint(x: x, y: rect.maxY))
     }
-    .font(.system(size: 12, design: .monospaced))
-    .frame(maxWidth: .infinity, alignment: .leading)
+    return path
   }
 }
 
-// 「[Fable 5.2] As many of the rows and errors as are drawn whole in the room there is, and most at most: where」
-// 「[Fable 5.2] three do not fit whole, two are drawn, then one. Nothing is cut to make room for another.」
+// "I want it to be forever this in terms of layout and spacing and slots and where to put ui"
+// 「[Fable 5.2] The layout agreed to on 13 December 2026 (https://claude.ai/artifact/TDS3arsjjtE3ZrF5Fq1Riy, version 16),」
+// 「[Fable 5.2] in points. The expanded island is four slots: slot 1 beside the camera, with the mark and two」
+// 「[Fable 5.2] short lines left of it and two right of it; slots 2 and 3, a row each, with room for the row's own」
+// 「[Fable 5.2] symbol before its text; slot 4, of four subslots, the one place anything is pressed. The lock」
+// 「[Fable 5.2] screen is three slots at most. A thin line stands between slots, edge to edge. These numbers are」
+// 「[Fable 5.2] the only ones the slots are laid out with.」
+private enum Law {
+  static let slot: CGFloat = 30
+  static let lockSlot: CGFloat = 32
+  static let rule: CGFloat = 0.5
+  static let symbolAt: CGFloat = 16
+  static let textAt: CGFloat = 34
+  static let trailing: CGFloat = 24
+  static let lockAt: CGFloat = 18
+  static let beside: CGFloat = 12
+  static let band: CGFloat = 37
+  static let over: CGFloat = 11
+  static let text = Font.system(size: 12, design: .monospaced)
+  static let small = Font.system(size: 9.5, design: .monospaced)
+}
+
+// 「[Fable 5.2] What one slot holds: a project's hours, an Error's title and why, or a line.」
+private enum Said {
+  case spark(name: String, hours: [Int], rate: String)
+  case error(title: String, why: String, color: Color)
+  case line(String)
+}
+
 @available(iOS 17.2, *)
-private struct RowsLines: View {
-  let rows: [String]
-  let shows: [JSON]
-  let tint: Color
-  let most: Int
+private func saidOf(_ whole: JSON) -> Said? {
+  keptOf(whole).map { .error(title: $0.title, why: $0.why, color: ribbonOf($0.severity)) }
+}
+
+private func saidOf(_ row: String) -> Said {
+  sparkOf(row).map { .spark(name: $0.name, hours: $0.hours, rate: $0.rate) } ?? .line(row)
+}
+
+// "NEVER CUT TEXT"
+// 「[Fable 5.2] A title and its why on one line, the why at the right; where both do not fit whole, the title」
+// 「[Fable 5.2] alone; where it does not fit whole, the title smaller on as many lines as it takes.」
+@available(iOS 17.2, *)
+private struct TitleWhy: View {
+  let title: String
+  let why: String
+  let color: Color
 
   var body: some View {
-    let all = min(most, rows.count + shows.count)
-    ViewThatFits(in: .vertical) {
-      if all >= 4 { RowsDrawn(rows: rows, shows: shows, tint: tint, count: 4) }
-      if all >= 3 { RowsDrawn(rows: rows, shows: shows, tint: tint, count: 3) }
-      if all >= 2 { RowsDrawn(rows: rows, shows: shows, tint: tint, count: 2) }
-      RowsDrawn(rows: rows, shows: shows, tint: tint, count: 1)
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: Law.beside) {
+        Text(title).foregroundColor(color).fixedSize()
+        Spacer(minLength: 0)
+        if !why.isEmpty { Text(why).foregroundColor(sacredTrace).fixedSize() }
+      }
+      Text(title).foregroundColor(color).fixedSize().frame(maxWidth: .infinity, alignment: .leading)
+      Text(title).foregroundColor(color).font(Law.small).fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(why.isEmpty ? title : "\(title), \(why)")
+  }
+}
+
+// 「[Fable 5.2] What a slot holds, drawn: nothing where it holds nothing.」
+@available(iOS 17.2, *)
+private struct SaidDrawn: View {
+  let said: Said?
+  let tint: Color
+
+  var body: some View {
+    switch said {
+    case .spark(let name, let hours, let rate)?:
+      HStack(alignment: .center, spacing: 8) {
+        Text(name).foregroundColor(.white).fixedSize()
+        ZStack {
+          HourLines(count: hours.count).stroke(onDarkTertiary.opacity(0.45), lineWidth: 0.5)
+          SparkLine(hours: hours).stroke(tint, style: StrokeStyle(lineWidth: 1, lineJoin: .round))
+        }
+        .frame(maxWidth: .infinity).frame(height: 16)
+        Text(rate).foregroundColor(.white).fixedSize()
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("\(name) \(rate)")
+    case .error(let title, let why, let color)?:
+      TitleWhy(title: title, why: why, color: color)
+    case .line(let line)?:
+      TitleWhy(title: line, why: "", color: .white)
+    case nil:
+      Color.clear
+    }
+  }
+}
+
+// 「[Fable 5.2] The thin line over a slot, from edge to edge.」
+private struct SlotRule: View {
+  var body: some View { Rectangle().fill(onDarkTertiary.opacity(0.6)).frame(height: Law.rule) }
+}
+
+// "Slot 2 and 3 content can move slightly to the left, it is where the row could draw its own symbol"
+// 「[Fable 5.2] Slot 2 or 3 of the expanded island: the row's symbol where it has one, then what it holds.」
+@available(iOS 17.2, *)
+private struct SlotRow: View {
+  let said: Said?
+  let tint: Color
+
+  var body: some View {
+    HStack(spacing: 0) {
+      ZStack(alignment: .leading) {
+        Color.clear
+        if case .spark? = said { RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: 8, height: 8) }
+        if case .error(_, _, let color)? = said { RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 8, height: 8) }
+      }
+      .frame(width: Law.textAt - Law.symbolAt)
+      SaidDrawn(said: said, tint: tint)
+    }
+    .font(Law.text)
+    .padding(.leading, Law.symbolAt).padding(.trailing, Law.trailing)
+    .frame(maxWidth: .infinity).frame(height: Law.slot)
+    .overlay(alignment: .top) { SlotRule() }
+  }
+}
+
+// "Slot 4 is always 4 subslots / Called 4a, 4b, 4c, 4d"
+// "4a is to approve, to acknowledge, to be positive"
+// "4b is to edit, to change, to modify to encode up positively"
+// "4c is to delay, to stall, to get it out of the way, to encode down"
+// "4d is to deny, reject, cancel, to be negative"
+// "To draw a piece of ui is optional, configuration is always / 4a three unfilled / 4a two unfilled and 4d /"
+// "4a 4b+4c as one button and then 4d / 4a, 4b, 4c, 4d / Unfilled means not filled with ui, it could be text"
+// 「[Fable 5.2] Which option of the lead is pressed in which subslot: the one that means yes in 4a, the one that」
+// 「[Fable 5.2] means no in 4d, and what is between them in 4b and 4c, the one marked later in 4c. nil where」
+// 「[Fable 5.2] there is nothing to press. Options that are none of the four configurations are said in refused.」
+private struct Four {
+  var a: Int
+  var between: [Int]
+  var d: Int?
+}
+
+private func fourOf(_ options: [Option]) -> Result<Four?, NoSurface> {
+  if options.isEmpty { return .success(nil) }
+  let yes = options.indices.filter { options[$0].means == "yes" }
+  let no = options.indices.filter { options[$0].means == "no" }
+  var between = options.indices.filter { options[$0].means != "yes" && options[$0].means != "no" }
+  let said = options.map { $0.mark ?? $0.means ?? $0.label }.joined(separator: ", ")
+  guard yes.count == 1, no.count <= 1, between.count <= 2, between.isEmpty || no.count == 1, let a = yes.first else {
+    return .failure(NoSurface(why: "the options \(said) are none of slot 4's four configurations"))
+  }
+  if between.count == 2, options[between[0]].mark == "later" { between.reverse() }
+  return .success(Four(a: a, between: between, d: no.first))
+}
+
+// "If any piece of UI goes into the island / It belongs in slot 4"
+// 「[Fable 5.2] Slot 4 of the expanded island: four subslots of one width. A press takes one, or 4b and 4c」
+// 「[Fable 5.2] together; the subslots not pressed hold what the slot says, as text.」
+@available(iOS 17.2, *)
+private struct SlotFour: View {
+  let activity: String
+  let surface: Surface?
+  let lead: Waiting?
+  let four: Four?
+  let said: Said?
+  let tint: Color
+
+  private func press(_ at: Int, wide: CGFloat) -> some View {
+    Group {
+      if let surface, let lead, lead.options.indices.contains(at) {
+        let option = lead.options[at]
+        Button(intent: PressWaits(activity: activity, option: at, asks: asksOf(surface, lead, at))) {
+          // A press is the system's own mark and no word: the word is what is read out for it.
+          Image(systemName: markOf(option))
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundColor(option.means == "no" ? armedRed : .white)
+            .frame(width: wide, height: Law.slot)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(option.label)
+      } else {
+        Color.clear.frame(width: wide, height: Law.slot)
+      }
+    }
+  }
+
+  private func unfilled(wide: CGFloat, leading: CGFloat, trailing: CGFloat) -> some View {
+    SaidDrawn(said: said, tint: tint)
+      .padding(.leading, leading).padding(.trailing, trailing)
+      .frame(width: wide, height: Law.slot)
+  }
+
+  private var edge: some View { Rectangle().fill(onDarkTertiary.opacity(0.6)).frame(width: Law.rule, height: Law.slot) }
+
+  var body: some View {
+    GeometryReader { room in
+      let sub = room.size.width / 4
+      HStack(spacing: 0) {
+        if let four {
+          press(four.a, wide: sub).overlay(alignment: .trailing) { edge }
+          if four.between.count == 2 {
+            press(four.between[0], wide: sub).overlay(alignment: .trailing) { edge }
+            press(four.between[1], wide: sub)
+          } else if four.between.count == 1 {
+            press(four.between[0], wide: sub * 2)
+          } else {
+            unfilled(wide: four.d == nil ? sub * 3 : sub * 2, leading: Law.beside, trailing: four.d == nil ? Law.trailing : Law.beside)
+          }
+          if let d = four.d { press(d, wide: sub).overlay(alignment: .leading) { edge } }
+        } else {
+          unfilled(wide: sub * 4, leading: Law.textAt, trailing: Law.trailing)
+        }
+      }
+    }
+    .font(Law.text)
+    .frame(maxWidth: .infinity).frame(height: Law.slot)
+    .overlay(alignment: .top) { SlotRule() }
+  }
+}
+
+// 「[Fable 5.2] What the slots under slot 1 hold, in order: the node's rows and the Errors it shows; else the」
+// 「[Fable 5.2] Error worn and the Errors under it; else what leads, what it says and what is after it.」
+// 「[Fable 5.2] Where the node says slot 1 (head), a row that is no project's hours is slot 1's and not drawn again.」
+@available(iOS 17.2, *)
+private func thingsOf(_ state: WaitsAttributes.ContentState, _ read: Read, slotOneSaid: Bool) -> [Said] {
+  let shows = (state.shows ?? []).compactMap { saidOf($0) }
+  if let rows = state.rows, !rows.isEmpty, keptOf(state.failure) != nil {
+    let said = rows.map { saidOf($0) }
+    let kept = slotOneSaid ? said.filter { if case .spark = $0 { return true } else { return false } } : said
+    return kept + shows
+  }
+  if state.asking != true, let kept = keptOf(state.failure) {
+    let colour = ribbonOf(kept.severity)
+    if shows.isEmpty {
+      return [.error(title: kept.title, why: "", color: colour)] + (kept.why.isEmpty ? [] : [.line(kept.why)])
+    }
+    return [.error(title: kept.title, why: kept.why, color: colour)] + shows
+  }
+  return ([read.headline] + read.preview.split(separator: "\n").map(String.init)).filter { !$0.isEmpty }.map { .line($0) }
+}
+
+// 「[Fable 5.2] What is pressed in slot 4 now: nothing while a press is asked, and nothing where the options are」
+// 「[Fable 5.2] none of its configurations, which is the island's Error.」
+@available(iOS 17.2, *)
+private func pressedOf(_ state: WaitsAttributes.ContentState, _ read: Read) -> Four? {
+  guard read.presses, state.asking != true, let lead = read.shown.lead else { return nil }
+  switch fourOf(lead.options) {
+  case .success(let four): return four
+  case .failure(let refused):
+    Island.failed("the island does not draw the answers", refused.why, region: "draw")
+    return nil
+  }
+}
+
+// 「[Fable 5.2] Slots 2, 3 and 4 of the expanded island, always the three, each its own height.」
+@available(iOS 17.2, *)
+private struct ExpandedSlots: View {
+  let activity: String
+  let state: WaitsAttributes.ContentState
+  let read: Read
+
+  var body: some View {
+    let tint = keptOf(state.failure).map { ribbonOf($0.severity) } ?? accent
+    let things = thingsOf(state, read, slotOneSaid: !(state.head ?? []).isEmpty)
+    VStack(spacing: 0) {
+      SlotRow(said: things.first, tint: tint)
+      SlotRow(said: things.count > 1 ? things[1] : nil, tint: tint)
+      SlotFour(
+        activity: activity, surface: read.surface, lead: read.shown.lead, four: pressedOf(state, read),
+        said: things.count > 2 ? things[2] : nil, tint: tint)
+    }
+    // 「[Fable 5.2] Slot 1 ends as far under the camera as it began over it.」
+    .padding(.top, Law.over)
+  }
+}
+
+// "Slot 1 right side of symbol, leftside of camera inset. / Here is space for two rows of short text"
+// 「[Fable 5.2] Two short lines of slot 1, on one side of the camera: drawn smaller where one would be cut.」
+private struct SlotOneLines: View {
+  let lines: [String]
+  let stale: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      ForEach(Array(lines.prefix(2).enumerated()), id: \.offset) { at, line in
+        Text(line).foregroundColor(stale ? onDarkTertiary : at == 0 ? .white : onDarkSecondary)
+          .lineLimit(1).minimumScaleFactor(0.5)
+      }
+    }
+    .font(Law.small)
+  }
+}
+
+// 「[Fable 5.2] Slot 1 left of the camera: the mark, then what the node says of it (head), else what sort of」
+// 「[Fable 5.2] thing waits and what stands.」
+@available(iOS 17.2, *)
+private struct SlotOneLeft: View {
+  let state: WaitsAttributes.ContentState
+  let read: Read
+  let kind: String
+  let stale: Bool
+
+  var body: some View {
+    HStack(alignment: .center, spacing: 6) {
+      markDrawn.font(.system(size: 16, design: .monospaced)).foregroundColor(markColor(state, stale: stale))
+      SlotOneLines(lines: state.head ?? [kind, read.shown.title].filter { !$0.isEmpty }, stale: stale)
+      Spacer(minLength: 0)
+    }
+    .padding(.leading, Law.symbolAt + 8)
+    .frame(height: Law.band)
+  }
+}
+
+// "And on the right side also designated two rows, but slightly more horizontal space"
+// 「[Fable 5.2] Slot 1 right of the camera: what the node says of it (side), else the time left and whose it is.」
+@available(iOS 17.2, *)
+private struct SlotOneRight: View {
+  let state: WaitsAttributes.ContentState
+  let read: Read
+  let title: String
+  let stale: Bool
+
+  var body: some View {
+    HStack(spacing: 0) {
+      if let side = state.side, !side.isEmpty {
+        SlotOneLines(lines: side, stale: stale)
+      } else {
+        VStack(alignment: .leading, spacing: 3) {
+          TimeLeft(due: read.shown.due, size: 9.5).lineLimit(1).frame(width: 64, alignment: .leading)
+          if !title.isEmpty { SlotOneLines(lines: [title], stale: stale) }
+        }
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.leading, 6).padding(.trailing, Law.beside)
+    .frame(height: Law.band)
+  }
+}
+
+// "THREE AT MOST"
+// 「[Fable 5.2] The lock screen where the node says rows: three slots at most, one for each of the first three」
+// 「[Fable 5.2] of its rows and the Errors it shows, a thin line between them from edge to edge.」
+@available(iOS 17.2, *)
+private struct LockSlots: View {
+  let state: WaitsAttributes.ContentState
+  let read: Read
+  let stale: Bool
+
+  var body: some View {
+    let tint = stale ? onDarkTertiary : keptOf(state.failure).map { ribbonOf($0.severity) } ?? accent
+    let things = Array(thingsOf(state, read, slotOneSaid: false).prefix(3))
+    VStack(spacing: 0) {
+      ForEach(Array(things.enumerated()), id: \.offset) { at, said in
+        SaidDrawn(said: said, tint: tint)
+          .font(Law.text)
+          .padding(.horizontal, Law.lockAt)
+          .frame(maxWidth: .infinity).frame(height: Law.lockSlot)
+          .overlay(alignment: .top) { if at > 0 { SlotRule() } }
+      }
     }
   }
 }
@@ -455,40 +706,44 @@ struct WaitsLiveActivity: Widget {
     ActivityConfiguration(for: WaitsAttributes.self) { context in
       let read = Read(context.state, title: context.attributes.title)
       // The lock screen.
-      VStack(alignment: .leading, spacing: 10) {
-        if context.isStale { StaleLine() }
-        if let kept = keptOf(context.state.failure) {
+      VStack(spacing: 0) {
+        if keptOf(context.state.failure) != nil, let rows = context.state.rows, !rows.isEmpty {
           // "Why even show the title ?"
-          // 「[Fable 5.2] Where the node says rows, the lock screen draws the rows and no title over them.」
-          if let rows = context.state.rows, !rows.isEmpty {
-            RowsLines(rows: rows, shows: context.state.shows ?? [], tint: ribbonOf(kept.severity), most: 3)
-              .frame(maxHeight: 128, alignment: .top)
-          } else {
-            SacredLines(kept: kept, due: read.shown.due)
-            if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
-          }
+          // 「[Fable 5.2] Where the node says rows, the lock screen is the slots and nothing around them.」
+          LockSlots(state: context.state, read: read, stale: context.isStale)
         } else {
-          HStack {
-            (markDrawn + Text(" \(name) · \(context.attributes.kind)")).font(mono).foregroundColor(onDarkTertiary)
-            Spacer()
-            TimeLeft(due: read.shown.due, size: 13)
-          }
-          VStack(alignment: .leading, spacing: 3) {
-            Text(read.headline)
-              .font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
-            if !read.preview.isEmpty {
-              Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(4)
+          VStack(alignment: .leading, spacing: 10) {
+            if context.isStale { StaleLine() }
+            if let kept = keptOf(context.state.failure) {
+              SacredLines(kept: kept, due: read.shown.due)
+              if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
+            } else {
+              HStack {
+                (markDrawn + Text(" \(name) · \(context.attributes.kind)")).font(mono).foregroundColor(onDarkTertiary)
+                Spacer()
+                TimeLeft(due: read.shown.due, size: 13)
+              }
+              VStack(alignment: .leading, spacing: 3) {
+                Text(read.headline)
+                  .font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+                if !read.preview.isEmpty {
+                  Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(4)
+                }
+              }
+            }
+            if let checks = read.shown.lead?.checks, !checks.isEmpty {
+              Segments(segments: checks, height: 5)
             }
           }
-        }
-        if let checks = read.shown.lead?.checks, !checks.isEmpty {
-          Segments(segments: checks, height: 5)
-        }
-        if read.presses, context.state.asking != true, let surface = read.surface, let lead = read.shown.lead {
-          Presses(activity: context.activityID, surface: surface, lead: lead)
+          .padding(16)
+          // 「[Fable 5.2] What is pressed is slot 4 here too, under what stands, from edge to edge.」
+          if let four = pressedOf(context.state, read) {
+            SlotFour(
+              activity: context.activityID, surface: read.surface, lead: read.shown.lead, four: four, said: nil,
+              tint: accent)
+          }
         }
       }
-      .padding(16)
       .activityBackgroundTint(keptOf(context.state.failure) == nil ? surface : sacredGround)
       .activitySystemActionForegroundColor(onDark)
       .widgetURL(tapURL(context.state))
@@ -496,46 +751,13 @@ struct WaitsLiveActivity: Widget {
       let read = Read(context.state, title: context.attributes.title)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          markDrawn.font(.system(size: 16, design: .monospaced)).foregroundColor(markColor(context.state, stale: context.isStale))
+          SlotOneLeft(state: context.state, read: read, kind: context.attributes.kind, stale: context.isStale)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          // 「[Opus 5.5] One line, its own width: offered none, the system drew it a glyph a line.」
-          TimeLeft(due: read.shown.due, size: 13).lineLimit(1).frame(width: 64, alignment: .trailing)
-        }
-        DynamicIslandExpandedRegion(.center) {
-          // 「[Opus 5.5] Under a kept Error the line is its title, in its colour: what is shown under it is its own.」
-          // 「[Opus 5.5] While a press is asked, the line is what was pressed: the Error kept is the last one's.」
-          if context.state.asking != true, let kept = keptOf(context.state.failure) {
-            // 「[Opus 5.5] And whose it is, as read.headline said it: "for <called>" stays on the line.」
-            let whose = context.attributes.title.isEmpty ? "" : " \(context.attributes.title)"
-            (Text(kept.title).foregroundColor(ribbonOf(kept.severity)) + Text(whose).foregroundColor(.white))
-              .font(.system(size: 12, design: .monospaced)).lineLimit(1)
-          } else {
-            Text(read.headline)
-              .font(.system(size: 15, weight: .semibold)).foregroundColor(.white).lineLimit(1)
-          }
+          SlotOneRight(state: context.state, read: read, title: context.attributes.title, stale: context.isStale)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          VStack(alignment: .leading, spacing: 8) {
-            if context.isStale { StaleLine() }
-            if let kept = keptOf(context.state.failure) {
-              if let rows = context.state.rows, !rows.isEmpty {
-                RowsLines(rows: rows, shows: context.state.shows ?? [], tint: ribbonOf(kept.severity), most: 4)
-              } else if let shows = context.state.shows, !shows.isEmpty {
-                ShowsLines(kept: kept, shows: shows)
-              } else if !kept.why.isEmpty {
-                Text(kept.why).font(.system(size: 12, design: .monospaced)).foregroundColor(sacredWhy).lineLimit(2)
-              }
-            } else if !read.preview.isEmpty {
-              Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(3)
-            }
-            if let checks = read.shown.lead?.checks, !checks.isEmpty {
-              Segments(segments: checks, height: 4)
-            }
-            if read.presses, context.state.asking != true, let surface = read.surface, let lead = read.shown.lead {
-              Presses(activity: context.activityID, surface: surface, lead: lead)
-            }
-          }
+          ExpandedSlots(activity: context.activityID, state: context.state, read: read)
         }
       } compactLeading: {
         markDrawn.font(.system(size: 14, design: .monospaced)).foregroundColor(markColor(context.state, stale: context.isStale))
@@ -548,6 +770,8 @@ struct WaitsLiveActivity: Widget {
       } minimal: {
         markDrawn.font(.system(size: 13, design: .monospaced)).foregroundColor(markColor(context.state, stale: context.isStale))
       }
+      .contentMargins(.all, 0, for: .expanded)
+      .contentMargins(.top, Law.over, for: .expanded)
       .widgetURL(tapURL(context.state))
     }
   }

@@ -27,6 +27,19 @@ final class Wall: SyntaxVisitor {
         super.init(viewMode: .sourceAccurate)
     }
 
+    /// 「[Fable 5.2] The one view each region of the expanded island holds.」
+    static let slots = ["leading": "SlotOneLeft", "trailing": "SlotOneRight", "bottom": "ExpandedSlots"]
+
+    /// 「[Fable 5.2] Whether a node is written inside the struct of this name.」
+    private func within(_ node: some SyntaxProtocol, _ name: String) -> Bool {
+        var at = node.parent
+        while let up = at {
+            if up.as(StructDeclSyntax.self)?.name.text == name { return true }
+            at = up.parent
+        }
+        return false
+    }
+
     private func refuse(_ node: some SyntaxProtocol, _ what: String) {
         found.append(Found(file: file, line: node.startLocation(converter: converter).line, what: what))
     }
@@ -97,14 +110,31 @@ final class Wall: SyntaxVisitor {
             case "fatalError", "preconditionFailure":
                 refuse(node, "\(called.baseName.text) ends the process: make it Island's")
             // "Cant we protect it from evwr being displaced by a full width button that was never asked for and serves no purpose?"
-            // "I DONT WANT THE OPEN IN QNTX BUTTON TAPPING ON IT ALREADY DOES THAT"
-            // 「[Fable 5.2] A Link or a Button that draws words of the island's own (Text of a literal) takes room」
-            // 「[Fable 5.2] from what the node says is drawn. What is pressed is a mark or what the node said.」
-            case "Link", "Button":
-                let words = OwnWords(viewMode: .sourceAccurate)
-                words.walk(node)
-                if let own = words.found.first {
-                    refuse(own, "\(called.baseName.text) draws words of the island's own: the node says what is drawn, and a tap on the island already opens it")
+            // "I want axiomatically enforced / The concept of those row slots"
+            // "If any piece of UI goes into the island / It belongs in slot 4"
+            // 「[Fable 5.2] A Button is written in SlotFour and nowhere else. A Link is written nowhere: a tap」
+            // 「[Fable 5.2] on the island already opens what the node names.」
+            case "Button":
+                if !within(node, "SlotFour") {
+                    refuse(node, "a Button outside SlotFour: what is pressed on the island is in slot 4, in its subslots")
+                }
+            case "Link":
+                refuse(node, "a Link takes room no slot gives it: a tap on the island already opens what the node names")
+            // "The layout / i want to lock in and never ever have change"
+            // "Why isn't every pixel at least member of one of the slots?"
+            // 「[Fable 5.2] The expanded island is its slots and nothing else: each region holds the one slot view」
+            // 「[Fable 5.2] that is its own, and there is no region between them.」
+            case "DynamicIslandExpandedRegion":
+                let region = node.arguments.first?.expression.as(MemberAccessExprSyntax.self)?.declName.baseName.text ?? ""
+                guard let slot = Wall.slots[region] else {
+                    refuse(node, "the expanded island's region \(region) is no slot: slot 1 is leading and trailing, slots 2, 3 and 4 are bottom")
+                    break
+                }
+                let held = node.trailingClosure?.statements.map { item -> String in
+                    Syntax(item.item).as(FunctionCallExprSyntax.self)?.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text ?? "something else"
+                } ?? []
+                if held != [slot] {
+                    refuse(node, "the expanded island's region \(region) holds \(held.joined(separator: ", ")): it holds \(slot) and nothing else")
                 }
             default:
                 break
@@ -115,20 +145,6 @@ final class Wall: SyntaxVisitor {
 }
 
 /// 「[Opus 5.5] One press's body, read: each Error it makes or receives, and the names handed on to be shown.」
-// 「[Fable 5.2] Every Text of a literal with no interpolation under a node: words the island would draw itself.」
-final class OwnWords: SyntaxVisitor {
-    var found: [FunctionCallExprSyntax] = []
-
-    override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
-        if let called = node.calledExpression.as(DeclReferenceExprSyntax.self), called.baseName.text == "Text",
-           let said = node.arguments.first?.expression.as(StringLiteralExprSyntax.self),
-           !said.segments.contains(where: { $0.is(ExpressionSegmentSyntax.self) }) {
-            found.append(node)
-        }
-        return .visitChildren
-    }
-}
-
 final class Press: SyntaxVisitor {
     static let makers: Set<String> = ["failed", "received", "receivedA2UI"]
     static let showers: Set<String> = ["shows", "nowhereToShow"]

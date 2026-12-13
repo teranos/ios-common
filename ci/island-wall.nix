@@ -42,7 +42,7 @@
           set -e
           cat refused.txt
           test "$status" -eq 1
-          tail -1 refused.txt | grep -q -F "1 files read, 14 refused"
+          tail -1 refused.txt | grep -q -F "1 files read, 17 refused"
         '';
       }
       {
