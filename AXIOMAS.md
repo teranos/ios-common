@@ -23,24 +23,20 @@
 
 ## Slot 4
 
-> Slot 4 serves a role beyond being a place of information.  
-> If any piece of UI goes into the island, it belongs in slot 4.  
-> Slot 4 is always 4 subslots, called 4a, 4b, 4c, 4d.  
-> 4a is to approve, to acknowledge, to be positive.  
-> 4b is to edit, to change, to modify, to encode up positively.  
-> 4c is to delay, to stall, to get it out of the way, to encode down.  
-> 4d is to deny, reject, cancel, to be negative.
+> If any piece of space taking UI goes in, it goes into predefined areas in slot 4, otherwise slot 4 behaves like slot 2 and 3 except for having a symbol.
 
-> To draw a piece of UI is optional, configuration is always:
->
+> 4a - to approve, to acknowledge, to be positive  
+> 4b - to edit, to change, to modify, to encode up positively  
+> 4c - to delay, to stall, to get it out of the way, to encode down  
+> 4d - to deny, reject, cancel, to be negative
+
+> Configuration is always one of:  
 > 4a, three unfilled  
 > 4a, two unfilled, and 4d  
 > 4a, 4b+4c as one button, and then 4d  
 > 4a, 4b, 4c, 4d
->
-> Unfilled means not filled with UI; it could be text.
 
-> It is protected from ever being displaced by a full width button that was never asked for and serves no purpose.
+> Unfilled means not filled with UI; it could be text or other content.
 
 ## Text
 
