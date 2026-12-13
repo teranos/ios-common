@@ -46,6 +46,16 @@
         '';
       }
       {
+        # "It want it to not budge not change , it will be rhia shape forever"
+        # The one file that lays the island out (AXIOMAS.md), held to the character:
+        # a change to it fails here until this line is changed with it, in the open.
+        name = "The axioma is the one agreed to";
+        run = ''
+          shasum -a 256 island/widget/Axioma.swift
+          echo "72c9a491ca44ecf9b7dd7b6597ca46e36f2c5d954ddb8cd098df0e2c8f6d2936  island/widget/Axioma.swift" | shasum -a 256 -c -
+        '';
+      }
+      {
         name = "Read the island's Swift";
         working-directory = "ci/island-wall";
         run = ".build/release/island-wall ../../island";

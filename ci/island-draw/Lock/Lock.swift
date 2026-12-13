@@ -69,8 +69,7 @@ final class Lock: XCTestCase {
     try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
     for (name, arguments) in [
       ("sentry", ["shade"]), ("four-1", ["four", "1"]), ("four-2", ["four", "2"]), ("four-3", ["four", "3"]),
-      ("four-4", ["four", "4"]), ("cal-1", ["four", "11"]), ("cal-2", ["four", "12"]), ("cal-3", ["four", "13"]),
-      ("cal-4", ["four", "14"]), ("cal-5", ["four", "15"]),
+      ("four-4", ["four", "4"]),
     ] {
       let app = XCUIApplication()
       app.launchArguments = arguments

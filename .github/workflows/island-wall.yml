@@ -18,6 +18,10 @@
           "working-directory": "ci/island-wall"
         },
         {
+          "name": "The axioma is the one agreed to",
+          "run": "shasum -a 256 island/widget/Axioma.swift\necho \"72c9a491ca44ecf9b7dd7b6597ca46e36f2c5d954ddb8cd098df0e2c8f6d2936  island/widget/Axioma.swift\" | shasum -a 256 -c -\n"
+        },
+        {
           "name": "Read the island's Swift",
           "run": ".build/release/island-wall ../../island",
           "working-directory": "ci/island-wall"
