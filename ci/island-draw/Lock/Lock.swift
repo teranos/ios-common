@@ -18,6 +18,26 @@ final class Lock: XCTestCase {
     sleep(60)
   }
 
+  // "its use of space still isnt as efficient as the Sentry quota limit hit activity though"
+  // 「[Fable 5.2] What waits with nothing kept over it (DrawApp.swift, waitsAlone), locked: run.sh keeps a」
+  // 「[Fable 5.2] screenshot of it while it is held.」
+  func testWhatWaitsAloneIsDrawnLocked() throws {
+    let app = XCUIApplication()
+    app.launchArguments = ["waits"]
+    app.launch()
+    sleep(8)
+    XCUIDevice.shared.press(.home)
+    sleep(3)
+    XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    for label in ["Always Allow", "Allow"] where springboard.buttons[label].waitForExistence(timeout: 3) {
+      springboard.buttons[label].tap()
+      break
+    }
+    print("LOCKED WITH WHAT WAITS")
+    sleep(45)
+  }
+
   // "Can't you just use ci for it."
   // 「[Opus 5.5] Locked when the node's alerting move comes (DrawApp.swift, alertsAfter): run.sh records」
   // 「[Opus 5.5] the screen while it is held locked.」

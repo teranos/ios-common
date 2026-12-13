@@ -121,3 +121,22 @@ grep -q -F "DRAW alert run=open told event=update title=the batch was not sent b
 grep "DRAW alerted run=open\|DRAW alert run=open not alerted" seen/alert-open.txt || true
 grep -q -F "DRAW alert run=locked told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-locked-log.txt
 grep -q -F "DRAW alerted run=locked" seen/alert-locked-log.txt
+
+# "its use of space still isnt as efficient as the Sentry quota limit hit activity though"
+# 「[Fable 5.2] What waits with nothing kept over it, locked, in seen/waits.png: what a phone stands with」
+# 「[Fable 5.2] through a day, where the lock screen above wears a press not done.」
+xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+  -only-testing:IslandDrawLock/Lock/testWhatWaitsAloneIsDrawnLocked \
+  -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/waits.txt 2>&1 &
+TESTING=$!
+for i in $(seq 1 90); do
+  grep -q -F "testWhatWaitsAloneIsDrawnLocked]' started" seen/waits.txt && break
+  sleep 5
+done
+grep -q -F "testWhatWaitsAloneIsDrawnLocked]' started" seen/waits.txt
+# 「[Fable 5.2] Started, sent home and locked: about twenty-five seconds of the test's own.」
+sleep 35
+xcrun simctl io "$UDID" screenshot seen/waits.png
+wait "$TESTING"
+xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/waits-log.txt
+grep -q -F "DRAW waits started" seen/waits-log.txt

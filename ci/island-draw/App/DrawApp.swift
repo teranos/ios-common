@@ -136,10 +136,63 @@ private func alertAsTheNodeSaysIt(run: String) async {
   said.log("DRAW alerted run=\(run, privacy: .public) id=\(started.id, privacy: .public) state=\(String(describing: started.activityState), privacy: .public)")
 }
 
+// "its use of space still isnt as efficient as the Sentry quota limit hit activity though"
+// 「[Fable 5.2] What waits and nothing kept over it, as laye's island.rs says it since Ground-Institute/laye#125:」
+// 「[Fable 5.2] under what leads, a line of who it goes to, on which node, from whom and when, and each one」
+// 「[Fable 5.2] after it titled by who it goes to. It is what a person's phone stands with through a day.」
+private func waitingAlone(due: Double) -> String {
+  """
+  [{"version": "1.0", "createSurface": {
+    "surfaceId": "laye/waits",
+    "catalogId": "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json",
+    "metadata": {"due": \(Int(due))},
+    "dataModel": {"title": "Nodefault here, from L. In one sentence: which machine are you on, and what is your working directory?"},
+    "components": [
+      {"id": "root", "component": "Pill", "title": {"@path": "/title"}, "child": "roll"},
+      {"id": "roll", "component": "Roll", "children": ["c0", "c1", "c2"]},
+      {"id": "c0", "component": "Approval",
+       "title": "Node Agent on t.localhost: Nodefault here, from L. In one sentence: which machine are y…",
+       "says": "to Node Agent on t.localhost · from Nodefault · by itself 13:14 UTC",
+       "options": [{"label": "send now", "means": "yes"}, {"label": "delay", "mark": "later"}, {"label": "cancel", "means": "no"}],
+       "value": {"@path": "/c0"},
+       "action": {"event": {"name": "decided", "context": {"collection": "c0", "stands": {"@path": "/c0"}}}}},
+      {"id": "c1", "component": "Approval", "title": "Lamplighter on q.sbvh.nl: In the Node Room, GitHub woke you (claude) with: a pull request…",
+       "says": "to Lamplighter on q.sbvh.nl · from Lamplighter · by itself 14:09 UTC",
+       "options": [{"label": "send now", "means": "yes"}, {"label": "cancel", "means": "no"}],
+       "action": {"event": {"name": "decided", "context": {"collection": "c1"}}}},
+      {"id": "c2", "component": "Approval", "title": "Alder: pull request one is open",
+       "says": "to Alder · from Hazel · by itself 15:30 UTC",
+       "options": [{"label": "send now", "means": "yes"}, {"label": "cancel", "means": "no"}],
+       "action": {"event": {"name": "decided", "context": {"collection": "c2"}}}}
+    ]}}]
+  """
+}
+
+@MainActor
+private func waitsAlone() async {
+  for standing in Activity<WaitsAttributes>.activities {
+    await standing.end(nil, dismissalPolicy: .immediate)
+  }
+  do {
+    let messages = try JSONDecoder().decode(
+      [JSON].self, from: Data(waitingAlone(due: Date().addingTimeInterval(3 * 3600).timeIntervalSince1970).utf8))
+    let started = try Activity.request(
+      attributes: WaitsAttributes(waits: "laye/waits-on/birch", kind: "collected", title: ""),
+      content: ActivityContent(state: WaitsAttributes.ContentState(a2ui: messages), staleDate: nil))
+    said.log("DRAW waits started id=\(started.id, privacy: .public) state=\(String(describing: started.activityState), privacy: .public)")
+  } catch {
+    said.log("DRAW waits not started: \(String(describing: error), privacy: .public)")
+  }
+}
+
 @main
 struct DrawApp: App {
   init() {
     let arguments = ProcessInfo.processInfo.arguments
+    if arguments.contains("waits") {
+      Task { @MainActor in await waitsAlone() }
+      return
+    }
     if let at = arguments.firstIndex(of: "alert") {
       let run = arguments.indices.contains(at + 1) ? arguments[at + 1] : "unnamed"
       Task { @MainActor in await alertAsTheNodeSaysIt(run: run) }
