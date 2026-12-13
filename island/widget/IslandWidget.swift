@@ -331,8 +331,8 @@ private struct RowsLines: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-        Rectangle().fill(raised).frame(height: 0.5)
+      ForEach(Array(rows.enumerated()), id: \.offset) { at, row in
+        if at > 0 { Rectangle().fill(raised).frame(height: 0.5) }
         Text(row).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
       }
       ForEach(Array(shows.enumerated()), id: \.offset) { _, whole in ShownLine(whole: whole) }
@@ -375,10 +375,14 @@ struct WaitsLiveActivity: Widget {
       VStack(alignment: .leading, spacing: 10) {
         if context.isStale { StaleLine() }
         if let kept = keptOf(context.state.failure) {
-          SacredLines(kept: kept, due: read.shown.due)
+          // "Why even show the title ?"
+          // 「[Fable 5.2] Where the node says rows, the lock screen draws the rows and no title over them.」
           if let rows = context.state.rows, !rows.isEmpty {
             RowsLines(rows: rows, shows: context.state.shows ?? [])
-          } else if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
+          } else {
+            SacredLines(kept: kept, due: read.shown.due)
+            if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
+          }
         } else {
           HStack {
             (markDrawn + Text(" \(name) · \(context.attributes.kind)")).font(mono).foregroundColor(onDarkTertiary)
