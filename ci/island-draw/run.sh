@@ -167,3 +167,15 @@ done
 wait "$TESTING" || { tail -60 seen/expanded.txt; exit 1; }
 cp /tmp/island-expanded/expanded-*.png seen/ || echo "the test kept no picture in /tmp/island-expanded" > seen/expanded-none.txt
 ls seen
+
+# "It want it to not budge not change , it will be rhia shape forever"
+# "Yes"
+# 「[Fable 5.2] Each picture drawn is the one agreed to on 13 December 2026 (agreed/, of run 49140288541), pixel for」
+# 「[Fable 5.2] pixel (same.swift): the part of the screen inside the expanded island, and inside the lock screen's」
+# 「[Fable 5.2] card. Every one is compared before the draw fails, so one run says all that differ.」
+differs=0
+for name in sentry four-1 four-2 four-3 four-4; do
+  swift same.swift "agreed/expanded-$name.png" "seen/expanded-$name.png" 95 93 || differs=1
+done
+swift same.swift agreed/lock-sentry.png seen/shade.png 90 1947 || differs=1
+test "$differs" -eq 0
