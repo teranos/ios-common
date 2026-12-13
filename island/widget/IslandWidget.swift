@@ -324,16 +324,61 @@ private struct ShownLine: View {
 // 「[Opus 5.5] between each. A row is drawn whole, smaller where it would be cut.」
 // "I DONT WANT THE OPEN IN QNTX BUTTON TAPPING ON IT ALREADY DOES THAT"
 // 「[Fable 5.2] No link is drawn: a tap anywhere on the island opens where the node names (tapURL, widgetURL).」
+// "What happened to measuring by the hour and sparkline?"
+// 「[Fable 5.2] A row the node says as a name, a sparkline of ·▁▂▃▄▅▆▇█ and a rate (QNTX」
+// 「[Fable 5.2] server/phones_sentry_hours.go, sendingRows) is drawn as the agreed picture has it: the name, a bar」
+// 「[Fable 5.2] an hour on one scale across the rows, the rate at the right. nil for any other row.」
+private let sparkSteps: [Character] = ["·", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
+private func sparkOf(_ row: String) -> (name: String, hours: [Int], rate: String)? {
+  let parts = row.split(separator: " ")
+  guard parts.count == 3 else { return nil }
+  var hours: [Int] = []
+  for step in parts[1] {
+    guard let at = sparkSteps.firstIndex(of: step) else { return nil }
+    hours.append(at)
+  }
+  return hours.isEmpty ? nil : (String(parts[0]), hours, String(parts[2]))
+}
+
+@available(iOS 17.2, *)
+private struct SparkRow: View {
+  let name: String
+  let hours: [Int]
+  let rate: String
+  let tint: Color
+
+  var body: some View {
+    HStack(alignment: .center, spacing: 8) {
+      Text(name).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6).frame(width: 80, alignment: .leading)
+      HStack(alignment: .bottom, spacing: 1) {
+        ForEach(Array(hours.enumerated()), id: \.offset) { _, step in
+          Rectangle().fill(step == 0 ? Color.white.opacity(0.22) : tint)
+            .frame(maxWidth: .infinity).frame(height: step == 0 ? 1 : CGFloat(step) * 2)
+        }
+      }
+      .frame(maxWidth: .infinity).frame(height: 16, alignment: .bottom)
+      Text(rate).foregroundColor(.white).lineLimit(1).frame(width: 48, alignment: .trailing)
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("\(name) \(rate)")
+  }
+}
+
 @available(iOS 17.2, *)
 private struct RowsLines: View {
   let rows: [String]
   let shows: [JSON]
+  let tint: Color
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       ForEach(Array(rows.enumerated()), id: \.offset) { at, row in
-        if at > 0 { Rectangle().fill(raised).frame(height: 0.5) }
-        Text(row).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
+        if let spark = sparkOf(row) {
+          SparkRow(name: spark.name, hours: spark.hours, rate: spark.rate, tint: tint)
+        } else {
+          if at > 0 { Rectangle().fill(raised).frame(height: 0.5) }
+          Text(row).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
+        }
       }
       ForEach(Array(shows.enumerated()), id: \.offset) { _, whole in ShownLine(whole: whole) }
     }
@@ -378,7 +423,7 @@ struct WaitsLiveActivity: Widget {
           // "Why even show the title ?"
           // 「[Fable 5.2] Where the node says rows, the lock screen draws the rows and no title over them.」
           if let rows = context.state.rows, !rows.isEmpty {
-            RowsLines(rows: rows, shows: context.state.shows ?? [])
+            RowsLines(rows: rows, shows: context.state.shows ?? [], tint: ribbonOf(kept.severity))
           } else {
             SacredLines(kept: kept, due: read.shown.due)
             if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
@@ -436,7 +481,7 @@ struct WaitsLiveActivity: Widget {
             if context.isStale { StaleLine() }
             if let kept = keptOf(context.state.failure) {
               if let rows = context.state.rows, !rows.isEmpty {
-                RowsLines(rows: rows, shows: context.state.shows ?? [])
+                RowsLines(rows: rows, shows: context.state.shows ?? [], tint: ribbonOf(kept.severity))
               } else if let shows = context.state.shows, !shows.isEmpty {
                 ShowsLines(kept: kept, shows: shows)
               } else if !kept.why.isEmpty {
