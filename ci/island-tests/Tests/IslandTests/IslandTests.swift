@@ -178,4 +178,21 @@ final class TheIslandDrawsAFullDayAsRowsAndALink: XCTestCase {
         XCTAssertNil(none.rows)
         XCTAssertNil(none.linked("qntx"))
     }
+    // "But why am I not being shown which project went over budget?"
+    // "And are those errors on the rows errors that belong to the quota breaking project?"
+    // 「[Opus 5.5] As QNTX sends the month's shade (server/phones_sentry.go): a row per source it holds back, the」
+    // 「[Opus 5.5] errors it holds back under them, each read as drawn, and the element a tap opens.」
+    func testTheShadeIsARowPerSourceItHoldsBackAndItsErrors() throws {
+        let said = """
+            {"a2ui": [],
+             "failure": {"severity": "error", "title": "Sentry is sent only this node's own errors", "why": "253 of 2000 errors sent to Sentry this month"},
+             "rows": ["qntx-web: 63 different errors held back today", "laye: 2 different errors held back today"],
+             "shows": [{"severity": "error", "title": "[Canvas] Result element missing content", "why": "", "source": "qntx-web"}],
+             "link": "sentry-day"}
+            """
+        let state = try JSONDecoder().decode(WaitsAttributes.ContentState.self, from: Data(said.utf8))
+        XCTAssertEqual(state.rows, ["qntx-web: 63 different errors held back today", "laye: 2 different errors held back today"])
+        XCTAssertEqual((state.shows ?? []).compactMap(keptOf).map(\.title), ["[Canvas] Result element missing content"])
+        XCTAssertEqual(state.linked("qntx")?.absoluteString, "qntx://sentry-day")
+    }
 }

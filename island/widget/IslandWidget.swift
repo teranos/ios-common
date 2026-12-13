@@ -292,29 +292,41 @@ private struct ShowsLines: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       if !kept.why.isEmpty { Text(kept.why).foregroundColor(sacredWhy).lineLimit(1) }
-      ForEach(Array(shows.enumerated()), id: \.offset) { _, whole in
-        if let one = keptOf(whole) {
-          Rectangle().fill(raised).frame(height: 0.5)
-          let lines = VStack(alignment: .leading, spacing: 1) {
-            Text(one.title).foregroundColor(ribbonOf(one.severity)).lineLimit(2)
-            if !one.why.isEmpty { Text(one.why).foregroundColor(sacredTrace).lineLimit(1) }
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          if let url = errorURL(whole) { Link(destination: url) { lines } } else { lines }
-        }
-      }
+      ForEach(Array(shows.enumerated()), id: \.offset) { _, whole in ShownLine(whole: whole) }
     }
     .font(.system(size: 12, design: .monospaced))
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
+// 「[Opus 5.5] One Error the node shows, after a thin line: its title in its own severity's colour over two」
+// 「[Opus 5.5] lines and its why where it has one. A tap on it opens that one in the app.」
+@available(iOS 17.2, *)
+private struct ShownLine: View {
+  let whole: JSON
+
+  var body: some View {
+    if let one = keptOf(whole) {
+      Rectangle().fill(raised).frame(height: 0.5)
+      let lines = VStack(alignment: .leading, spacing: 1) {
+        Text(one.title).foregroundColor(ribbonOf(one.severity)).lineLimit(2)
+        if !one.why.isEmpty { Text(one.why).foregroundColor(sacredTrace).lineLimit(1) }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if let url = errorURL(whole) { Link(destination: url) { lines } } else { lines }
+    }
+  }
+}
+
 // "One row per violating project and a link to the App and an element for it in Web"
-// 「[Opus 5.5] Under the Error worn, each row the node says, a thin line between, then the link into the app:」
-// 「[Opus 5.5] what is pressed of it is pressed there. A row is drawn whole, smaller where it would be cut.」
+// "And are those errors on the rows errors that belong to the quota breaking project?"
+// 「[Opus 5.5] Under the Error worn, each row the node says, then the Errors the node shows of them, a thin line」
+// 「[Opus 5.5] between each, then the link into the app: what is pressed of it is pressed there. A row is drawn」
+// 「[Opus 5.5] whole, smaller where it would be cut.」
 @available(iOS 17.2, *)
 private struct RowsLines: View {
   let rows: [String]
+  let shows: [JSON]
   let link: URL?
 
   var body: some View {
@@ -323,6 +335,7 @@ private struct RowsLines: View {
         Rectangle().fill(raised).frame(height: 0.5)
         Text(row).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
       }
+      ForEach(Array(shows.enumerated()), id: \.offset) { _, whole in ShownLine(whole: whole) }
       if let link {
         Rectangle().fill(raised).frame(height: 0.5)
         Link(destination: link) {
@@ -370,7 +383,7 @@ struct WaitsLiveActivity: Widget {
         if let kept = keptOf(context.state.failure) {
           SacredLines(kept: kept, due: read.shown.due)
           if let rows = context.state.rows, !rows.isEmpty {
-            RowsLines(rows: rows, link: tapURL(context.state))
+            RowsLines(rows: rows, shows: context.state.shows ?? [], link: tapURL(context.state))
           } else if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
         } else {
           HStack {
@@ -425,7 +438,7 @@ struct WaitsLiveActivity: Widget {
             if context.isStale { StaleLine() }
             if let kept = keptOf(context.state.failure) {
               if let rows = context.state.rows, !rows.isEmpty {
-                RowsLines(rows: rows, link: tapURL(context.state))
+                RowsLines(rows: rows, shows: context.state.shows ?? [], link: tapURL(context.state))
               } else if let shows = context.state.shows, !shows.isEmpty {
                 ShowsLines(kept: kept, shows: shows)
               } else if !kept.why.isEmpty {
