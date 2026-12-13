@@ -175,7 +175,8 @@ private func errorURL(_ state: WaitsAttributes.ContentState) -> URL? {
 // 「[Opus 5.5] Where a tap opens the app: where the node names a place in it (link), there, else the Error.」
 @available(iOS 17.2, *)
 private func tapURL(_ state: WaitsAttributes.ContentState) -> URL? {
-  if state.link != nil {
+  // 「[Opus 5.5] An empty link names no place: the tap opens the Error, as with none.」
+  if let link = state.link, !link.isEmpty {
     guard let scheme = appScheme("a place the node names cannot be opened in the app") else { return nil }
     return state.linked(scheme)
   }
