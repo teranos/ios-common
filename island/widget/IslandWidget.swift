@@ -700,6 +700,23 @@ private func dueOf(_ state: WaitsAttributes.ContentState) -> Double {
   return 0
 }
 
+// A measure of where the system puts a region of the expanded island, for the draw job. Not kept.
+private struct Cal: View {
+  let name: String
+  let high: CGFloat
+
+  var body: some View {
+    GeometryReader { room in
+      let at = room.frame(in: .global)
+      Text("\(name) \(Int(at.minX)),\(Int(at.minY)) \(Int(at.width))x\(Int(at.height))")
+        .font(.system(size: 8, design: .monospaced)).foregroundColor(.white)
+    }
+    .frame(height: high)
+    .background(Color.red.opacity(0.45))
+    .border(Color.yellow, width: 0.5)
+  }
+}
+
 @available(iOS 17.2, *)
 struct WaitsLiveActivity: Widget {
   var body: some WidgetConfiguration {
@@ -749,6 +766,26 @@ struct WaitsLiveActivity: Widget {
       .widgetURL(tapURL(context.state))
     } dynamicIsland: { context in
       let read = Read(context.state, title: context.attributes.title)
+      if context.attributes.kind.hasPrefix("cal") {
+        let kind = context.attributes.kind
+        let tall: CGFloat = kind == "cal3" || kind == "cal4" ? 123 : 90
+        let measured = DynamicIsland {
+          DynamicIslandExpandedRegion(.leading) { Cal(name: "L", high: 37) }
+          DynamicIslandExpandedRegion(.trailing) { Cal(name: "T", high: 37) }
+          DynamicIslandExpandedRegion(.bottom) { Cal(name: "B", high: tall) }
+        } compactLeading: {
+          markDrawn
+        } compactTrailing: {
+          markDrawn
+        } minimal: {
+          markDrawn
+        }
+        switch kind {
+        case "cal1", "cal4": return measured
+        case "cal5": return measured.contentMargins(.all, 0, for: .expanded).contentMargins(.top, 11, for: .expanded)
+        default: return measured.contentMargins(.all, 0, for: .expanded)
+        }
+      }
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
           SlotOneLeft(state: context.state, read: read, kind: context.attributes.kind, stale: context.isStale)

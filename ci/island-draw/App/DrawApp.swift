@@ -195,7 +195,7 @@ struct DrawApp: App {
           let messages = try JSONDecoder().decode(
             [JSON].self, from: Data(waiting(due: Date().addingTimeInterval(6 * 3600).timeIntervalSince1970, four: four).utf8))
           let started = try Activity.request(
-            attributes: WaitsAttributes(waits: "collected/four", kind: "collected", title: "for Birch"),
+            attributes: WaitsAttributes(waits: "collected/four", kind: four > 10 ? "cal\(four - 10)" : "collected", title: "for Birch"),
             content: ActivityContent(state: WaitsAttributes.ContentState(a2ui: messages), staleDate: nil))
           said.log("DRAW four=\(four, privacy: .public) started id=\(started.id, privacy: .public)")
         } catch {
