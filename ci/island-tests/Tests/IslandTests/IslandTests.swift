@@ -157,3 +157,25 @@ final class TheIslandShowsTheNodesErrorsUnderTheOneWorn: XCTestCase {
         XCTAssertNil(none.shows)
     }
 }
+
+// "One row per violating project and a link to the App and an element for it in Web"
+final class TheIslandDrawsAFullDayAsRowsAndALink: XCTestCase {
+    // 「[Opus 5.5] As QNTX sends a full Sentry day (server/phones_sentry.go): the Error worn, a row per project,」
+    // 「[Opus 5.5] and the element a tap opens, under the app's scheme.」
+    func testEachFullProjectIsARowAndATapOpensTheElement() throws {
+        let said = """
+            {"a2ui": [],
+             "failure": {"severity": "panic", "title": "Sentry's day is full for qntx-app, qntx-go", "why": ""},
+             "rows": ["qntx-app took 173 of 100 (counted by sentry)", "qntx-go took 140 of 110 (counted by node)"],
+             "link": "sentry-day"}
+            """
+        let state = try JSONDecoder().decode(WaitsAttributes.ContentState.self, from: Data(said.utf8))
+        XCTAssertEqual(state.rows, ["qntx-app took 173 of 100 (counted by sentry)", "qntx-go took 140 of 110 (counted by node)"])
+        XCTAssertEqual(state.linked("qntx")?.absoluteString, "qntx://sentry-day")
+
+        // 「[Opus 5.5] A node that names no place: a tap opens the Error, as before.」
+        let none = try JSONDecoder().decode(WaitsAttributes.ContentState.self, from: Data(#"{"a2ui": []}"#.utf8))
+        XCTAssertNil(none.rows)
+        XCTAssertNil(none.linked("qntx"))
+    }
+}
