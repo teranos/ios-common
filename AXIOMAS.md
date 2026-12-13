@@ -19,9 +19,7 @@
 
 ## Slot 2 and 3
 
-> In expanded, slot 2 and 3 content can move slightly to the left; it is where the row could draw its own symbol.  
-> Slot 4 gets no symbol and moves slightly to the right.  
-> So its margin is communicative with the margin the slot 2 and 3 symbols are at.
+> Slot 2 and 3 each optionally have a symbol, left side, space between left edge and content right of symbol need to be equal.
 
 ## Slot 4
 
