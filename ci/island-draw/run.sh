@@ -177,8 +177,11 @@ differs=0
 for name in sentry four-1 four-2 four-3 four-4; do
   swift same.swift "agreed/expanded-$name.png" "seen/expanded-$name.png" 95 93 || differs=1
 done
-# 「[Fable 5.2] The lock screen's card is the system's material over the wallpaper: run 49145364372 drew 20706 of」
-# 「[Fable 5.2] its 252396 pixels one step of 255 from run 49140288541's, and none further. The five expanded」
-# 「[Fable 5.2] pictures were the same to the pixel. So the card is held to within one step, the island to none.」
-swift same.swift agreed/lock-sentry.png seen/shade.png 90 1947 1 || differs=1
+# 「[Fable 5.2] The lock screen's card is the system's material over the wallpaper, and no two runs draw it the」
+# 「[Fable 5.2] same: against run 49140288541's, run 49145364372 drew 20706 of its 252396 pixels 1 step of 255」
+# 「[Fable 5.2] away and none further, and run 49149240396 drew 12376 more than 1 away and none more than 4. The」
+# 「[Fable 5.2] five expanded pictures were the same to the pixel in all three. So the island is held to the」
+# 「[Fable 5.2] pixel, and the card to within 16 steps: the faintest thing drawn on it, a line on the hour, is」
+# 「[Fable 5.2] about 50 from its ground, so nothing drawn can move or go unseen. 16 is chosen, not measured.」
+swift same.swift agreed/lock-sentry.png seen/shade.png 90 1947 16 || differs=1
 test "$differs" -eq 0
