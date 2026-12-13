@@ -8,7 +8,7 @@ set -euxo pipefail
 
 # 「[Fable 5.2] What is drawn of laye is what laye's own code says: island-cases.json, written by laye's」
 # 「[Fable 5.2] island.rs and held to it by a test there, fetched at this commit. Nothing of it is typed here.」
-LAYE=87c1b3d3aec4d1ad21d4986ad90d6937d8abc26d
+LAYE=a6f9487600d932669f7fd93dd3a4df5299d7b568
 curl -fsSL "https://raw.githubusercontent.com/Ground-Institute/laye/$LAYE/crates/laye-front/island-cases.json" -o App/island-cases.json
 CASES=$(jq length App/island-cases.json)
 jq -r '.[] | "\(.event): \(.case)"' App/island-cases.json
@@ -49,9 +49,9 @@ for n in $(seq 0 $((CASES - 1))); do
     sleep 10
   done
   grep -q -F "testACaseIsDrawnLocked]' started" "seen/case-$n.txt"
-  # 「[Fable 5.2] Started, sent home, locked and allowed: about twenty-five seconds of the test's own. The end」
+  # 「[Fable 5.2] Started, sent home, locked and allowed: up to thirty seconds of the test's own. The end」
   # 「[Fable 5.2] leaves a minute after it is said, so its picture is taken within that minute.」
-  sleep 35
+  sleep 40
   xcrun simctl io "$UDID" screenshot "seen/case-$n.png"
   wait "$TESTING"
 done

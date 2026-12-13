@@ -363,7 +363,8 @@ private struct WaitsLines: View {
       if leads {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
           (markDrawn.foregroundColor(accent) + Text(" \(read.headline)").foregroundColor(.white))
-            .font(.system(size: 13, weight: .semibold, design: .monospaced)).lineLimit(2)
+            // "and i see the first sentence of the last message of an agent in the live activity as the last thing"
+            .font(.system(size: 13, weight: .semibold, design: .monospaced)).lineLimit(5)
           Spacer(minLength: 0)
           TimeLeft(due: read.shown.due, size: 13).lineLimit(1).frame(width: 64, alignment: .trailing).layoutPriority(1)
         }

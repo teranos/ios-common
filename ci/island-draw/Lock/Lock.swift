@@ -16,9 +16,14 @@ final class Lock: XCTestCase {
     XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
     // 「[Opus 5.5] The first lock screen asks whether the app may show Live Activities, under the island.」
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    for label in ["Always Allow", "Allow"] where springboard.buttons[label].waitForExistence(timeout: 3) {
-      springboard.buttons[label].tap()
-      break
+    // 「[Fable 5.2] Run 49104524091 kept the first case with that question still over it: three seconds」
+    // 「[Fable 5.2] for each label were not enough there. Asked for up to twelve, a second at a time.」
+    asked: for _ in 0..<12 {
+      for label in ["Always Allow", "Allow"] where springboard.buttons[label].exists {
+        springboard.buttons[label].tap()
+        break asked
+      }
+      sleep(1)
     }
     print("LOCKED")
     sleep(45)

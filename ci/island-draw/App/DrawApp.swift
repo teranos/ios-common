@@ -27,9 +27,9 @@ private struct NoCases: Error, CustomStringConvertible {
   let description: String
 }
 
-// 「[Fable 5.2] One thing is put in place of what laye wrote: when it runs out. laye wrote the hour of the」
-// 「[Fable 5.2] day its test names, long past, and the island draws no time left for a time that has passed.」
-// 「[Fable 5.2] Three hours from now stands in its place, where laye named a time at all.」
+// 「[Fable 5.2] One thing is moved: when it runs out. laye wrote each case with the moment it is seen at,」
+// 「[Fable 5.2] long past, and the island draws no time left for a time that has passed. The time left is」
+// 「[Fable 5.2] kept as laye wrote it, counted from now: 25 minutes on an answer are 25 minutes here.」
 private func cases() throws -> [Case] {
   guard let url = Bundle.main.url(forResource: "island-cases", withExtension: "json") else {
     throw NoCases(description: "island-cases.json is not in the app")
@@ -37,13 +37,14 @@ private func cases() throws -> [Case] {
   guard var all = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]] else {
     throw NoCases(description: "island-cases.json is no list of cases")
   }
-  let due = Int(Date().addingTimeInterval(3 * 3600).timeIntervalSince1970)
+  let now = Int(Date().timeIntervalSince1970)
   for at in all.indices {
     guard var state = all[at]["state"] as? [String: Any], var messages = state["a2ui"] as? [[String: Any]],
       var first = messages.first, var created = first["createSurface"] as? [String: Any],
-      var metadata = created["metadata"] as? [String: Any], let named = metadata["due"] as? Int, named > 0
+      var metadata = created["metadata"] as? [String: Any], let named = metadata["due"] as? Int, named > 0,
+      let seen = all[at]["at"] as? Int
     else { continue }
-    metadata["due"] = due
+    metadata["due"] = now + (named - seen)
     created["metadata"] = metadata
     first["createSurface"] = created
     messages[0] = first
