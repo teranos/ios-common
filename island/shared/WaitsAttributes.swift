@@ -38,6 +38,13 @@ struct WaitsAttributes: ActivityAttributes {
     // 「[Opus 5.5] Where in the app a tap opens, in place of the Error: the element QNTX names, as」
     // 「[Opus 5.5] <scheme>://<link>. None, and a tap opens the Error.」
     var link: String?
+    // "Slot 1 right side of symbol, leftside of camera inset. / Here is space for two rows of short text"
+    // 「[Fable 5.2] The two short lines of slot 1 left of the camera, as QNTX says Sentry's usage. None, and it」
+    // 「[Fable 5.2] draws what sort of thing waits and what stands.」
+    var head: [String]?
+    // "And on the right side also designated two rows, but slightly more horizontal space"
+    // 「[Fable 5.2] The two lines of slot 1 right of the camera. None, and it draws the time left and whose it is.」
+    var side: [String]?
   }
 
   // What it is on the node: collected/ and an agent's DID after it.

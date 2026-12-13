@@ -14,8 +14,12 @@
         },
         {
           "name": "The wall refuses every way it is to refuse",
-          "run": "set +e\n.build/release/island-wall refused > refused.txt\nstatus=$?\nset -e\ncat refused.txt\ntest \"$status\" -eq 1\ntail -1 refused.txt | grep -q -F \"1 files read, 13 refused\"\n",
+          "run": "set +e\n.build/release/island-wall refused > refused.txt\nstatus=$?\nset -e\ncat refused.txt\ntest \"$status\" -eq 1\ntail -1 refused.txt | grep -q -F \"1 files read, 17 refused\"\n",
           "working-directory": "ci/island-wall"
+        },
+        {
+          "name": "The axioma is the one agreed to",
+          "run": "shasum -a 256 island/widget/Axioma.swift\necho \"72c9a491ca44ecf9b7dd7b6597ca46e36f2c5d954ddb8cd098df0e2c8f6d2936  island/widget/Axioma.swift\" | shasum -a 256 -c -\n"
         },
         {
           "name": "Read the island's Swift",

@@ -166,6 +166,8 @@ func markOf(_ option: Option) -> String {
   case "no": return "nosign"
   case "merge": return "arrow.triangle.merge"
   case "later": return "clock.arrow.circlepath"
+  // "4b is to edit, to change, to modify to encode up positively"
+  case "edit": return "pencil"
   default: return "questionmark.square.dashed"
   }
 }

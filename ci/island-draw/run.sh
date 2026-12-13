@@ -121,3 +121,67 @@ grep -q -F "DRAW alert run=open told event=update title=the batch was not sent b
 grep "DRAW alerted run=open\|DRAW alert run=open not alerted" seen/alert-open.txt || true
 grep -q -F "DRAW alert run=locked told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-locked-log.txt
 grep -q -F "DRAW alerted run=locked" seen/alert-locked-log.txt
+
+
+# "How am I supposed to believe your proposal is what im getting?"
+# 「[Fable 5.2] The island of Sentry's month as the node starts it (App/shade-start.json), locked, kept in」
+# 「[Fable 5.2] seen/shade.png: the picture agreed to before the node's change is merged.」
+xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+  -only-testing:IslandDrawLock/Lock/testTheShadeIsDrawnLocked \
+  -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/shade.txt 2>&1 &
+TESTING=$!
+for i in $(seq 1 90); do
+  grep -q -F "testTheShadeIsDrawnLocked]' started" seen/shade.txt && break
+  sleep 5
+done
+grep -q -F "testTheShadeIsDrawnLocked]' started" seen/shade.txt
+sleep 35
+xcrun simctl io "$UDID" screenshot seen/shade.png
+wait "$TESTING"
+xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/shade-log.txt
+cat seen/shade-log.txt
+grep -q -F "DRAW shade started" seen/shade-log.txt
+grep -q -F "rows=3 shows=1" seen/shade-log.txt
+
+# "This version I accept."
+# 「[Fable 5.2] The expanded island, held open by a long press (Lock/, testTheIslandIsDrawnExpanded): the island of」
+# 「[Fable 5.2] Sentry's month and each configuration of slot 4, a picture each in seen/expanded-*.png. The screen is」
+# 「[Fable 5.2] also kept every three seconds while it runs, in seen/expanding/, should the test keep none.」
+rm -rf /tmp/island-expanded
+mkdir -p seen/expanding
+xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+  -only-testing:IslandDrawLock/Lock/testTheIslandIsDrawnExpanded \
+  -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/expanded.txt 2>&1 &
+TESTING=$!
+for i in $(seq 1 90); do
+  grep -q -F "testTheIslandIsDrawnExpanded]' started" seen/expanded.txt && break
+  sleep 5
+done
+grep -q -F "testTheIslandIsDrawnExpanded]' started" seen/expanded.txt
+at=0
+while kill -0 "$TESTING" 2>/dev/null; do
+  xcrun simctl io "$UDID" screenshot "seen/expanding/$(printf %03d "$at").png" > /dev/null 2>&1 || true
+  at=$((at + 1))
+  sleep 3
+done
+wait "$TESTING" || { tail -60 seen/expanded.txt; exit 1; }
+cp /tmp/island-expanded/expanded-*.png seen/ || echo "the test kept no picture in /tmp/island-expanded" > seen/expanded-none.txt
+ls seen
+
+# "It want it to not budge not change , it will be rhia shape forever"
+# "Yes"
+# 「[Fable 5.2] Each picture drawn is the one agreed to on 13 December 2026 (agreed/, of run 49140288541), pixel for」
+# 「[Fable 5.2] pixel (same.swift): the part of the screen inside the expanded island, and inside the lock screen's」
+# 「[Fable 5.2] card. Every one is compared before the draw fails, so one run says all that differ.」
+differs=0
+for name in sentry four-1 four-2 four-3 four-4; do
+  swift same.swift "agreed/expanded-$name.png" "seen/expanded-$name.png" 95 93 || differs=1
+done
+# 「[Fable 5.2] The lock screen's card is the system's material over the wallpaper, and no two runs draw it the」
+# 「[Fable 5.2] same: against run 49140288541's, run 49145364372 drew 20706 of its 252396 pixels 1 step of 255」
+# 「[Fable 5.2] away and none further, and run 49149240396 drew 12376 more than 1 away and none more than 4. The」
+# 「[Fable 5.2] five expanded pictures were the same to the pixel in all three. So the island is held to the」
+# 「[Fable 5.2] pixel, and the card to within 16 steps: the faintest thing drawn on it, a line on the hour, is」
+# 「[Fable 5.2] about 50 from its ground, so nothing drawn can move or go unseen. 16 is chosen, not measured.」
+swift same.swift agreed/lock-sentry.png seen/shade.png 90 1947 16 || differs=1
+test "$differs" -eq 0
