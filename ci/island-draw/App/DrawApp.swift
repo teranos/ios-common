@@ -136,10 +136,39 @@ private func alertAsTheNodeSaysIt(run: String) async {
   said.log("DRAW alerted run=\(run, privacy: .public) id=\(started.id, privacy: .public) state=\(String(describing: started.activityState), privacy: .public)")
 }
 
+// "How am I supposed to believe your proposal is what im getting?"
+// 「[Fable 5.2] shade-start.json is the start of the island of Sentry's month as QNTX's node says it: its own」
+// 「[Fable 5.2] shadeStanding, sentryShown and sentryStarts at 5a229477b, with what Sentry took by the hour on」
+// 「[Fable 5.2] 13 December 2026 at 13:57 UTC and the node's latest errors of then. Started as the node starts」
+// 「[Fable 5.2] it and left standing: run.sh keeps the lock screen drawing it in seen/shade.png, which is what」
+// 「[Fable 5.2] is agreed to before the node's change is merged.」
+@MainActor
+private func shadeAsTheNodeSaysIt() async {
+  for standing in Activity<WaitsAttributes>.activities {
+    await standing.end(nil, dismissalPolicy: .immediate)
+  }
+  do {
+    guard let url = Bundle.main.url(forResource: "shade-start", withExtension: "json") else {
+      said.log("DRAW shade not told: shade-start.json is not in the app")
+      return
+    }
+    let told = try JSONDecoder().decode(Told.self, from: Data(contentsOf: url))
+    let content = ActivityContent(state: told.aps.contentState, staleDate: Date().addingTimeInterval(3600))
+    let started = try Activity.request(attributes: WaitsAttributes(waits: "sentry/errors", kind: "sentry", title: ""), content: content)
+    said.log("DRAW shade started id=\(started.id, privacy: .public) rows=\(told.aps.contentState.rows?.count ?? 0, privacy: .public) shows=\(told.aps.contentState.shows?.count ?? 0, privacy: .public)")
+  } catch {
+    said.log("DRAW shade not started: \(String(describing: error), privacy: .public)")
+  }
+}
+
 @main
 struct DrawApp: App {
   init() {
     let arguments = ProcessInfo.processInfo.arguments
+    if arguments.contains("shade") {
+      Task { @MainActor in await shadeAsTheNodeSaysIt() }
+      return
+    }
     if let at = arguments.firstIndex(of: "alert") {
       let run = arguments.indices.contains(at + 1) ? arguments[at + 1] : "unnamed"
       Task { @MainActor in await alertAsTheNodeSaysIt(run: run) }

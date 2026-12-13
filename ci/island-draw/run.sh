@@ -121,3 +121,24 @@ grep -q -F "DRAW alert run=open told event=update title=the batch was not sent b
 grep "DRAW alerted run=open\|DRAW alert run=open not alerted" seen/alert-open.txt || true
 grep -q -F "DRAW alert run=locked told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-locked-log.txt
 grep -q -F "DRAW alerted run=locked" seen/alert-locked-log.txt
+
+
+# "How am I supposed to believe your proposal is what im getting?"
+# 「[Fable 5.2] The island of Sentry's month as the node starts it (App/shade-start.json), locked, kept in」
+# 「[Fable 5.2] seen/shade.png: the picture agreed to before the node's change is merged.」
+xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+  -only-testing:IslandDrawLock/Lock/testTheShadeIsDrawnLocked \
+  -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/shade.txt 2>&1 &
+TESTING=$!
+for i in $(seq 1 90); do
+  grep -q -F "testTheShadeIsDrawnLocked]' started" seen/shade.txt && break
+  sleep 5
+done
+grep -q -F "testTheShadeIsDrawnLocked]' started" seen/shade.txt
+sleep 35
+xcrun simctl io "$UDID" screenshot seen/shade.png
+wait "$TESTING"
+xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/shade-log.txt
+cat seen/shade-log.txt
+grep -q -F "DRAW shade started" seen/shade-log.txt
+grep -q -F "rows=2 shows=1" seen/shade-log.txt

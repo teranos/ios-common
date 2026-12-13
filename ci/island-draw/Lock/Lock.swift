@@ -38,4 +38,24 @@ final class Lock: XCTestCase {
     print("LOCKED FOR THE ALERT")
     sleep(60)
   }
+
+  // "How am I supposed to believe your proposal is what im getting?"
+  // 「[Fable 5.2] Locked while the island of Sentry's month stands as the node starts it (DrawApp.swift,」
+  // 「[Fable 5.2] shade-start.json): run.sh keeps a screenshot of it while it is held locked.」
+  func testTheShadeIsDrawnLocked() throws {
+    let app = XCUIApplication()
+    app.launchArguments = ["shade"]
+    app.launch()
+    sleep(8)
+    XCUIDevice.shared.press(.home)
+    sleep(3)
+    XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    for label in ["Always Allow", "Allow"] where springboard.buttons[label].waitForExistence(timeout: 3) {
+      springboard.buttons[label].tap()
+      break
+    }
+    print("LOCKED FOR THE SHADE")
+    sleep(60)
+  }
 }
