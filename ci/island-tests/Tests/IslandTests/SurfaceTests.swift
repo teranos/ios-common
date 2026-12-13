@@ -51,6 +51,20 @@ final class ASurfaceIsReadAsItsMessagesSay: XCTestCase {
     XCTAssertEqual(shown.notDrawn, [])
   }
 
+  // "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
+  func testAPressTheNodeSaysStandsLeavesTheActivityStanding() throws {
+    let released = try messages(
+      waits.replacingOccurrences(
+        of: #"{"label": "send now", "means": "yes"}"#,
+        with: #"{"label": "send now", "means": "yes", "steps": [{"says": "released to Alder", "settles": "stands"}]}"#))
+    let options = try XCTUnwrap(try Surface.of(released).get().shown.lead?.options)
+    XCTAssertEqual(options.map(\.label), ["send now", "delay", "cancel"])
+    XCTAssertEqual(options.map(\.leaves), [.stands, .atOnce, .inAMinute])
+    XCTAssertEqual(options.first?.says, "released to Alder")
+    // 「[Fable 5.2] Where the node says nothing of how it settles, it leaves in a minute, as it did.」
+    XCTAssertEqual(try Surface.of(messages(waits)).get().shown.lead?.options.first?.leaves, .inAMinute)
+  }
+
   func testWhatTheDataModelIsToldAfterIsWhatIsDrawn() throws {
     var said = try messages(waits)
     said.append(contentsOf: try messages("""

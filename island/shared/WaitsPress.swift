@@ -106,11 +106,15 @@ struct PressWaits: LiveActivityIntent {
       // 「[Opus 5.5] not over: the node starts it again before its new time. Anything else leaves in a minute,」
       // 「[Opus 5.5] or stands as the node says next.」
       // "WHEN DELAY CANT WE MAKE IT BE DISMISSED UNTIL ITS TIME TO SHOW AGAIN /"
+      // "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
       var done = asking
       done.told = pressed.says
-      await stands.end(
-        ActivityContent(state: done, staleDate: stands.content.staleDate),
-        dismissalPolicy: pressed.mark == "later" ? .immediate : .after(Date().addingTimeInterval(60)))
+      let says = ActivityContent(state: done, staleDate: stands.content.staleDate)
+      switch pressed.leaves {
+      case .stands: await stands.update(says)
+      case .atOnce: await stands.end(says, dismissalPolicy: .immediate)
+      case .inAMinute: await stands.end(says, dismissalPolicy: .after(Date().addingTimeInterval(60)))
+      }
     } catch {
       // Not done: it says so. What the node said meanwhile stands; where it
       // 「[Fable 5.2, Opus 5.5] said nothing, the options are there to press again.」

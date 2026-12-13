@@ -24,6 +24,25 @@ struct Option: Hashable {
   var settles: String?
 }
 
+// "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
+// "WHEN DELAY CANT WE MAKE IT BE DISMISSED UNTIL ITS TIME TO SHOW AGAIN /"
+//
+/// 「[Fable 5.2] How an activity is left once a press of an option is done. The node says a press settles as」
+/// 「[Fable 5.2] "stands" where what it began is not over: the activity is left standing, and the node says what」
+/// 「[Fable 5.2] stands next. What was put later leaves at once. Anything else leaves in a minute.」
+enum Leaves: Equatable {
+  case stands
+  case atOnce
+  case inAMinute
+}
+
+extension Option {
+  var leaves: Leaves {
+    if settles == "stands" { return .stands }
+    return mark == "later" ? .atOnce : .inAMinute
+  }
+}
+
 /// 「[Opus 5.5] The Approval drawn: what is decided, what to look at, its checks and its options.」
 struct Waiting: Hashable {
   var id: String
