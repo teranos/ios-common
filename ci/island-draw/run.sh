@@ -8,7 +8,7 @@ set -euxo pipefail
 
 # 「[Fable 5.2] What is drawn of laye is what laye's own code says: island-cases.json, written by laye's」
 # 「[Fable 5.2] island.rs and held to it by a test there, fetched at this commit. Nothing of it is typed here.」
-LAYE=a6f9487600d932669f7fd93dd3a4df5299d7b568
+LAYE=facf55456c715b61238ab49e434324268660bbc0
 curl -fsSL "https://raw.githubusercontent.com/Ground-Institute/laye/$LAYE/crates/laye-front/island-cases.json" -o App/island-cases.json
 CASES=$(jq length App/island-cases.json)
 jq -r '.[] | "\(.event): \(.case)"' App/island-cases.json
