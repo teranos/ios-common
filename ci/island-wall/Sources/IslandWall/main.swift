@@ -27,17 +27,31 @@ final class Wall: SyntaxVisitor {
         super.init(viewMode: .sourceAccurate)
     }
 
-    /// 「[Fable 5.2] The one view each region of the expanded island holds.」
-    static let slots = ["leading": "SlotOneLeft", "trailing": "SlotOneRight", "bottom": "ExpandedSlots"]
+    // "Every pixel is at least member of one of the slots."
+    // "They will all follow the axioma and cant do anything else"
+    // 「[Fable 5.2] The island is laid out in one file, Axioma.swift, which the wall's workflow holds the」
+    // 「[Fable 5.2] SHA-256 of. Everywhere else in the island, what would lay anything out is refused: a view,」
+    // 「[Fable 5.2] a shape or a widget of its own, and a call that makes or places one. The rest of the island」
+    // 「[Fable 5.2] says what the slots hold (AXIOMAS.md) and nothing of where.」
+    static let axioma = "Axioma.swift"
+    static let laidOut: Set<String> = [
+        "VStack", "HStack", "ZStack", "LazyVStack", "LazyHStack", "Grid", "Spacer", "GeometryReader", "ViewThatFits",
+        "Group", "ForEach", "ScrollView", "Text", "Image", "Label", "Button", "Link", "Divider", "Rectangle",
+        "RoundedRectangle", "Circle", "Capsule", "Path", "ActivityConfiguration", "DynamicIsland",
+        "DynamicIslandExpandedRegion",
+    ]
+    static let placed: Set<String> = [
+        "frame", "padding", "font", "overlay", "background", "offset", "position", "fixedSize", "lineLimit",
+        "minimumScaleFactor", "contentMargins", "layoutPriority", "widgetURL", "buttonStyle",
+    ]
+    static let drawn: Set<String> = ["View", "Shape", "Widget", "ViewModifier"]
+    var isAxioma: Bool { (file as NSString).lastPathComponent == Wall.axioma }
 
-    /// 「[Fable 5.2] Whether a node is written inside the struct of this name.」
-    private func within(_ node: some SyntaxProtocol, _ name: String) -> Bool {
-        var at = node.parent
-        while let up = at {
-            if up.as(StructDeclSyntax.self)?.name.text == name { return true }
-            at = up.parent
+    override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
+        if !isAxioma, let kind = node.inheritanceClause?.inheritedTypes.first(where: { Wall.drawn.contains($0.type.trimmedDescription) }) {
+            refuse(node, "\(node.name.text) is a \(kind.type.trimmedDescription) outside \(Wall.axioma): the island is laid out there and nowhere else (AXIOMAS.md)")
         }
-        return false
+        return .visitChildren
     }
 
     private func refuse(_ node: some SyntaxProtocol, _ what: String) {
@@ -103,39 +117,20 @@ final class Wall: SyntaxVisitor {
 
     // What is printed reaches no one: a phone has no console.
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        if !isAxioma {
+            if let made = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text, Wall.laidOut.contains(made) {
+                refuse(node, "\(made) outside \(Wall.axioma): the island is laid out there and nowhere else (AXIOMAS.md)")
+            }
+            if let put = node.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text, Wall.placed.contains(put) {
+                refuse(node, ".\(put) outside \(Wall.axioma): the island is laid out there and nowhere else (AXIOMAS.md)")
+            }
+        }
         if let called = node.calledExpression.as(DeclReferenceExprSyntax.self) {
             switch called.baseName.text {
             case "NSLog", "print", "debugPrint", "dump":
                 refuse(node, "\(called.baseName.text) says the failure to no one: make it Island's")
             case "fatalError", "preconditionFailure":
                 refuse(node, "\(called.baseName.text) ends the process: make it Island's")
-            // "Cant we protect it from evwr being displaced by a full width button that was never asked for and serves no purpose?"
-            // "I want axiomatically enforced / The concept of those row slots"
-            // "If any piece of UI goes into the island / It belongs in slot 4"
-            // 「[Fable 5.2] A Button is written in SlotFour and nowhere else. A Link is written nowhere: a tap」
-            // 「[Fable 5.2] on the island already opens what the node names.」
-            case "Button":
-                if !within(node, "SlotFour") {
-                    refuse(node, "a Button outside SlotFour: what is pressed on the island is in slot 4, in its subslots")
-                }
-            case "Link":
-                refuse(node, "a Link takes room no slot gives it: a tap on the island already opens what the node names")
-            // "The layout / i want to lock in and never ever have change"
-            // "Why isn't every pixel at least member of one of the slots?"
-            // 「[Fable 5.2] The expanded island is its slots and nothing else: each region holds the one slot view」
-            // 「[Fable 5.2] that is its own, and there is no region between them.」
-            case "DynamicIslandExpandedRegion":
-                let region = node.arguments.first?.expression.as(MemberAccessExprSyntax.self)?.declName.baseName.text ?? ""
-                guard let slot = Wall.slots[region] else {
-                    refuse(node, "the expanded island's region \(region) is no slot: slot 1 is leading and trailing, slots 2, 3 and 4 are bottom")
-                    break
-                }
-                let held = node.trailingClosure?.statements.map { item -> String in
-                    Syntax(item.item).as(FunctionCallExprSyntax.self)?.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text ?? "something else"
-                } ?? []
-                if held != [slot] {
-                    refuse(node, "the expanded island's region \(region) holds \(held.joined(separator: ", ")): it holds \(slot) and nothing else")
-                }
             default:
                 break
             }

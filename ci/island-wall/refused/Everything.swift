@@ -28,32 +28,13 @@ struct APress {
   }
 }
 
-// "Cant we protect it from evwr being displaced by a full width button that was never asked for and serves no purpose?"
-// 「[Fable 5.2] A link across the island, the one that was drawn on 13 December 2026, and a button outside slot 4.」
-struct AButtonNeverAskedFor: View {
+// "They will all follow the axioma and cant do anything else"
+// 「[Fable 5.2] A view of its own outside Axioma.swift, laying something out: the struct, the stack, the text」
+// 「[Fable 5.2] and the padding are each refused.」
+struct ALayoutNeverAgreedTo: View {
   var body: some View {
-    Link(destination: URL(fileURLWithPath: "/")) {
-      Text("Open in QNTX \u{203A}")
-    }
-    Button("x") {}
-  }
-}
-
-// "The layout / i want to lock in and never ever have change"
-// 「[Fable 5.2] A region that is no slot, and a slot's region holding something beside its slot.」
-struct ALayoutNeverAgreedTo {
-  var body: some Any {
-    DynamicIsland {
-      DynamicIslandExpandedRegion(.center) {
-        Text("a title")
-      }
-      DynamicIslandExpandedRegion(.bottom) {
-        ExpandedSlots()
-        Text("one more row")
-      }
-    } compactLeading: {
-    } compactTrailing: {
-    } minimal: {
+    VStack {
+      Text("x").padding(4)
     }
   }
 }
