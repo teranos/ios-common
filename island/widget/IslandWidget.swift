@@ -309,8 +309,10 @@ private struct ShownLine: View {
     if let one = keptOf(whole) {
       Rectangle().fill(raised).frame(height: 0.5)
       let lines = VStack(alignment: .leading, spacing: 1) {
-        Text(one.title).foregroundColor(ribbonOf(one.severity)).lineLimit(2)
-        if !one.why.isEmpty { Text(one.why).foregroundColor(sacredTrace).lineLimit(1) }
+        // "NEVER CUT TEXT"
+        // 「[Fable 5.2] The title and the why are drawn whole, on as many lines as they take.」
+        Text(one.title).foregroundColor(ribbonOf(one.severity)).fixedSize(horizontal: false, vertical: true)
+        if !one.why.isEmpty { Text(one.why).foregroundColor(sacredTrace).fixedSize(horizontal: false, vertical: true) }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       if let url = errorURL(whole) { Link(destination: url) { lines } } else { lines }
@@ -340,6 +342,25 @@ private func sparkOf(_ row: String) -> (name: String, hours: [Int], rate: String
   return hours.isEmpty ? nil : (String(parts[0]), hours, String(parts[2]))
 }
 
+// "NOT ROWS OF BARS"
+// 「[Fable 5.2] The hours as one line, as QNTX draws a sparkline (@teranos/elements, renderSparkline): a stroke a」
+// 「[Fable 5.2] point wide through each hour, nothing filled.」
+@available(iOS 17.2, *)
+private struct SparkLine: Shape {
+  let hours: [Int]
+
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    guard hours.count > 1 else { return path }
+    for (at, step) in hours.enumerated() {
+      let x = rect.minX + rect.width * CGFloat(at) / CGFloat(hours.count - 1)
+      let y = rect.maxY - 1 - (rect.height - 2) * CGFloat(step) / CGFloat(sparkSteps.count - 1)
+      if at == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+    }
+    return path
+  }
+}
+
 @available(iOS 17.2, *)
 private struct SparkRow: View {
   let name: String
@@ -349,41 +370,58 @@ private struct SparkRow: View {
 
   var body: some View {
     HStack(alignment: .center, spacing: 8) {
-      Text(name).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6).frame(width: 80, alignment: .leading)
-      HStack(alignment: .bottom, spacing: 1) {
-        ForEach(Array(hours.enumerated()), id: \.offset) { _, step in
-          Rectangle().fill(step == 0 ? Color.white.opacity(0.22) : tint)
-            .frame(maxWidth: .infinity).frame(height: step == 0 ? 1 : CGFloat(step) * 2)
-        }
-      }
-      .frame(maxWidth: .infinity).frame(height: 16, alignment: .bottom)
-      Text(rate).foregroundColor(.white).lineLimit(1).frame(width: 48, alignment: .trailing)
+      Text(name).foregroundColor(.white).fixedSize()
+      SparkLine(hours: hours).stroke(tint, lineWidth: 1).frame(maxWidth: .infinity).frame(height: 16)
+      Text(rate).foregroundColor(.white).fixedSize()
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("\(name) \(rate)")
   }
 }
 
+// "THREE AT MOST" "FOUR EXPANDED" "NEVER CUT TEXT" "ITS CUT ON MY PHONE / THAT IS PREVENTABLE"
+// 「[Fable 5.2] The first so many of the rows and then the errors, each drawn whole.」
+@available(iOS 17.2, *)
+private struct RowsDrawn: View {
+  let rows: [String]
+  let shows: [JSON]
+  let tint: Color
+  let count: Int
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      ForEach(Array(rows.prefix(count).enumerated()), id: \.offset) { at, row in
+        if let spark = sparkOf(row) {
+          SparkRow(name: spark.name, hours: spark.hours, rate: spark.rate, tint: tint)
+        } else {
+          if at > 0 { Rectangle().fill(raised).frame(height: 0.5) }
+          Text(row).foregroundColor(.white).fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      ForEach(Array(shows.prefix(max(0, count - rows.count)).enumerated()), id: \.offset) { _, whole in ShownLine(whole: whole) }
+    }
+    .font(.system(size: 12, design: .monospaced))
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+// 「[Fable 5.2] As many of the rows and errors as are drawn whole in the room there is, and most at most: where」
+// 「[Fable 5.2] three do not fit whole, two are drawn, then one. Nothing is cut to make room for another.」
 @available(iOS 17.2, *)
 private struct RowsLines: View {
   let rows: [String]
   let shows: [JSON]
   let tint: Color
+  let most: Int
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ForEach(Array(rows.enumerated()), id: \.offset) { at, row in
-        if let spark = sparkOf(row) {
-          SparkRow(name: spark.name, hours: spark.hours, rate: spark.rate, tint: tint)
-        } else {
-          if at > 0 { Rectangle().fill(raised).frame(height: 0.5) }
-          Text(row).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
-        }
-      }
-      ForEach(Array(shows.enumerated()), id: \.offset) { _, whole in ShownLine(whole: whole) }
+    let all = min(most, rows.count + shows.count)
+    ViewThatFits(in: .vertical) {
+      if all >= 4 { RowsDrawn(rows: rows, shows: shows, tint: tint, count: 4) }
+      if all >= 3 { RowsDrawn(rows: rows, shows: shows, tint: tint, count: 3) }
+      if all >= 2 { RowsDrawn(rows: rows, shows: shows, tint: tint, count: 2) }
+      RowsDrawn(rows: rows, shows: shows, tint: tint, count: 1)
     }
-    .font(.system(size: 12, design: .monospaced))
-    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
@@ -423,7 +461,8 @@ struct WaitsLiveActivity: Widget {
           // "Why even show the title ?"
           // 「[Fable 5.2] Where the node says rows, the lock screen draws the rows and no title over them.」
           if let rows = context.state.rows, !rows.isEmpty {
-            RowsLines(rows: rows, shows: context.state.shows ?? [], tint: ribbonOf(kept.severity))
+            RowsLines(rows: rows, shows: context.state.shows ?? [], tint: ribbonOf(kept.severity), most: 3)
+              .frame(maxHeight: 128, alignment: .top)
           } else {
             SacredLines(kept: kept, due: read.shown.due)
             if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
@@ -481,7 +520,7 @@ struct WaitsLiveActivity: Widget {
             if context.isStale { StaleLine() }
             if let kept = keptOf(context.state.failure) {
               if let rows = context.state.rows, !rows.isEmpty {
-                RowsLines(rows: rows, shows: context.state.shows ?? [], tint: ribbonOf(kept.severity))
+                RowsLines(rows: rows, shows: context.state.shows ?? [], tint: ribbonOf(kept.severity), most: 4)
               } else if let shows = context.state.shows, !shows.isEmpty {
                 ShowsLines(kept: kept, shows: shows)
               } else if !kept.why.isEmpty {
