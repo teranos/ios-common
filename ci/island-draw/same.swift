@@ -4,8 +4,9 @@ import ImageIO
 
 // "This version I accept." / "Yes"
 // 「[Fable 5.2] Whether a picture the Simulator drew is the one agreed to (ci/island-draw/agreed), pixel for pixel:」
-// 「[Fable 5.2] same.swift <agreed.png> <drawn.png> <x> <y>. The agreed picture is the part of the screen inside the」
+// 「[Fable 5.2] same.swift <agreed.png> <drawn.png> <x> <y> [within]. The agreed picture is the part of the screen inside the」
 // 「[Fable 5.2] island, cut from the screenshot at x, y in pixels; the same part of the drawn one is compared with it.」
+// 「[Fable 5.2] within is how far a pixel's red, green or blue may be from the agreed one, of 255: none, unless said.」
 // 「[Fable 5.2] Exit 0 where every pixel is the same, 1 where one differs, 2 where a picture could not be read.」
 func pixels(_ path: String, at: CGPoint?, size: CGSize?) -> (wide: Int, high: Int, bytes: [UInt8])? {
   guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
@@ -27,8 +28,10 @@ func pixels(_ path: String, at: CGPoint?, size: CGSize?) -> (wide: Int, high: In
 }
 
 let said = CommandLine.arguments
-guard said.count == 5, let x = Int(said[3]), let y = Int(said[4]) else {
-  print("same.swift <agreed.png> <drawn.png> <x> <y>")
+guard said.count == 5 || said.count == 6, let x = Int(said[3]), let y = Int(said[4]),
+  let within = said.count == 6 ? Int(said[5]) : 0
+else {
+  print("same.swift <agreed.png> <drawn.png> <x> <y> [within]")
   exit(2)
 }
 guard let agreed = pixels(said[1], at: nil, size: nil) else {
@@ -49,11 +52,11 @@ var first: (Int, Int)?
 for at in 0..<(agreed.wide * agreed.high) {
   var far = 0
   for channel in 0..<3 { far = max(far, abs(Int(agreed.bytes[at * 4 + channel]) - Int(drawn.bytes[at * 4 + channel]))) }
-  if far > 0 {
+  if far > within {
     differ += 1
     most = max(most, far)
     if first == nil { first = (at % agreed.wide, at / agreed.wide) }
   }
 }
-print("\(said[2]) against \(said[1]): \(differ) of \(agreed.wide * agreed.high) pixels differ, by \(most) at most, first at \(String(describing: first))")
+print("\(said[2]) against \(said[1]): \(differ) of \(agreed.wide * agreed.high) pixels differ by more than \(within), by \(most) at most, first at \(String(describing: first))")
 exit(differ == 0 ? 0 : 1)
