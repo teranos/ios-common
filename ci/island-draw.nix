@@ -25,7 +25,7 @@
     timeout-minutes = 45;
     steps = [
       { uses = "actions/checkout@v5"; }
-      { run = "brew install xcodegen"; }
+      { run = "brew install xcodegen imagemagick"; }
       {
         name = "Boot an iPhone";
         run = ''

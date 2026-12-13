@@ -348,7 +348,6 @@ private struct RowsLines: View {
   }
 }
 
-// "its use of space still isnt as efficient as the Sentry quota limit hit activity though"
 // 「[Fable 5.2] What waits, drawn as the rows under an Error are: the mark and what leads on a line with the」
 // 「[Fable 5.2] time left at its end, then a line for each thing said under it, a thin line between. A line is」
 // 「[Fable 5.2] drawn whole, smaller where it would be cut. The expanded island says what leads above, and」

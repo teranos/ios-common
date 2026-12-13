@@ -6,6 +6,13 @@
 # screenshot of it in seen/.
 set -euxo pipefail
 
+# 「[Fable 5.2] What is drawn of laye is what laye's own code says: island-cases.json, written by laye's」
+# 「[Fable 5.2] island.rs and held to it by a test there, fetched at this commit. Nothing of it is typed here.」
+LAYE=3612e697f6590f430713879dca421c6f7be66a23
+curl -fsSL "https://raw.githubusercontent.com/Ground-Institute/laye/$LAYE/crates/laye-front/island-cases.json" -o App/island-cases.json
+CASES=$(jq length App/island-cases.json)
+jq -r '.[] | "\(.event): \(.case)"' App/island-cases.json
+
 xcodegen generate
 xcodebuild build -project IslandDraw.xcodeproj -scheme IslandDraw -configuration Release -sdk iphonesimulator \
   -destination "id=$UDID" -derivedDataPath dd -quiet ENABLE_DEBUG_DYLIB=NO
@@ -29,27 +36,35 @@ cp "$HOME"/Library/Logs/DiagnosticReports/Island*.ips seen/ 2>/dev/null || echo 
 grep -F "DRAW" seen/log.txt
 
 # "i get to see a live simulated pic of it sent via mail"
-# 「[Opus 5.5] The lock screen, where the island draws a kept Error whole: a UI test (Lock/) starts the app,」
-# 「[Opus 5.5] locks the iPhone and holds it locked while it is kept, in seen/lock.png. The Simulator's」
-# 「[Opus 5.5] renderer says nothing of how it laid the island out, so the picture is what shows it.」
-xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
-  -only-testing:IslandDrawLock/Lock/testTheIslandIsDrawnLocked \
-  -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/lock.txt 2>&1 &
-TESTING=$!
-for i in $(seq 1 90); do
-  grep -q -F "testTheIslandIsDrawnLocked]' started" seen/lock.txt && break
-  sleep 10
+# 「[Fable 5.2] The lock screen, each of laye's cases in turn: a UI test (Lock/) starts the app with the case,」
+# 「[Fable 5.2] locks the iPhone and holds it locked while a screenshot is kept, in seen/case-<n>.png. The」
+# 「[Opus 5.5] Simulator's renderer says nothing of how it laid the island out, so the picture is what shows it.」
+for n in $(seq 0 $((CASES - 1))); do
+  TEST_RUNNER_CASE=$n xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+    -only-testing:IslandDrawLock/Lock/testACaseIsDrawnLocked \
+    -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > "seen/case-$n.txt" 2>&1 &
+  TESTING=$!
+  for i in $(seq 1 90); do
+    grep -q -F "testACaseIsDrawnLocked]' started" "seen/case-$n.txt" && break
+    sleep 10
+  done
+  grep -q -F "testACaseIsDrawnLocked]' started" "seen/case-$n.txt"
+  # 「[Fable 5.2] Started, sent home, locked and allowed: about twenty-five seconds of the test's own. The end」
+  # 「[Fable 5.2] leaves a minute after it is said, so its picture is taken within that minute.」
+  sleep 35
+  xcrun simctl io "$UDID" screenshot "seen/case-$n.png"
+  wait "$TESTING"
 done
-grep -q -F "testTheIslandIsDrawnLocked]' started" seen/lock.txt
-# 「[Opus 5.5] Started, sent home, locked and allowed: about thirty seconds of the test's own.」
-sleep 40
-xcrun simctl io "$UDID" screenshot seen/lock.png
-wait "$TESTING"
+xcrun simctl spawn "$UDID" log show --last 15m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/cases-log.txt
+for n in $(seq 0 $((CASES - 1))); do
+  grep -F "DRAW case=$n event=" seen/cases-log.txt
+done
+# 「[Fable 5.2] The picture the node mails (QNTX server/ci_island.go takes seen/lock.png): the cases side by」
+# 「[Fable 5.2] side, in laye's order, as printed above.」
+magick $(for n in $(seq 0 $((CASES - 1))); do echo "seen/case-$n.png"; done) +append -resize 50% seen/lock.png
 
-grep -q -F "DRAW started" seen/log.txt
-grep -q -F "DRAW standing=1 states=active says=2 wait" seen/log.txt
-# 「[Opus 5.5] It stands wearing the press not done it keeps.」
-grep -q -F "DRAW kept=warn hops=3" seen/log.txt
+grep -q -F "DRAW case=1 event=update name=two messages wait started" seen/log.txt
+grep -q -F "DRAW standing=1 states=active says=Say in one sentence" seen/log.txt
 
 # "Can't you just use ci for it."
 # 「[Opus 5.5] The node's alerting move (App/alerting-move.json), alerting 25 seconds after the app starts」
@@ -121,22 +136,3 @@ grep -q -F "DRAW alert run=open told event=update title=the batch was not sent b
 grep "DRAW alerted run=open\|DRAW alert run=open not alerted" seen/alert-open.txt || true
 grep -q -F "DRAW alert run=locked told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-locked-log.txt
 grep -q -F "DRAW alerted run=locked" seen/alert-locked-log.txt
-
-# "its use of space still isnt as efficient as the Sentry quota limit hit activity though"
-# 「[Fable 5.2] What waits with nothing kept over it, locked, in seen/waits.png: what a phone stands with」
-# 「[Fable 5.2] through a day, where the lock screen above wears a press not done.」
-xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
-  -only-testing:IslandDrawLock/Lock/testWhatWaitsAloneIsDrawnLocked \
-  -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/waits.txt 2>&1 &
-TESTING=$!
-for i in $(seq 1 90); do
-  grep -q -F "testWhatWaitsAloneIsDrawnLocked]' started" seen/waits.txt && break
-  sleep 5
-done
-grep -q -F "testWhatWaitsAloneIsDrawnLocked]' started" seen/waits.txt
-# 「[Fable 5.2] Started, sent home and locked: about twenty-five seconds of the test's own.」
-sleep 35
-xcrun simctl io "$UDID" screenshot seen/waits.png
-wait "$TESTING"
-xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/waits-log.txt
-grep -q -F "DRAW waits started" seen/waits-log.txt

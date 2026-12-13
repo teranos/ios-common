@@ -4,37 +4,23 @@ import XCTest
 // 「[Opus 5.5] The island as the lock screen draws it: the app started, so its Live Activity stands, sent」
 // 「[Opus 5.5] home, and the iPhone locked. It is held locked while run.sh keeps a screenshot of it.」
 final class Lock: XCTestCase {
-  func testTheIslandIsDrawnLocked() throws {
-    XCUIApplication().launch()
-    sleep(10)
-    XCUIDevice.shared.press(.home)
-    sleep(3)
-    XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
-    sleep(5)
-    // 「[Opus 5.5] The first lock screen asks whether the app may show Live Activities, under the island.」
-    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
-    if allow.waitForExistence(timeout: 10) { allow.tap() }
-    print("LOCKED")
-    sleep(60)
-  }
-
-  // "its use of space still isnt as efficient as the Sentry quota limit hit activity though"
-  // 「[Fable 5.2] What waits with nothing kept over it (DrawApp.swift, waitsAlone), locked: run.sh keeps a」
-  // 「[Fable 5.2] screenshot of it while it is held.」
-  func testWhatWaitsAloneIsDrawnLocked() throws {
+  // 「[Fable 5.2] Which case of laye's (DrawApp.swift) run.sh says, as CASE: xcodebuild hands a test what it」
+  // 「[Fable 5.2] is given as TEST_RUNNER_CASE.」
+  func testACaseIsDrawnLocked() throws {
     let app = XCUIApplication()
-    app.launchArguments = ["waits"]
+    app.launchArguments = ["case", ProcessInfo.processInfo.environment["CASE"] ?? "1"]
     app.launch()
     sleep(8)
     XCUIDevice.shared.press(.home)
     sleep(3)
     XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+    // 「[Opus 5.5] The first lock screen asks whether the app may show Live Activities, under the island.」
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     for label in ["Always Allow", "Allow"] where springboard.buttons[label].waitForExistence(timeout: 3) {
       springboard.buttons[label].tap()
       break
     }
-    print("LOCKED WITH WHAT WAITS")
+    print("LOCKED")
     sleep(45)
   }
 
