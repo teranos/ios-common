@@ -335,6 +335,37 @@ private struct RowsLines: View {
   }
 }
 
+// "its use of space still isnt as efficient as the Sentry quota limit hit activity though"
+// 「[Fable 5.2] What waits, drawn as the rows under an Error are: the mark and what leads on a line with the」
+// 「[Fable 5.2] time left at its end, then a line for each thing said under it, a thin line between. A line is」
+// 「[Fable 5.2] drawn whole, smaller where it would be cut. The expanded island says what leads above, and」
+// 「[Fable 5.2] draws the lines alone.」
+@available(iOS 17.2, *)
+private struct WaitsLines: View {
+  let read: Read
+  let leads: Bool
+
+  var body: some View {
+    let lines = read.preview.split(separator: "\n").map(String.init)
+    VStack(alignment: .leading, spacing: 6) {
+      if leads {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          (markDrawn.foregroundColor(accent) + Text(" \(read.headline)").foregroundColor(.white))
+            .font(.system(size: 13, weight: .semibold, design: .monospaced)).lineLimit(2)
+          Spacer(minLength: 0)
+          TimeLeft(due: read.shown.due, size: 13).lineLimit(1).frame(width: 64, alignment: .trailing).layoutPriority(1)
+        }
+      }
+      ForEach(Array(lines.enumerated()), id: \.offset) { at, line in
+        if leads || at > 0 { Rectangle().fill(raised).frame(height: 0.5) }
+        Text(line).foregroundColor(onDarkSecondary).lineLimit(1).minimumScaleFactor(0.6)
+      }
+    }
+    .font(.system(size: 12, design: .monospaced))
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
 // 「[Opus 5.5] The mark in the kept Error's colour, so even the smallest island says it. Stale, it is grey:」
 // 「[Opus 5.5] what it stands for is past the time the node said it stands until.」
 @available(iOS 17.2, *)
@@ -373,18 +404,7 @@ struct WaitsLiveActivity: Widget {
             RowsLines(rows: rows, link: tapURL(context.state))
           } else if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
         } else {
-          HStack {
-            (markDrawn + Text(" \(name) · \(context.attributes.kind)")).font(mono).foregroundColor(onDarkTertiary)
-            Spacer()
-            TimeLeft(due: read.shown.due, size: 13)
-          }
-          VStack(alignment: .leading, spacing: 3) {
-            Text(read.headline)
-              .font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
-            if !read.preview.isEmpty {
-              Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(4)
-            }
-          }
+          WaitsLines(read: read, leads: true)
         }
         if let checks = read.shown.lead?.checks, !checks.isEmpty {
           Segments(segments: checks, height: 5)
@@ -432,7 +452,7 @@ struct WaitsLiveActivity: Widget {
                 Text(kept.why).font(.system(size: 12, design: .monospaced)).foregroundColor(sacredWhy).lineLimit(2)
               }
             } else if !read.preview.isEmpty {
-              Text(read.preview).font(.system(size: 13)).foregroundColor(onDarkSecondary).lineLimit(3)
+              WaitsLines(read: read, leads: false)
             }
             if let checks = read.shown.lead?.checks, !checks.isEmpty {
               Segments(segments: checks, height: 4)
