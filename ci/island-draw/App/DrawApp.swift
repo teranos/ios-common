@@ -192,11 +192,11 @@ struct DrawApp: App {
       Task { @MainActor in await alertAsTheNodeSaysIt(run: run) }
       return
     }
-    // 「[Fable 5.2] Which case: the one named after "case", else the second, where two messages wait.」
+    // 「[Fable 5.2] Which case: the one named after "case", else the first, where a message waits.」
     let named = arguments.firstIndex(of: "case").flatMap { arguments.indices.contains($0 + 1) ? Int(arguments[$0 + 1]) : nil }
     Task { @MainActor in
       said.log("DRAW enabled=\(ActivityAuthorizationInfo().areActivitiesEnabled, privacy: .public)")
-      await draw(named ?? 1)
+      await draw(named ?? 0)
       do {
         try await Task.sleep(nanoseconds: 3_000_000_000)
       } catch {

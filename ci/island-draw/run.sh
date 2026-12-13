@@ -8,7 +8,7 @@ set -euxo pipefail
 
 # 「[Fable 5.2] What is drawn of laye is what laye's own code says: island-cases.json, written by laye's」
 # 「[Fable 5.2] island.rs and held to it by a test there, fetched at this commit. Nothing of it is typed here.」
-LAYE=3612e697f6590f430713879dca421c6f7be66a23
+LAYE=87c1b3d3aec4d1ad21d4986ad90d6937d8abc26d
 curl -fsSL "https://raw.githubusercontent.com/Ground-Institute/laye/$LAYE/crates/laye-front/island-cases.json" -o App/island-cases.json
 CASES=$(jq length App/island-cases.json)
 jq -r '.[] | "\(.event): \(.case)"' App/island-cases.json
@@ -63,8 +63,8 @@ done
 # 「[Fable 5.2] side, in laye's order, as printed above.」
 magick $(for n in $(seq 0 $((CASES - 1))); do echo "seen/case-$n.png"; done) +append -resize 50% seen/lock.png
 
-grep -q -F "DRAW case=1 event=update name=two messages wait started" seen/log.txt
-grep -q -F "DRAW standing=1 states=active says=Say in one sentence" seen/log.txt
+grep -q -F "DRAW case=0 event=start name=a message waits started" seen/log.txt
+grep -q -F "DRAW standing=1 states=active says=In one sentence" seen/log.txt
 
 # "Can't you just use ci for it."
 # 「[Opus 5.5] The node's alerting move (App/alerting-move.json), alerting 25 seconds after the app starts」
