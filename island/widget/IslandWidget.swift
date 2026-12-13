@@ -321,13 +321,13 @@ private struct ShownLine: View {
 // "One row per violating project and a link to the App and an element for it in Web"
 // "And are those errors on the rows errors that belong to the quota breaking project?"
 // 「[Opus 5.5] Under the Error worn, each row the node says, then the Errors the node shows of them, a thin line」
-// 「[Opus 5.5] between each, then the link into the app: what is pressed of it is pressed there. A row is drawn」
-// 「[Opus 5.5] whole, smaller where it would be cut.」
+// 「[Opus 5.5] between each. A row is drawn whole, smaller where it would be cut.」
+// "I DONT WANT THE OPEN IN QNTX BUTTON TAPPING ON IT ALREADY DOES THAT"
+// 「[Fable 5.2] No link is drawn: a tap anywhere on the island opens where the node names (tapURL, widgetURL).」
 @available(iOS 17.2, *)
 private struct RowsLines: View {
   let rows: [String]
   let shows: [JSON]
-  let link: URL?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
@@ -336,12 +336,6 @@ private struct RowsLines: View {
         Text(row).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.6)
       }
       ForEach(Array(shows.enumerated()), id: \.offset) { _, whole in ShownLine(whole: whole) }
-      if let link {
-        Rectangle().fill(raised).frame(height: 0.5)
-        Link(destination: link) {
-          Text("Open in QNTX \u{203A}").foregroundColor(accent).frame(maxWidth: .infinity, alignment: .center)
-        }
-      }
     }
     .font(.system(size: 12, design: .monospaced))
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -383,7 +377,7 @@ struct WaitsLiveActivity: Widget {
         if let kept = keptOf(context.state.failure) {
           SacredLines(kept: kept, due: read.shown.due)
           if let rows = context.state.rows, !rows.isEmpty {
-            RowsLines(rows: rows, shows: context.state.shows ?? [], link: tapURL(context.state))
+            RowsLines(rows: rows, shows: context.state.shows ?? [])
           } else if !read.stands.isEmpty || !read.preview.isEmpty { StandsLines(read: read) }
         } else {
           HStack {
@@ -438,7 +432,7 @@ struct WaitsLiveActivity: Widget {
             if context.isStale { StaleLine() }
             if let kept = keptOf(context.state.failure) {
               if let rows = context.state.rows, !rows.isEmpty {
-                RowsLines(rows: rows, shows: context.state.shows ?? [], link: tapURL(context.state))
+                RowsLines(rows: rows, shows: context.state.shows ?? [])
               } else if let shows = context.state.shows, !shows.isEmpty {
                 ShowsLines(kept: kept, shows: shows)
               } else if !kept.why.isEmpty {
