@@ -27,3 +27,13 @@ struct APress {
     _ = kept
   }
 }
+
+// "Cant we protect it from evwr being displaced by a full width button that was never asked for and serves no purpose?"
+// 「[Fable 5.2] A link across the island with words of its own: the one that was drawn on 13 December 2026.」
+struct AButtonNeverAskedFor: View {
+  var body: some View {
+    Link(destination: URL(fileURLWithPath: "/")) {
+      Text("Open in QNTX \u{203A}")
+    }
+  }
+}

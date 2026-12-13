@@ -96,6 +96,16 @@ final class Wall: SyntaxVisitor {
                 refuse(node, "\(called.baseName.text) says the failure to no one: make it Island's")
             case "fatalError", "preconditionFailure":
                 refuse(node, "\(called.baseName.text) ends the process: make it Island's")
+            // "Cant we protect it from evwr being displaced by a full width button that was never asked for and serves no purpose?"
+            // "I DONT WANT THE OPEN IN QNTX BUTTON TAPPING ON IT ALREADY DOES THAT"
+            // 「[Fable 5.2] A Link or a Button that draws words of the island's own (Text of a literal) takes room」
+            // 「[Fable 5.2] from what the node says is drawn. What is pressed is a mark or what the node said.」
+            case "Link", "Button":
+                let words = OwnWords(viewMode: .sourceAccurate)
+                words.walk(node)
+                if let own = words.found.first {
+                    refuse(own, "\(called.baseName.text) draws words of the island's own: the node says what is drawn, and a tap on the island already opens it")
+                }
             default:
                 break
             }
@@ -105,6 +115,20 @@ final class Wall: SyntaxVisitor {
 }
 
 /// 「[Opus 5.5] One press's body, read: each Error it makes or receives, and the names handed on to be shown.」
+// 「[Fable 5.2] Every Text of a literal with no interpolation under a node: words the island would draw itself.」
+final class OwnWords: SyntaxVisitor {
+    var found: [FunctionCallExprSyntax] = []
+
+    override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        if let called = node.calledExpression.as(DeclReferenceExprSyntax.self), called.baseName.text == "Text",
+           let said = node.arguments.first?.expression.as(StringLiteralExprSyntax.self),
+           !said.segments.contains(where: { $0.is(ExpressionSegmentSyntax.self) }) {
+            found.append(node)
+        }
+        return .visitChildren
+    }
+}
+
 final class Press: SyntaxVisitor {
     static let makers: Set<String> = ["failed", "received", "receivedA2UI"]
     static let showers: Set<String> = ["shows", "nowhereToShow"]
