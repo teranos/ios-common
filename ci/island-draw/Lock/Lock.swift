@@ -4,18 +4,29 @@ import XCTest
 // 「[Opus 5.5] The island as the lock screen draws it: the app started, so its Live Activity stands, sent」
 // 「[Opus 5.5] home, and the iPhone locked. It is held locked while run.sh keeps a screenshot of it.」
 final class Lock: XCTestCase {
-  func testTheIslandIsDrawnLocked() throws {
-    XCUIApplication().launch()
-    sleep(10)
+  // 「[Fable 5.2] Which case of laye's (DrawApp.swift) run.sh says, as CASE: xcodebuild hands a test what it」
+  // 「[Fable 5.2] is given as TEST_RUNNER_CASE.」
+  func testACaseIsDrawnLocked() throws {
+    let app = XCUIApplication()
+    app.launchArguments = ["case", ProcessInfo.processInfo.environment["CASE"] ?? "1"]
+    app.launch()
+    sleep(8)
     XCUIDevice.shared.press(.home)
     sleep(3)
     XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
-    sleep(5)
     // 「[Opus 5.5] The first lock screen asks whether the app may show Live Activities, under the island.」
-    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
-    if allow.waitForExistence(timeout: 10) { allow.tap() }
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    // 「[Fable 5.2] Run 49104524091 kept the first case with that question still over it: three seconds」
+    // 「[Fable 5.2] for each label were not enough there. Asked for up to twelve, a second at a time.」
+    asked: for _ in 0..<12 {
+      for label in ["Always Allow", "Allow"] where springboard.buttons[label].exists {
+        springboard.buttons[label].tap()
+        break asked
+      }
+      sleep(1)
+    }
     print("LOCKED")
-    sleep(60)
+    sleep(45)
   }
 
   // "Can't you just use ci for it."

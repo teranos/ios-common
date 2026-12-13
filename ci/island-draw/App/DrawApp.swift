@@ -3,44 +3,92 @@ import SwiftUI
 import UIKit
 import os
 
-// What the island draws, started as the node starts it, in the Simulator:
-// 「[Opus 5.5] what waits on a person, said as an A2UI surface of @teranos/elements' catalog, as laye's」
-// 「[Opus 5.5] island.rs says it: a Pill holding a Roll, one Approval with three options waiting first and」
-// 「[Opus 5.5] one after it.」
+// What the island draws, started as the node starts it, in the Simulator.
 // Each step is said in the system log, where run.sh reads it.
 private let said = Logger(subsystem: "nl.sbvh.islanddraw", category: "draw")
 
-private func waiting(due: Double) -> String {
-  """
-  [{"version": "1.0", "createSurface": {
-    "surfaceId": "laye/waits-on/birch",
-    "catalogId": "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json",
-    "metadata": {"due": \(Int(due))},
-    "dataModel": {"title": "2 wait"},
-    "components": [
-      {"id": "root", "component": "Pill", "title": {"@path": "/title"}, "child": "roll"},
-      {"id": "roll", "component": "Roll", "children": ["a", "b"]},
-      {"id": "a", "component": "Approval", "title": "Alder: pull request one is open", "says": "goes out next",
-       "options": [{"label": "send now", "means": "yes"}, {"label": "delay", "mark": "later"}, {"label": "cancel", "means": "no"}],
-       "value": {"@path": "/a"},
-       "action": {"event": {"name": "decided", "context": {"collection": "a", "stands": {"@path": "/a"}}}}},
-      {"id": "b", "component": "Approval", "title": "Hazel: the pond is drained",
-       "options": [{"label": "send now", "means": "yes"}, {"label": "cancel", "means": "no"}],
-       "action": {"event": {"name": "decided", "context": {"collection": "b"}}}}
-    ]}}]
-  """
+// 「[Fable 5.2] island-cases.json is what laye's own code says to the island in each case a person meets:」
+// 「[Fable 5.2] Ground-Institute/laye crates/laye-front/island-cases.json, written by island.rs and held to it」
+// 「[Fable 5.2] by a test there. run.sh fetches it at the commit it names. Nothing drawn of laye is typed here.」
+private struct Case: Decodable {
+  struct State: Decodable {
+    let a2ui: [JSON]
+  }
+  let name: String
+  let event: String
+  let state: State
+  enum CodingKeys: String, CodingKey {
+    case name = "case"
+    case event, state
+  }
 }
 
-// 「[Opus 5.5] A press not done, whole, as laye answers one and the island passes it on.」
-private let failed = """
-  {"id": "laye-2026-11-29T00:00:00Z-1", "severity": "warn", "context": {"surface": "collected"},
-   "title": "nothing waits for did:key:zA at this laye", "why": "it was canceled before this press",
-   "location": "crates/laye-front/src/collected.rs:682",
-   "trace": ["laye did what google:1 asked of what waits for did:key:zA",
-             "laye took google:1's cancel on laye/waits from the island",
-             "the app pressed /api/phones/action and was answered 409"],
-   "at": "2026-11-29T00:00:00Z", "source": "laye", "code": {"domain": "a2ui.org", "reason": "EXECUTION_ERROR"}}
-  """
+private struct NoCases: Error, CustomStringConvertible {
+  let description: String
+}
+
+// 「[Fable 5.2] One thing is moved: when it runs out. laye wrote each case with the moment it is seen at,」
+// 「[Fable 5.2] long past, and the island draws no time left for a time that has passed. The time left is」
+// 「[Fable 5.2] kept as laye wrote it, counted from now: 25 minutes on an answer are 25 minutes here.」
+private func cases() throws -> [Case] {
+  guard let url = Bundle.main.url(forResource: "island-cases", withExtension: "json") else {
+    throw NoCases(description: "island-cases.json is not in the app")
+  }
+  guard var all = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]] else {
+    throw NoCases(description: "island-cases.json is no list of cases")
+  }
+  let now = Int(Date().timeIntervalSince1970)
+  for at in all.indices {
+    guard var state = all[at]["state"] as? [String: Any], var messages = state["a2ui"] as? [[String: Any]],
+      var first = messages.first, var created = first["createSurface"] as? [String: Any],
+      var metadata = created["metadata"] as? [String: Any], let named = metadata["due"] as? Int, named > 0,
+      let seen = all[at]["at"] as? Int
+    else { continue }
+    metadata["due"] = now + (named - seen)
+    created["metadata"] = metadata
+    first["createSurface"] = created
+    messages[0] = first
+    state["a2ui"] = messages
+    all[at]["state"] = state
+  }
+  return try JSONDecoder().decode([Case].self, from: JSONSerialization.data(withJSONObject: all))
+}
+
+// 「[Fable 5.2] A case, as laye sends it. A start or an update is started here with what it says: a push」
+// 「[Fable 5.2] does not reach a Live Activity in CI's Simulator. The end is an end: the case before it stands,」
+// 「[Fable 5.2] and is ended with what the end says, leaving a minute later as laye asks (island.rs, now + 60).」
+@MainActor
+private func draw(_ at: Int) async {
+  for standing in Activity<WaitsAttributes>.activities {
+    await standing.end(nil, dismissalPolicy: .immediate)
+  }
+  do {
+    let all = try cases()
+    guard all.indices.contains(at) else {
+      said.log("DRAW case=\(at, privacy: .public) not drawn: laye wrote \(all.count, privacy: .public) cases")
+      return
+    }
+    let one = all[at]
+    let attributes = WaitsAttributes(waits: "laye/waits-on/a-person", kind: "collected", title: "")
+    let says = ActivityContent(state: WaitsAttributes.ContentState(a2ui: one.state.a2ui), staleDate: nil)
+    if one.event == "end" {
+      guard at > 0 else {
+        said.log("DRAW case=\(at, privacy: .public) not drawn: an end with no case before it to stand")
+        return
+      }
+      let stood = ActivityContent(state: WaitsAttributes.ContentState(a2ui: all[at - 1].state.a2ui), staleDate: nil)
+      let started = try Activity.request(attributes: attributes, content: stood)
+      try await Task.sleep(nanoseconds: 2_000_000_000)
+      await started.end(says, dismissalPolicy: .after(Date().addingTimeInterval(60)))
+      said.log("DRAW case=\(at, privacy: .public) event=end name=\(one.name, privacy: .public) ended")
+    } else {
+      let started = try Activity.request(attributes: attributes, content: says)
+      said.log("DRAW case=\(at, privacy: .public) event=\(one.event, privacy: .public) name=\(one.name, privacy: .public) started state=\(String(describing: started.activityState), privacy: .public)")
+    }
+  } catch {
+    said.log("DRAW case=\(at, privacy: .public) not drawn: \(String(describing: error), privacy: .public)")
+  }
+}
 
 // "Can't you just use ci for it."
 // 「[Opus 5.5] alerting-move.json is a move as QNTX's node tells Apple it, alerting of a new error under」
@@ -145,25 +193,11 @@ struct DrawApp: App {
       Task { @MainActor in await alertAsTheNodeSaysIt(run: run) }
       return
     }
+    // 「[Fable 5.2] Which case: the one named after "case", else the first, where a message waits.」
+    let named = arguments.firstIndex(of: "case").flatMap { arguments.indices.contains($0 + 1) ? Int(arguments[$0 + 1]) : nil }
     Task { @MainActor in
       said.log("DRAW enabled=\(ActivityAuthorizationInfo().areActivitiesEnabled, privacy: .public)")
-      let to = "did:key:z6MkBirchBirchBirchBirchBirchBirchBirchBirch"
-      do {
-        let messages = try JSONDecoder().decode(
-          [JSON].self, from: Data(waiting(due: Date().addingTimeInterval(6 * 3600).timeIntervalSince1970).utf8))
-        // "the error has personality, the live activity changes, it needs to being me to the app wth the full callchain"
-        // 「[Opus 5.5] Started holding a press not done, as laye answered it, so the island is drawn wearing it.」
-        let kept = try JSONDecoder().decode(JSON.self, from: Data(failed.utf8))
-        let state = WaitsAttributes.ContentState(a2ui: messages, told: "nothing waits for did:key:zA at this laye", failure: kept)
-        let size = try JSONEncoder().encode(state).count
-        said.log("DRAW state=\(size, privacy: .public) bytes")
-        let started = try Activity.request(
-          attributes: WaitsAttributes(waits: "collected/" + to, kind: "collected", title: "for Birch"),
-          content: ActivityContent(state: state, staleDate: nil))
-        said.log("DRAW started id=\(started.id, privacy: .public) state=\(String(describing: started.activityState), privacy: .public)")
-      } catch {
-        said.log("DRAW not started: \(String(describing: error), privacy: .public)")
-      }
+      await draw(named ?? 0)
       do {
         try await Task.sleep(nanoseconds: 3_000_000_000)
       } catch {
@@ -171,8 +205,6 @@ struct DrawApp: App {
       }
       let standing = Activity<WaitsAttributes>.activities
       var title = ""
-      let kept = standing.first.flatMap { keptOf($0.content.state.failure) }
-      said.log("DRAW kept=\(kept?.severity ?? "none", privacy: .public) hops=\(kept?.trace.count ?? 0, privacy: .public)")
       if let first = standing.first, case .success(let surface) = first.content.state.surface {
         title = surface.shown.title
       }
