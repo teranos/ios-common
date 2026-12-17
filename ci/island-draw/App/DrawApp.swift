@@ -176,10 +176,49 @@ private func shadeAsTheNodeSaysIt() async {
   }
 }
 
+// "ok, this one is _locked in_ as another possible configuration of the island."
+// 「[Opus 5.5] Just text, as laye says a session's question (https://claude.ai/artifact/99JgqcjhWHfVd7CfVnH8t2):」
+// 「[Opus 5.5] the question alone, laye in 1b, when it was asked and how many more wait in 1c, nothing to press.」
+private let question = "K's QNTX exited on its store watchdog twice today. Restart it now, or wait for the 18:00 k-stack deploy?"
+
+private let asked = """
+  [{"version": "1.0", "createSurface": {
+    "surfaceId": "laye/waits",
+    "catalogId": "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json",
+    "metadata": {"due": 0},
+    "dataModel": {"title": "\(question)"},
+    "components": [
+      {"id": "root", "component": "Pill", "title": {"@path": "/title"}, "child": "roll"},
+      {"id": "roll", "component": "Roll", "children": ["c0"]},
+      {"id": "c0", "component": "Approval", "title": "\(question)", "options": []}
+    ]}}]
+  """
+
+@MainActor
+private func askedAsLayeSaysIt() async {
+  for standing in Activity<WaitsAttributes>.activities {
+    await standing.end(nil, dismissalPolicy: .immediate)
+  }
+  do {
+    let messages = try JSONDecoder().decode([JSON].self, from: Data(asked.utf8))
+    let state = WaitsAttributes.ContentState(a2ui: messages, head: ["laye"], side: ["asked 16:02", "1 more waiting"])
+    let started = try Activity.request(
+      attributes: WaitsAttributes(waits: "collected/asked", kind: "collected", title: ""),
+      content: ActivityContent(state: state, staleDate: nil))
+    said.log("DRAW text started id=\(started.id, privacy: .public)")
+  } catch {
+    said.log("DRAW text not started: \(String(describing: error), privacy: .public)")
+  }
+}
+
 @main
 struct DrawApp: App {
   init() {
     let arguments = ProcessInfo.processInfo.arguments
+    if arguments.contains("text") {
+      Task { @MainActor in await askedAsLayeSaysIt() }
+      return
+    }
     if arguments.contains("shade") {
       Task { @MainActor in await shadeAsTheNodeSaysIt() }
       return

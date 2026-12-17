@@ -66,6 +66,9 @@ private enum Law {
   static let pressSize: CGFloat = 15
   static let markSize: CGFloat = 14
   static let minimalMark: CGFloat = 13
+  // Slots 2+3+4 as one, and the lock screen's three as one.
+  static let aloneSize: CGFloat = 14
+  static let aloneLine: CGFloat = 18
   static let text = Font.system(size: textSize, design: .monospaced)
   static let small = Font.system(size: smallSize, design: .monospaced)
 }
@@ -201,6 +204,42 @@ private struct SaidDrawn: View {
   }
 }
 
+// "i think ios-common island needs another configuration which is slots 2+3+4 combined, for display of just text"
+// "too much space at the bottom, what if you made the text slightly larger so the top and bottom have the same size gap"
+// "ok, this one is _locked in_ as another possible configuration of the island."
+// 「[Opus 5.5] What stands, where it is just text: nothing pressed, and every slot a line. Nil where it is not.」
+private func justText(_ said: [Said], four: Four?) -> String? {
+  guard four == nil, !said.isEmpty else { return nil }
+  var lines: [String] = []
+  for one in said {
+    guard case .line(let line) = one else { return nil }
+    lines.append(line)
+  }
+  return lines.joined(separator: "\n")
+}
+
+// 「[Opus 5.5] Just text, as one block in the slots it takes as one, the same gap above it and under it.」
+// 「[Opus 5.5] Lines are aloneLine apart; where the block does not fit whole, it is drawn smaller, never cut.」
+private struct TextAlone: View {
+  let text: String
+
+  private func drawn(_ size: CGFloat) -> some View {
+    let natural = UIFont.monospacedSystemFont(ofSize: size, weight: .regular).lineHeight
+    return Text(text).font(.system(size: size, design: .monospaced)).foregroundColor(.white)
+      .lineSpacing(Law.aloneLine * size / Law.aloneSize - natural)
+      .fixedSize(horizontal: false, vertical: true)
+      .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  var body: some View {
+    ViewThatFits(in: .vertical) {
+      drawn(Law.aloneSize)
+      drawn(Law.textSize)
+      drawn(Law.smallSize)
+    }
+  }
+}
+
 // 「[Fable 5.2] The thin line over a slot, from edge to edge.」
 private struct SlotRule: View {
   var body: some View { Rectangle().fill(onDarkTertiary.opacity(Law.ruleInk)).frame(height: Law.rule) }
@@ -316,6 +355,18 @@ private struct ExpandedSlots: View {
   let slots: Slots
 
   var body: some View {
+    if let text = justText(slots.rows, four: slots.four) {
+      TextAlone(text: text)
+        .padding(.leading, Law.inset + Law.textAt).padding(.trailing, Law.inset + Law.trailing)
+        .frame(maxWidth: .infinity).frame(height: Law.slot * 3)
+        .overlay(alignment: .top) { SlotRule() }
+        .frame(height: Law.under, alignment: .top)
+    } else {
+      slotted
+    }
+  }
+
+  private var slotted: some View {
     VStack(spacing: 0) {
       SlotRow(said: slots.rows.first, slots: slots)
       SlotRow(said: slots.rows.dropFirst().first, slots: slots)
@@ -397,6 +448,16 @@ private struct LockSlots: View {
   let slots: Slots
 
   var body: some View {
+    if let text = justText(slots.locked, four: nil) {
+      TextAlone(text: text)
+        .padding(.horizontal, Law.lockAt)
+        .frame(maxWidth: .infinity).frame(height: Law.lockSlot * 3)
+    } else {
+      slotted
+    }
+  }
+
+  private var slotted: some View {
     VStack(spacing: 0) {
       ForEach(Array(slots.locked.prefix(3).enumerated()), id: \.offset) { at, said in
         SaidDrawn(said: said, slots: slots)
