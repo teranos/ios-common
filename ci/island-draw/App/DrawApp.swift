@@ -201,7 +201,13 @@ private func askedAsLayeSaysIt() async {
   }
   do {
     let messages = try JSONDecoder().decode([JSON].self, from: Data(asked.utf8))
-    let state = WaitsAttributes.ContentState(a2ui: messages, head: ["laye"], side: ["asked 16:02", "1 more waiting"])
+    // 「[Opus 5.5] Asked at 16:02 where the Simulator is.」
+    var asked = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+    asked.hour = 16
+    asked.minute = 2
+    let at = Calendar.current.date(from: asked)?.timeIntervalSince1970
+    let state = WaitsAttributes.ContentState(
+      a2ui: messages, head: ["laye"], side: ["asked {at}", "1 more waiting"], at: at)
     let started = try Activity.request(
       attributes: WaitsAttributes(waits: "collected/asked", kind: "collected", title: ""),
       content: ActivityContent(state: state, staleDate: nil))

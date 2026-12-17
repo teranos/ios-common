@@ -45,6 +45,10 @@ struct WaitsAttributes: ActivityAttributes {
     // "And on the right side also designated two rows, but slightly more horizontal space"
     // 「[Fable 5.2] The two lines of slot 1 right of the camera. None, and it draws the time left and whose it is.」
     var side: [String]?
+    // "Amsterdam time yes, where the phone is"
+    // 「[Opus 5.5] A moment the node names, in seconds since 1970: {at} in a line of slot 1 is drawn as its hour」
+    // 「[Opus 5.5] and minute where the phone is. None, and {at} is drawn as it is said.」
+    var at: Double?
   }
 
   // What it is on the node: collected/ and an agent's DID after it.
