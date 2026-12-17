@@ -357,9 +357,10 @@ private struct ExpandedSlots: View {
   var body: some View {
     if let text = justText(slots.rows, four: slots.four) {
       // 「[Opus 5.5] As the picture locked in draws it: from 34 to 24 short of the island's edge, the same gap from」
-      // 「[Opus 5.5] the line over it to the text as from the text to the island's edge.」
+      // 「[Opus 5.5] the line over it to the text as from the text to the island's edge. The region under the」
+      // 「[Opus 5.5] camera begins at the island's edge and ends inset short of it (ios-common run 50136555310).」
       TextAlone(text: text)
-        .padding(.leading, Law.textAt).padding(.trailing, Law.trailing)
+        .padding(.leading, Law.textAt).padding(.trailing, Law.trailing - Law.inset)
         .frame(maxWidth: .infinity).frame(height: Law.under)
         .overlay(alignment: .top) { SlotRule() }
     } else {
