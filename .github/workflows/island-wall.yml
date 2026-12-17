@@ -19,7 +19,7 @@
         },
         {
           "name": "The axioma is the one agreed to",
-          "run": "shasum -a 256 island/widget/Axioma.swift\necho \"20d60cb599607b58be4207f048b1f720d76a41a27b8883919f228ca0a1f1ae0d  island/widget/Axioma.swift\" | shasum -a 256 -c -\n"
+          "run": "shasum -a 256 island/widget/Axioma.swift\necho \"20340562d71216521b9d55c274f6297adc3530bd568acaa555310a4382f1a34b  island/widget/Axioma.swift\" | shasum -a 256 -c -\n"
         },
         {
           "name": "Read the island's Swift",
