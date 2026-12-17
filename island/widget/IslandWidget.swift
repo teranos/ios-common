@@ -230,6 +230,18 @@ private func markColor(_ state: WaitsAttributes.ContentState, stale: Bool) -> Co
   stale ? onDarkTertiary : keptOf(state.failure).map { ribbonOf($0.severity) } ?? accent
 }
 
+// "Amsterdam time yes, where the phone is"
+// 「[Opus 5.5] Slot 1's lines with {at} as the hour and minute where the phone is, of the moment the node names.」
+@available(iOS 17.2, *)
+private func timed(_ lines: [String], _ state: WaitsAttributes.ContentState) -> [String] {
+  guard let at = state.at else { return lines }
+  let format = DateFormatter()
+  format.timeZone = .current
+  format.dateFormat = "HH:mm"
+  let time = format.string(from: Date(timeIntervalSince1970: at))
+  return lines.map { $0.replacingOccurrences(of: "{at}", with: time) }
+}
+
 // "This needs to true for any island / They will all follow the axioma and cant do anything else"
 // 「[Fable 5.2] What any island draws, as the axioma's slots hold it (Axioma.swift, Slots): this is the one way」
 // 「[Fable 5.2] anything the node says reaches the screen. Nothing here lays anything out.」
@@ -243,8 +255,8 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
     markColour: markColor(state, stale: stale),
     tint: stale ? onDarkTertiary : kept.map { ribbonOf($0.severity) } ?? accent,
     ground: kept == nil ? surface : sacredGround,
-    left: head.isEmpty ? [attributes.kind, read.shown.title].filter { !$0.isEmpty } : head,
-    right: side.isEmpty ? [attributes.title].filter { !$0.isEmpty } : side,
+    left: head.isEmpty ? [attributes.kind, read.shown.title].filter { !$0.isEmpty } : timed(head, state),
+    right: side.isEmpty ? [attributes.title].filter { !$0.isEmpty } : timed(side, state),
     rows: thingsOf(state, read, slotOneSaid: !head.isEmpty),
     locked: thingsOf(state, read, slotOneSaid: false),
     four: pressedOf(state, read),

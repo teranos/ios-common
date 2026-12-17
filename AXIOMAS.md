@@ -38,6 +38,16 @@
 
 > 「[Fable 5.2] Unfilled means not filled with UI; it could be text or other content.」
 
+## 「[Opus 5.5] Slots 2+3+4」
+
+> i think ios-common island needs another configuration which is slots 2+3+4 combined, for display of just text
+
+> too much space at the bottom, what if you made the text slightly larger so the top and bottom have the same size gap
+
+> ok, this one is _locked in_ as another possible configuration of the island.
+
+「[Opus 5.5] The picture locked in: https://claude.ai/artifact/99JgqcjhWHfVd7CfVnH8t2」
+
 ## 「[Fable 5.2] Text」
 
 > 「[Fable 5.2] Never cut text.」

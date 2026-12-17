@@ -143,6 +143,23 @@ cat seen/shade-log.txt
 grep -q -F "DRAW shade started" seen/shade-log.txt
 grep -q -F "rows=3 shows=1" seen/shade-log.txt
 
+# "ok, this one is _locked in_ as another possible configuration of the island."
+# 「[Opus 5.5] Just text, locked, kept in seen/lock-text.png beside the picture locked in.」
+xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+  -only-testing:IslandDrawLock/Lock/testTheTextIsDrawnLocked \
+  -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/text.txt 2>&1 &
+TESTING=$!
+for i in $(seq 1 90); do
+  grep -q -F "testTheTextIsDrawnLocked]' started" seen/text.txt && break
+  sleep 5
+done
+grep -q -F "testTheTextIsDrawnLocked]' started" seen/text.txt
+sleep 35
+xcrun simctl io "$UDID" screenshot seen/lock-text.png
+wait "$TESTING"
+xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/text-log.txt
+grep -q -F "DRAW text started" seen/text-log.txt
+
 # "This version I accept."
 # 「[Fable 5.2] The expanded island, held open by a long press (Lock/, testTheIslandIsDrawnExpanded): the island of」
 # 「[Fable 5.2] Sentry's month and each configuration of slot 4, a picture each in seen/expanded-*.png. The screen is」
