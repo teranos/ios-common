@@ -154,9 +154,8 @@ for i in $(seq 1 90); do
   sleep 5
 done
 grep -q -F "testTheTextIsDrawnLocked]' started" seen/text.txt
-sleep 35
-xcrun simctl io "$UDID" screenshot seen/lock-text.png
 wait "$TESTING"
+cp /tmp/island-locked/lock-text.png seen/
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/text-log.txt
 grep -q -F "DRAW text started" seen/text-log.txt
 
@@ -171,9 +170,8 @@ for i in $(seq 1 90); do
   sleep 5
 done
 grep -q -F "testTheChoiceIsDrawnLocked]' started" seen/choice.txt
-sleep 35
-xcrun simctl io "$UDID" screenshot seen/lock-choice.png
 wait "$TESTING"
+cp /tmp/island-locked/lock-choice.png seen/
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/choice-log.txt
 grep -q -F "DRAW choice started" seen/choice-log.txt
 
@@ -208,7 +206,7 @@ ls seen
 # 「[Fable 5.2] pixel (same.swift): the part of the screen inside the expanded island, and inside the lock screen's」
 # 「[Fable 5.2] card. Every one is compared before the draw fails, so one run says all that differ.」
 differs=0
-for name in sentry four-1 four-2 four-3 four-4; do
+for name in sentry four-1 four-2 four-3 four-4 choice; do
   swift same.swift "agreed/expanded-$name.png" "seen/expanded-$name.png" 95 93 || differs=1
 done
 # 「[Fable 5.2] The lock screen's card is the system's material over the wallpaper, and no two runs draw it the」
@@ -218,4 +216,8 @@ done
 # 「[Fable 5.2] pixel, and the card to within 16 steps: the faintest thing drawn on it, a line on the hour, is」
 # 「[Fable 5.2] about 50 from its ground, so nothing drawn can move or go unseen. 16 is chosen, not measured.」
 swift same.swift agreed/lock-sentry.png seen/shade.png 90 1947 16 || differs=1
+# "ok, this version is _locked in_"
+# 「[Opus 5.5] A Choice, lit: agreed/lock-choice.png is run 50335053278's, agreed/expanded-choice.png run」
+# 「[Opus 5.5] 50323646760's, each held to the picture locked in (https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm).」
+swift same.swift agreed/lock-choice.png seen/lock-choice.png 90 2052 16 || differs=1
 test "$differs" -eq 0

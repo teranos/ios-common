@@ -75,7 +75,7 @@ final class Lock: XCTestCase {
       break
     }
     print("LOCKED FOR THE TEXT")
-    sleep(60)
+    try keepLit("lock-text")
   }
 
   // "SO 4 WITH THE BUTTONS"
@@ -94,7 +94,20 @@ final class Lock: XCTestCase {
       break
     }
     print("LOCKED FOR THE CHOICE")
-    sleep(60)
+    try keepLit("lock-choice")
+  }
+
+  // "get lock screen to 95 percent or more"
+  // 「[Opus 5.5] The lock screen as a person sees it on picking the iPhone up. Locked, the Simulator sleeps as」
+  // 「[Opus 5.5] Always On does, dimmed and the card 3% smaller (ios-common run 50323646760); the lock button」
+  // 「[Opus 5.5] lights it, the card its whole size (run 50335053278). Kept in /tmp/island-locked for run.sh.」
+  private func keepLit(_ name: String) throws {
+    let kept = URL(fileURLWithPath: "/tmp/island-locked")
+    try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
+    sleep(10)
+    XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+    sleep(4)
+    try XCUIScreen.main.screenshot().pngRepresentation.write(to: kept.appendingPathComponent("\(name).png"))
   }
 
   // "This version I accept."
