@@ -491,17 +491,45 @@ private struct SlotOneRight: View {
   }
 }
 
+// "have it not display data from slots other than 1 on lock"
+// 「[Opus 5.5] Slot 1 on the lock screen: 1a and 1b at the left, 1c at the right.」
+private struct LockSlotOne: View {
+  let slots: Slots
+
+  var body: some View {
+    HStack(spacing: Law.afterMark) {
+      markDrawn.font(.system(size: Law.markSize, design: .monospaced)).foregroundColor(slots.markColour)
+        .lineLimit(1).minimumScaleFactor(Law.least).frame(width: Law.markWide)
+      VStack(alignment: .leading, spacing: Law.between) {
+        SlotOneLines(lines: Array(slots.left.prefix(2)))
+      }
+      Spacer(minLength: 0)
+      VStack(alignment: .trailing, spacing: Law.between) {
+        SlotOneLines(lines: Array(slots.right.prefix(3)))
+      }
+    }
+    .font(Law.small)
+    .padding(.horizontal, Law.lockAt)
+    .frame(maxWidth: .infinity).frame(height: Law.slotOne)
+  }
+}
+
 // "Up to three slots on lock screen."
 // 「[Fable 5.2] The lock screen: three slots at most and nothing around them, a thin line between them from edge」
 // 「[Fable 5.2] to edge.」 「[Opus 5.5] Nothing is pressed here but a Choice, which is slot 2 and slot 4.」
 // "I JUST WANT TO SEE SLOT 2 AND 4 ON LOCKSCREEN,"
 // "SO 4 WITH THE BUTTONS"
+// "have it not display data from slots other than 1 on lock"
+// 「[Opus 5.5] Where the system says what is private is to be hidden, slot 1 stands alone.」
 @available(iOS 17.2, *)
 private struct LockSlots: View {
   let slots: Slots
+  @Environment(\.redactionReasons) private var hidden
 
   var body: some View {
-    if let choice = slots.choice {
+    if hidden.contains(.privacy) {
+      LockSlotOne(slots: slots).unredacted()
+    } else if let choice = slots.choice {
       VStack(spacing: 0) {
         TextAlone(text: choice.two)
           .padding(.horizontal, Law.lockAt)
