@@ -40,9 +40,9 @@ func (k kept) spend(_ context.Context, id string, until int64) (bool, error) {
 	return true, nil
 }
 
-func (k kept) keepToken(_ context.Context, id, phone string, started int64, token string) (bool, error) {
+func (k kept) keepToken(_ context.Context, id, phone, start, token string) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Phone != phone || a.Started != started {
+	if !ok || a.Phone != phone || a.Start != start {
 		return false, nil
 	}
 	a.Token = token
@@ -286,7 +286,7 @@ func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
 	if said := s.ask(ctx, "caller", asked); said.Status != http.StatusOK {
 		t.Fatalf("answered %+v", said)
 	}
-	if len(a.told) != 1 || a.told[0].Token != "push-to-start" || string(a.told[0].Attributes) != `{"activity":"caller/garden#1800000000"}` {
+	if len(a.told) != 1 || a.told[0].Token != "push-to-start" || string(a.told[0].Attributes) != `{"activity":"caller/garden#`+k["caller/garden"].Start+`"}` || len(k["caller/garden"].Start) != 16 {
 		t.Fatalf("Apple was told %+v", a.told)
 	}
 	quiet := update("garden")
@@ -294,13 +294,13 @@ func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
 	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusConflict || len(a.told) != 1 {
 		t.Fatalf("before the phone said the activity's token: answered %+v", said)
 	}
-	if said := s.hear(ctx, heard{Phone: "other", Activity: "caller/garden#1800000000", Token: "its-own"}); said.Status != http.StatusNotFound {
+	if said := s.hear(ctx, heard{Phone: "other", Activity: "caller/garden#" + k["caller/garden"].Start, Token: "its-own"}); said.Status != http.StatusNotFound {
 		t.Fatalf("another phone was answered %+v", said)
 	}
-	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden#1799999999", Token: "its-own"}); said.Status != http.StatusNotFound {
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden#0000000000000000", Token: "its-own"}); said.Status != http.StatusNotFound {
 		t.Fatalf("a token of an earlier start was answered %+v", said)
 	}
-	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden#1800000000", Token: "its-own"}); said.Status != http.StatusOK {
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden#" + k["caller/garden"].Start, Token: "its-own"}); said.Status != http.StatusOK {
 		t.Fatalf("the phone was answered %+v", said)
 	}
 	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusOK || a.told[1].Token != "its-own" {
@@ -308,5 +308,11 @@ func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
 	}
 	if n, _ := k.active(ctx, "phone", 0); n != 1 {
 		t.Fatalf("the phone's own token is counted as an activity: %d", n)
+	}
+}
+
+func TestAPhonesSecretSpeaksForThatPhoneOnly(t *testing.T) {
+	if PhoneSecret("door", "operator") == PhoneSecret("door", "other") || PhoneSecret("door", "operator") != PhoneSecret("door", "operator") {
+		t.Fatal("a phone's secret is not its own")
 	}
 }

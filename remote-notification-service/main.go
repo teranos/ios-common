@@ -51,10 +51,10 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 	if s.phones != "" {
 		var h heard
 		switch {
-		case subtle.ConstantTimeCompare([]byte(in.Headers["authorization"]), []byte("Bearer "+s.phones)) != 1:
-			said = refuse(http.StatusForbidden, "a phone is known by the secret it was given, and this has none or another")
 		case json.Unmarshal(body, &h) != nil:
 			said = refuse(http.StatusBadRequest, "the body is no JSON object of what the phone says")
+		case subtle.ConstantTimeCompare([]byte(in.Headers["authorization"]), []byte("Bearer "+PhoneSecret(s.phones, h.Phone))) != 1:
+			said = refuse(http.StatusForbidden, "a phone is known by the secret it was given, and this has none or another")
 		default:
 			said = s.hear(ctx, h)
 		}

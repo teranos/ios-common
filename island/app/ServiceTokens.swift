@@ -29,6 +29,8 @@ enum ServiceTokens {
   // 「[Opus 5.5] One hand-over at a time, so an older token is never handed after a newer one.」
   private static var handing = false
   private static var refused = 0
+  // 「[Opus 5.5] Set when the app comes to the front during a wait: the wait ends, and what is owed is handed now.」
+  private static var hurry = false
 
   /// 「[Opus 5.5] Hands token to the service: the phone's own where activity is nil, else the token of that activity, by」
   /// 「[Opus 5.5] the name the service gave it.」
@@ -42,7 +44,10 @@ enum ServiceTokens {
   static func again() {
     guard let door else { return }
     let begins: Bool = turn.sync {
-      if handing { return false }
+      if handing {
+        hurry = true
+        return false
+      }
       handing = true
       return true
     }
@@ -60,27 +65,43 @@ enum ServiceTokens {
         let (key, token) = owed
         var body: [String: String] = ["phone": door.phone, "token": token]
         if !key.isEmpty { body["activity"] = key }
-        if await said(body, to: door) {
+        switch await said(body, to: door) {
+        case .taken:
           turn.sync { taken[key] = token }
           continue
+        case .notGoing:
+          // 「[Opus 5.5] The service has no such start going: this token is of nothing it holds, and is not handed」
+          // 「[Opus 5.5] again, so it never holds up the others. Its failure was sent.」
+          turn.sync { taken[key] = token }
+          continue
+        case .refused:
+          break
         }
         // 「[Opus 5.5] Refused: asked again after a wait that doubles, ten minutes at most.」
         let wait: UInt64 = turn.sync {
           refused += 1
           return min(600, UInt64(5) << UInt64(min(refused - 1, 7)))
         }
-        do {
-          try await Task.sleep(nanoseconds: wait * 1_000_000_000)
-        } catch {
-          Island.failed("handing the service a token was called off", from: error, region: "tokens")
-          turn.sync { handing = false }
-          return
+        turn.sync { hurry = false }
+        for _ in 0..<wait {
+          if turn.sync(execute: { hurry }) { break }
+          do {
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+          } catch {
+            Island.failed("handing the service a token was called off", from: error, region: "tokens")
+            turn.sync { handing = false }
+            return
+          }
         }
       }
     }
   }
 
-  private static func said(_ body: [String: String], to door: Door) async -> Bool {
+  private enum Said {
+    case taken, notGoing, refused
+  }
+
+  private static func said(_ body: [String: String], to door: Door) async -> Said {
     var request = URLRequest(url: door.url)
     request.httpMethod = "POST"
     request.setValue("Bearer \(door.secret)", forHTTPHeaderField: "authorization")
@@ -89,13 +110,14 @@ enum ServiceTokens {
       request.httpBody = try JSONSerialization.data(withJSONObject: body)
       let (answered, response) = try await URLSession.shared.data(for: request)
       let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-      if status == 200 { return true }
+      if status == 200 { return .taken }
       Island.failed(
         "the service was not handed a token", "it answered \(status): \(String(decoding: answered, as: UTF8.self))",
         region: "tokens")
+      if status == 404 { return .notGoing }
     } catch {
       Island.failed("the service was not handed a token", from: error, region: "tokens")
     }
-    return false
+    return .refused
   }
 }

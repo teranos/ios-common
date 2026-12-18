@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -21,10 +24,12 @@ type rules struct {
 
 // 「[Opus 5.5] activity is one Live Activity a caller started here, as it is kept between calls.」
 type activity struct {
-	ID      string          `dynamodbav:"id"`
-	Caller  string          `dynamodbav:"caller"`
-	Phone   string          `dynamodbav:"phone"`
-	Started int64           `dynamodbav:"started"`
+	ID      string `dynamodbav:"id"`
+	Caller  string `dynamodbav:"caller"`
+	Phone   string `dynamodbav:"phone"`
+	Started int64  `dynamodbav:"started"`
+	// 「[Opus 5.5] Start is this start's own random name: a token the phone says is kept only for the start it names.」
+	Start   string          `dynamodbav:"start"`
 	Token   string          `dynamodbav:"token"`
 	State   json.RawMessage `dynamodbav:"state"`
 	Ended   bool            `dynamodbav:"ended"`
@@ -39,9 +44,9 @@ type store interface {
 	overdue(ctx context.Context, before int64) ([]*activity, error)
 	// 「[Opus 5.5] spend keeps id until the moment given, and answers whether it was not kept already.」
 	spend(ctx context.Context, id string, until int64) (bool, error)
-	// 「[Opus 5.5] keepToken sets only the token of the activity id, and only while it is the start on phone at started:」
+	// 「[Opus 5.5] keepToken sets only the token of the activity id, and only while it is the start on phone named start:」
 	// 「[Opus 5.5] it answers whether it was that start. Nothing else of the activity is written.」
-	keepToken(ctx context.Context, id, phone string, started int64, token string) (bool, error)
+	keepToken(ctx context.Context, id, phone, start, token string) (bool, error)
 }
 
 type sender interface {
@@ -104,8 +109,14 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	}
 	now := s.now()
 	id := a.Caller(caller)
+	start := ""
 	if a.Event == eventStart {
-		named, err := withActivity(a.Attributes, fmt.Sprintf("%s#%d", id, now.Unix()))
+		var nonce [8]byte
+		if _, err := rand.Read(nonce[:]); err != nil {
+			return refuse(http.StatusInternalServerError, "the start was not named: %v", err)
+		}
+		start = hex.EncodeToString(nonce[:])
+		named, err := withActivity(a.Attributes, id+"#"+start)
 		if err != nil {
 			return refuse(http.StatusBadRequest, "a Live Activity's attributes are a JSON object, and these are not: %v", err)
 		}
@@ -150,7 +161,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		if running >= s.rules.MaxActive {
 			return refuse(http.StatusTooManyRequests, "the phone has %d Live Activities going, and %d is the most", running, s.rules.MaxActive)
 		}
-		kept = &activity{ID: id, Caller: caller, Phone: phone, Started: now.Unix(), Expires: now.Add(24 * time.Hour).Unix()}
+		kept = &activity{ID: id, Caller: caller, Phone: phone, Started: now.Unix(), Start: start, Expires: now.Add(24 * time.Hour).Unix()}
 	} else {
 		switch {
 		case kept == nil:
@@ -231,6 +242,14 @@ func (s *service) endOverdue(ctx context.Context) error {
 func (a asked) Caller(caller string) string { return caller + "/" + a.Activity }
 
 // 「[Opus 5.5] phoneID is the id a phone's own token is kept under, beside the activities.」
+// PhoneSecret is the secret phone is given: the service's own, signed with the phone's name, so a
+// phone's secret speaks for that phone only.
+func PhoneSecret(service, phone string) string {
+	mac := hmac.New(sha256.New, []byte(service))
+	mac.Write([]byte(phone))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 func phoneID(phone string) string { return "phone:" + phone }
 
 // 「[Opus 5.5] withActivity names the activity in its attributes, so the phone can say the token Apple gives it for this one.」
@@ -269,14 +288,13 @@ func (s *service) hear(ctx context.Context, h heard) answer {
 		}
 		return answer{Status: http.StatusOK}
 	}
-	// 「[Opus 5.5] The name the service gave the start: the activity and the second it started, so a token of an」
+	// 「[Opus 5.5] The name the service gave the start: the activity and the start's own random name, so a token of an」
 	// 「[Opus 5.5] earlier start under the same name is never taken as the one now going.」
 	at := strings.LastIndex(h.Activity, "#")
-	started, err := strconv.ParseInt(h.Activity[at+1:], 10, 64)
-	if at < 0 || err != nil {
+	if at < 0 || at == len(h.Activity)-1 {
 		return refuse(http.StatusBadRequest, "%s is no name the service gave a start", h.Activity)
 	}
-	was, err := s.store.keepToken(ctx, h.Activity[:at], h.Phone, started, h.Token)
+	was, err := s.store.keepToken(ctx, h.Activity[:at], h.Phone, h.Activity[at+1:], h.Token)
 	switch {
 	case err != nil:
 		return refuse(http.StatusInternalServerError, "the activity's token was not kept: %v", err)
