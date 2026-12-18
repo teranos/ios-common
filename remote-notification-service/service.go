@@ -192,17 +192,32 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		}
 		kept.Urgent = append(recent, now.Unix())
 	}
+	if a.Event == eventStart {
+		// 「[Opus 5.5] A start is kept before Apple is told: the phone may hand its token for it as soon as the」
+		// 「[Opus 5.5] activity is up, and finds its start. It is not written again after, so that token stays.」
+		kept.State = a.State
+		if err := s.store.put(ctx, kept); err != nil {
+			return refuse(http.StatusInternalServerError, "the start was not kept, and Apple was not told: %v", err)
+		}
+	}
 	sent, err := s.apple.send(ctx, t)
 	var no *refused
 	if errors.As(err, &no) {
-		if no.Gone {
+		if no.Gone || a.Event == eventStart {
 			kept.Ended = true
 			_ = s.store.put(ctx, kept)
 		}
 		return answer{Status: http.StatusBadGateway, Why: err.Error(), Apple: no}
 	}
 	if err != nil {
+		if a.Event == eventStart {
+			kept.Ended = true
+			_ = s.store.put(ctx, kept)
+		}
 		return refuse(http.StatusBadGateway, "%v", err)
+	}
+	if a.Event == eventStart {
+		return answer{Status: http.StatusOK, APNsID: sent}
 	}
 	kept.State = a.State
 	kept.Ended = kept.Ended || a.Event == eventEnd

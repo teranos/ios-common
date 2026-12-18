@@ -73,10 +73,15 @@ func (k kept) overdue(_ context.Context, before int64) ([]*activity, error) {
 type apple struct {
 	told []told
 	no   *refused
+	// 「[Opus 5.5] seen runs as Apple is told, to look at what is kept at that moment.」
+	seen func()
 }
 
 func (a *apple) send(_ context.Context, t told) (string, error) {
 	a.told = append(a.told, t)
+	if a.seen != nil {
+		a.seen()
+	}
 	if a.no != nil {
 		return "", a.no
 	}
@@ -314,5 +319,36 @@ func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
 func TestAPhonesSecretSpeaksForThatPhoneOnly(t *testing.T) {
 	if PhoneSecret("door", "operator") == PhoneSecret("door", "other") || PhoneSecret("door", "operator") != PhoneSecret("door", "operator") {
 		t.Fatal("a phone's secret is not its own")
+	}
+}
+
+func TestAStartIsKeptBeforeAppleIsTold(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return time.Unix(1800000000, 0) }}
+	start := asked{Activity: "garden", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	a.seen = func() {
+		got := k["caller/garden"]
+		if got == nil || got.Ended || got.Start == "" || got.Phone != "phone" {
+			t.Fatalf("as Apple was told, the start kept was %+v", got)
+		}
+		if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden#" + got.Start, Token: "its-own"}); said.Status != http.StatusOK {
+			t.Fatalf("the phone's token for the start being told was answered %+v", said)
+		}
+	}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	if k["caller/garden"].Token != "its-own" {
+		t.Fatalf("the token the phone gave during the start was not kept: %+v", k["caller/garden"])
+	}
+	a.seen = nil
+	a.no = &refused{Status: 400, Reason: "BadDeviceToken"}
+	if said := s.ask(ctx, "caller", asked{Activity: "orchard", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusBadGateway {
+		t.Fatalf("a start Apple refused was answered %+v", said)
+	}
+	if !k["caller/orchard"].Ended {
+		t.Fatalf("a start Apple refused is kept going: %+v", k["caller/orchard"])
 	}
 }

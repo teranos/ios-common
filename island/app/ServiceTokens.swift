@@ -54,14 +54,17 @@ enum ServiceTokens {
     guard begins else { return }
     Task {
       while true {
-        let owed: (String, String)? = turn.sync { newest.first { taken[$0.key] != $0.value }.map { ($0.key, $0.value) } }
-        guard let owed else {
-          turn.sync {
+        // 「[Opus 5.5] The next token owed, and the worker done when there is none, in one turn: a token handed」
+        // 「[Opus 5.5] meanwhile is either seen here or starts a worker of its own.」
+        let owed: (String, String)? = turn.sync {
+          let next = newest.first { taken[$0.key] != $0.value }.map { ($0.key, $0.value) }
+          if next == nil {
             handing = false
             refused = 0
           }
-          return
+          return next
         }
+        guard let owed else { return }
         let (key, token) = owed
         var body: [String: String] = ["phone": door.phone, "token": token]
         if !key.isEmpty { body["activity"] = key }
