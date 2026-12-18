@@ -48,6 +48,12 @@
 
 「[Opus 5.5] The picture locked in: https://claude.ai/artifact/99JgqcjhWHfVd7CfVnH8t2」
 
+## 「[Opus 5.5] Slots 2+3 with 4a and 4d」
+
+> 「[Opus 5.5] we need a new configuration in ios-common」
+> 「[Opus 5.5] slots 2+3 combined, icm the slot 4a slot 4d setup.」
+> 「[Opus 5.5] and 4b+4c could be filled with some kind of graphic, could be a sparkline because we already provide that currently.」
+
 ## 「[Fable 5.2] Text」
 
 > 「[Fable 5.2] Never cut text.」
