@@ -267,8 +267,8 @@ func (s *service) endOverdue(ctx context.Context) error {
 func (a asked) Caller(caller string) string { return caller + "/" + a.Activity }
 
 // 「[Opus 5.5] phoneID is the id a phone's own token is kept under, beside the activities.」
-// PhoneSecret is the secret phone is given: the service's own, signed with the phone's name, so a
-// phone's secret speaks for that phone only.
+// 「[Opus 5.5] PhoneSecret is the secret phone is given: the service's own, signed with the phone's name, so a」
+// 「[Opus 5.5] phone's secret speaks for that phone only.」
 func PhoneSecret(service, phone string) string {
 	mac := hmac.New(sha256.New, []byte(service))
 	mac.Write([]byte(phone))
