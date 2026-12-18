@@ -77,11 +77,12 @@ func (d dynamo) keepToken(ctx context.Context, id, phone, start, token string) (
 	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:                aws.String(d.table),
 		Key:                      map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
-		UpdateExpression:         aws.String("SET #token = :token"),
+		UpdateExpression:         aws.String("SET #token = :token, sent = :sent"),
 		ConditionExpression:      aws.String("phone = :phone AND #start = :start"),
 		ExpressionAttributeNames: map[string]string{"#token": "token", "#start": "start"},
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":token": &types.AttributeValueMemberS{Value: token}, ":phone": &types.AttributeValueMemberS{Value: phone}, ":start": &types.AttributeValueMemberS{Value: start},
+			":sent": &types.AttributeValueMemberBOOL{Value: true},
 		},
 	})
 	var not *types.ConditionalCheckFailedException
@@ -95,9 +96,22 @@ func number(n int64) types.AttributeValue {
 	return &types.AttributeValueMemberN{Value: fmt.Sprint(n)}
 }
 
-func (d dynamo) active(ctx context.Context, phone string, since int64) (int, error) {
-	found, err := d.scan(ctx, "phone = :phone AND ended = :no AND started > :since", map[string]types.AttributeValue{
+func (d dynamo) markSent(ctx context.Context, id, start string) error {
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 aws.String(d.table),
+		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:          aws.String("SET sent = :sent"),
+		ConditionExpression:       aws.String("#start = :start"),
+		ExpressionAttributeNames:  map[string]string{"#start": "start"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{":sent": &types.AttributeValueMemberBOOL{Value: true}, ":start": &types.AttributeValueMemberS{Value: start}},
+	})
+	return err
+}
+
+func (d dynamo) active(ctx context.Context, phone string, since, untold int64) (int, error) {
+	found, err := d.scan(ctx, "phone = :phone AND ended = :no AND started > :since AND (sent = :yes OR started > :untold)", map[string]types.AttributeValue{
 		":phone": &types.AttributeValueMemberS{Value: phone}, ":no": &types.AttributeValueMemberBOOL{Value: false}, ":since": number(since),
+		":yes": &types.AttributeValueMemberBOOL{Value: true}, ":untold": number(untold),
 	})
 	return len(found), err
 }

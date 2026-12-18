@@ -45,7 +45,9 @@ enum ServiceTokens {
     guard let door else { return }
     let begins: Bool = turn.sync {
       if handing {
+        // 「[Opus 5.5] A worker is going: it is woken, and asks again without the wait it had grown.」
         hurry = true
+        refused = 0
         return false
       }
       handing = true
@@ -54,38 +56,40 @@ enum ServiceTokens {
     guard begins else { return }
     Task {
       while true {
-        // 「[Opus 5.5] The next token owed, and the worker done when there is none, in one turn: a token handed」
-        // 「[Opus 5.5] meanwhile is either seen here or starts a worker of its own.」
-        let owed: (String, String)? = turn.sync {
-          let next = newest.first { taken[$0.key] != $0.value }.map { ($0.key, $0.value) }
-          if next == nil {
+        // 「[Opus 5.5] Every token owed, and the worker done when there is none, in one turn: a token handed」
+        // 「[Opus 5.5] meanwhile is either seen here or starts a worker of its own. A wake-up from here on is kept.」
+        let owed: [(String, String)] = turn.sync {
+          let all = newest.filter { taken[$0.key] != $0.value }.map { ($0.key, $0.value) }
+          if all.isEmpty {
             handing = false
             refused = 0
           }
-          return next
+          hurry = false
+          return all
         }
-        guard let owed else { return }
-        let (key, token) = owed
-        var body: [String: String] = ["phone": door.phone, "token": token]
-        if !key.isEmpty { body["activity"] = key }
-        switch await said(body, to: door) {
-        case .taken:
-          turn.sync { taken[key] = token }
-          continue
-        case .notGoing:
-          // 「[Opus 5.5] The service has no such start going: this token is of nothing it holds, and is not handed」
-          // 「[Opus 5.5] again, so it never holds up the others. Its failure was sent.」
-          turn.sync { taken[key] = token }
-          continue
-        case .refused:
-          break
+        if owed.isEmpty { return }
+        // 「[Opus 5.5] Each is asked once a pass, so one the service keeps refusing never holds up the others.」
+        var anyRefused = false
+        for (key, token) in owed {
+          var body: [String: String] = ["phone": door.phone, "token": token]
+          if !key.isEmpty { body["activity"] = key }
+          switch await said(body, to: door) {
+          case .taken:
+            turn.sync { taken[key] = token }
+          case .notGoing:
+            // 「[Opus 5.5] The service has no such start going: this token is of nothing it holds, and is not」
+            // 「[Opus 5.5] handed again. Its failure was sent.」
+            turn.sync { taken[key] = token }
+          case .refused:
+            anyRefused = true
+          }
         }
-        // 「[Opus 5.5] Refused: asked again after a wait that doubles, ten minutes at most.」
+        if !anyRefused { continue }
+        // 「[Opus 5.5] Refused: asked again after a wait that doubles, ten minutes at most, or at once when woken.」
         let wait: UInt64 = turn.sync {
           refused += 1
           return min(600, UInt64(5) << UInt64(min(refused - 1, 7)))
         }
-        turn.sync { hurry = false }
         for _ in 0..<wait {
           if turn.sync(execute: { hurry }) { break }
           do {

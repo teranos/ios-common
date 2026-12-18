@@ -46,13 +46,21 @@ func (k kept) keepToken(_ context.Context, id, phone, start, token string) (bool
 		return false, nil
 	}
 	a.Token = token
+	a.Sent = true
 	return true, nil
 }
 
-func (k kept) active(_ context.Context, phone string, since int64) (int, error) {
+func (k kept) markSent(_ context.Context, id, start string) error {
+	if a, ok := k[id]; ok && a.Start == start {
+		a.Sent = true
+	}
+	return nil
+}
+
+func (k kept) active(_ context.Context, phone string, since, untold int64) (int, error) {
 	n := 0
 	for _, a := range k {
-		if a.Phone == phone && !a.Ended && a.Started > since {
+		if a.Phone == phone && !a.Ended && a.Started > since && (a.Sent || a.Started > untold) {
 			n++
 		}
 	}
@@ -311,7 +319,7 @@ func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
 	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusOK || a.told[1].Token != "its-own" {
 		t.Fatalf("answered %+v, Apple told %+v", said, a.told)
 	}
-	if n, _ := k.active(ctx, "phone", 0); n != 1 {
+	if n, _ := k.active(ctx, "phone", 0, 0); n != 1 {
 		t.Fatalf("the phone's own token is counted as an activity: %d", n)
 	}
 }
@@ -350,5 +358,29 @@ func TestAStartIsKeptBeforeAppleIsTold(t *testing.T) {
 	}
 	if !k["caller/orchard"].Ended {
 		t.Fatalf("a start Apple refused is kept going: %+v", k["caller/orchard"])
+	}
+}
+
+func TestAStartNeverSentFreesItsNameOnceUntoldHasPassed(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: &apple{}, rules: rules{MaxHours: 8, MaxActive: 1, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "garden", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	// 「[Opus 5.5] As a run cut off between keeping the start and Apple's answer leaves it.」
+	k["caller/garden"] = &activity{ID: "caller/garden", Caller: "caller", Phone: "phone", Started: now.Unix(), Start: "cut0ff00cut0ff00", Expires: now.Add(24 * time.Hour).Unix()}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusConflict {
+		t.Fatalf("a start being sent was taken over: %+v", said)
+	}
+	now = now.Add(untold)
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("a start never sent still holds its name: %+v", said)
+	}
+	if got := k["caller/garden"]; !got.Sent || got.Start == "cut0ff00cut0ff00" {
+		t.Fatalf("the new start is kept as %+v", got)
+	}
+	now = now.Add(untold)
+	if said := s.ask(ctx, "caller", asked{Activity: "orchard", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusTooManyRequests {
+		t.Fatalf("a start that was sent is not counted going: %+v", said)
 	}
 }

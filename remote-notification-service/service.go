@@ -29,7 +29,9 @@ type activity struct {
 	Phone   string `dynamodbav:"phone"`
 	Started int64  `dynamodbav:"started"`
 	// 「[Opus 5.5] Start is this start's own random name: a token the phone says is kept only for the start it names.」
-	Start   string          `dynamodbav:"start"`
+	Start string `dynamodbav:"start"`
+	// 「[Opus 5.5] Sent is set once Apple took the start, or the phone gave a token for it: the activity is up.」
+	Sent    bool            `dynamodbav:"sent"`
 	Token   string          `dynamodbav:"token"`
 	State   json.RawMessage `dynamodbav:"state"`
 	Ended   bool            `dynamodbav:"ended"`
@@ -40,13 +42,16 @@ type activity struct {
 type store interface {
 	get(ctx context.Context, id string) (*activity, error)
 	put(ctx context.Context, a *activity) error
-	active(ctx context.Context, phone string, since int64) (int, error)
+	// 「[Opus 5.5] active counts the phone's activities going since since; one never sent and started before untold is not going.」
+	active(ctx context.Context, phone string, since, untold int64) (int, error)
 	overdue(ctx context.Context, before int64) ([]*activity, error)
 	// 「[Opus 5.5] spend keeps id until the moment given, and answers whether it was not kept already.」
 	spend(ctx context.Context, id string, until int64) (bool, error)
 	// 「[Opus 5.5] keepToken sets only the token of the activity id, and only while it is the start on phone named start:」
 	// 「[Opus 5.5] it answers whether it was that start. Nothing else of the activity is written.」
 	keepToken(ctx context.Context, id, phone, start, token string) (bool, error)
+	// 「[Opus 5.5] markSent sets only Sent of the activity id, and only while it is the start named start.」
+	markSent(ctx context.Context, id, start string) error
 }
 
 type sender interface {
@@ -134,7 +139,9 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	}
 	lasts := time.Duration(s.rules.MaxHours) * time.Hour
 	if a.Event == eventStart {
-		if kept != nil && !kept.Ended {
+		// 「[Opus 5.5] A start Apple never took, and no phone gave a token for, is not going once untold has」
+		// 「[Opus 5.5] passed: whatever cut it off, its name is free again.」
+		if kept != nil && !kept.Ended && (kept.Sent || kept.Started > now.Add(-untold).Unix()) {
 			return refuse(http.StatusConflict, "%s is started already", a.Activity)
 		}
 		phone := a.Phone
@@ -154,7 +161,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 			}
 			t.Token = said.Token
 		}
-		running, err := s.store.active(ctx, phone, now.Add(-lasts).Unix())
+		running, err := s.store.active(ctx, phone, now.Add(-lasts).Unix(), now.Add(-untold).Unix())
 		if err != nil {
 			return refuse(http.StatusInternalServerError, "the phone's activities were not counted: %v", err)
 		}
@@ -217,6 +224,9 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		return refuse(http.StatusBadGateway, "%v", err)
 	}
 	if a.Event == eventStart {
+		if err := s.store.markSent(ctx, id, start); err != nil {
+			return answer{Status: http.StatusInternalServerError, APNsID: sent, Why: fmt.Sprintf("Apple took the start, and it was not marked sent: %v", err)}
+		}
 		return answer{Status: http.StatusOK, APNsID: sent}
 	}
 	kept.State = a.State
@@ -291,6 +301,9 @@ type heard struct {
 
 // 「[Opus 5.5] A phone's token is kept a year from the last time it said it.」
 const phoneKept = 365 * 24 * time.Hour
+
+// 「[Opus 5.5] untold is how long a start waits to be sent: past Apple's 3 seconds and the Lambda's 10.」
+const untold = 30 * time.Second
 
 func (s *service) hear(ctx context.Context, h heard) answer {
 	if h.Phone == "" || h.Token == "" {

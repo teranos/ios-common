@@ -116,7 +116,7 @@ resource "aws_lambda_function" "service" {
   filename         = local.zip
   source_code_hash = terraform_data.build.output
   memory_size      = 128
-  timeout          = 1
+  timeout          = 10
 
   environment {
     variables = {
@@ -223,7 +223,7 @@ resource "aws_lambda_function" "phones" {
   filename         = local.zip
   source_code_hash = terraform_data.build.output
   memory_size      = 128
-  timeout          = 1
+  timeout          = 10
 
   environment {
     variables = {
