@@ -1,0 +1,75 @@
+package main
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+)
+
+type dynamo struct {
+	db    *dynamodb.Client
+	table string
+}
+
+func (d dynamo) get(ctx context.Context, id string) (*activity, error) {
+	got, err := d.db.GetItem(ctx, &dynamodb.GetItemInput{
+		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+	})
+	if err != nil || got.Item == nil {
+		return nil, err
+	}
+	var a activity
+	if err := attributevalue.UnmarshalMap(got.Item, &a); err != nil {
+		return nil, fmt.Errorf("%s did not read back: %w", id, err)
+	}
+	return &a, nil
+}
+
+func (d dynamo) put(ctx context.Context, a *activity) error {
+	item, err := attributevalue.MarshalMap(a)
+	if err != nil {
+		return err
+	}
+	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(d.table), Item: item})
+	return err
+}
+
+func (d dynamo) scan(ctx context.Context, filter string, values map[string]types.AttributeValue) ([]*activity, error) {
+	var found []*activity
+	pages := dynamodb.NewScanPaginator(d.db, &dynamodb.ScanInput{
+		TableName: aws.String(d.table), FilterExpression: aws.String(filter), ExpressionAttributeValues: values,
+	})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var some []*activity
+		if err := attributevalue.UnmarshalListOfMaps(page.Items, &some); err != nil {
+			return nil, err
+		}
+		found = append(found, some...)
+	}
+	return found, nil
+}
+
+func number(n int64) types.AttributeValue {
+	return &types.AttributeValueMemberN{Value: fmt.Sprint(n)}
+}
+
+func (d dynamo) active(ctx context.Context, phone string, since int64) (int, error) {
+	found, err := d.scan(ctx, "phone = :phone AND ended = :no AND started > :since", map[string]types.AttributeValue{
+		":phone": &types.AttributeValueMemberS{Value: phone}, ":no": &types.AttributeValueMemberBOOL{Value: false}, ":since": number(since),
+	})
+	return len(found), err
+}
+
+func (d dynamo) overdue(ctx context.Context, before int64) ([]*activity, error) {
+	return d.scan(ctx, "ended = :no AND started <= :before", map[string]types.AttributeValue{
+		":no": &types.AttributeValueMemberBOOL{Value: false}, ":before": number(before),
+	})
+}

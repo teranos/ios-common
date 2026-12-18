@@ -1,0 +1,255 @@
+package main
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+type kept map[string]*activity
+
+func (k kept) get(_ context.Context, id string) (*activity, error) {
+	if a, ok := k[id]; ok {
+		copied := *a
+		return &copied, nil
+	}
+	return nil, nil
+}
+
+func (k kept) put(_ context.Context, a *activity) error {
+	copied := *a
+	k[a.ID] = &copied
+	return nil
+}
+
+func (k kept) active(_ context.Context, phone string, since int64) (int, error) {
+	n := 0
+	for _, a := range k {
+		if a.Phone == phone && !a.Ended && a.Started > since {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (k kept) overdue(_ context.Context, before int64) ([]*activity, error) {
+	var over []*activity
+	for _, a := range k {
+		if !a.Ended && a.Started <= before {
+			copied := *a
+			over = append(over, &copied)
+		}
+	}
+	return over, nil
+}
+
+type apple struct {
+	told []told
+	no   *refused
+}
+
+func (a *apple) send(_ context.Context, t told) (string, error) {
+	a.told = append(a.told, t)
+	if a.no != nil {
+		return "", a.no
+	}
+	return "apns-1", nil
+}
+
+type at struct{ t time.Time }
+
+func (c *at) now() time.Time { return c.t }
+
+func serviceAt(clock *at) (*service, kept, *apple) {
+	k, a := kept{}, &apple{}
+	return &service{rules: rules{MaxHours: 5, MaxActive: 3, MaxUrgentPerHour: 4}, store: k, apple: a, now: clock.now}, k, a
+}
+
+func start(name string) asked {
+	return asked{Activity: name, Phone: "phone", Event: eventStart, Token: "push-to-start", Type: "Usage",
+		Attributes: json.RawMessage(`{}`), State: json.RawMessage(`{"repo":"garden"}`), Title: "garden hit its ceiling"}
+}
+
+func update(name string) asked {
+	return asked{Activity: name, Event: eventUpdate, Token: "its-own", State: json.RawMessage(`{"repo":"garden"}`), Priority: 5}
+}
+
+func TestAStartIsSentToApple(t *testing.T) {
+	s, k, a := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	said := s.ask(context.Background(), "caller", start("garden"))
+	if said.Status != http.StatusOK || said.APNsID != "apns-1" {
+		t.Fatalf("answered %+v", said)
+	}
+	if len(a.told) != 1 || a.told[0].Token != "push-to-start" || a.told[0].Priority != 10 {
+		t.Fatalf("Apple was told %+v", a.told)
+	}
+	if k["caller/garden"] == nil || k["caller/garden"].Phone != "phone" {
+		t.Fatalf("kept %+v", k)
+	}
+}
+
+func TestAFourthActivityOnAPhoneIsTheCallersError(t *testing.T) {
+	s, _, a := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	for _, name := range []string{"one", "two", "three"} {
+		if said := s.ask(context.Background(), "caller", start(name)); said.Status != http.StatusOK {
+			t.Fatalf("%s answered %+v", name, said)
+		}
+	}
+	said := s.ask(context.Background(), "caller", start("four"))
+	if said.Status != http.StatusTooManyRequests || len(a.told) != 3 {
+		t.Fatalf("answered %+v, Apple told %d times", said, len(a.told))
+	}
+}
+
+func TestAnActivityPastItsHoursTakesNoUpdate(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, a := serviceAt(clock)
+	s.ask(context.Background(), "caller", start("garden"))
+	clock.t = clock.t.Add(5 * time.Hour)
+	said := s.ask(context.Background(), "caller", update("garden"))
+	if said.Status != http.StatusConflict || len(a.told) != 1 {
+		t.Fatalf("answered %+v, Apple told %d times", said, len(a.told))
+	}
+}
+
+func TestPriorityTenIsCountedAnHourAndFiveIsNot(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, _ := serviceAt(clock)
+	s.ask(context.Background(), "caller", start("garden"))
+	quiet := update("garden")
+	for range 10 {
+		if said := s.ask(context.Background(), "caller", quiet); said.Status != http.StatusOK {
+			t.Fatalf("priority 5 answered %+v", said)
+		}
+	}
+	loud := update("garden")
+	loud.Priority = 10
+	for i := range 3 {
+		if said := s.ask(context.Background(), "caller", loud); said.Status != http.StatusOK {
+			t.Fatalf("priority 10 number %d answered %+v", i+2, said)
+		}
+	}
+	if said := s.ask(context.Background(), "caller", loud); said.Status != http.StatusTooManyRequests {
+		t.Fatalf("a fifth priority 10 in the hour answered %+v", said)
+	}
+	clock.t = clock.t.Add(time.Hour + time.Second)
+	if said := s.ask(context.Background(), "caller", loud); said.Status != http.StatusOK {
+		t.Fatalf("priority 10 an hour later answered %+v", said)
+	}
+}
+
+func TestOneCallersActivityIsNotAnothers(t *testing.T) {
+	s, _, _ := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	s.ask(context.Background(), "caller", start("garden"))
+	if said := s.ask(context.Background(), "other", update("garden")); said.Status != http.StatusNotFound {
+		t.Fatalf("answered %+v", said)
+	}
+}
+
+func TestTooMuchIsRefusedBeforeApple(t *testing.T) {
+	s, _, a := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	big := start("garden")
+	big.State = json.RawMessage(`{"say":"` + strings.Repeat("x", atMost) + `"}`)
+	if said := s.ask(context.Background(), "caller", big); said.Status != http.StatusRequestEntityTooLarge || len(a.told) != 0 {
+		t.Fatalf("answered %+v, Apple told %d times", said, len(a.told))
+	}
+}
+
+func TestATokenAppleSaysIsGoneEndsTheActivity(t *testing.T) {
+	s, k, a := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	s.ask(context.Background(), "caller", start("garden"))
+	a.no = &refused{Status: http.StatusGone, Reason: "Unregistered", Gone: true}
+	said := s.ask(context.Background(), "caller", update("garden"))
+	if said.Status != http.StatusBadGateway || said.Apple == nil || !k["caller/garden"].Ended {
+		t.Fatalf("answered %+v, kept %+v", said, k["caller/garden"])
+	}
+}
+
+func TestTheMinuteEndsWhatIsPastItsHours(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	s.ask(context.Background(), "caller", start("reached"))
+	s.ask(context.Background(), "caller", update("reached"))
+	s.ask(context.Background(), "caller", start("unreached"))
+	clock.t = clock.t.Add(4 * time.Hour)
+	s.ask(context.Background(), "caller", start("young"))
+	clock.t = clock.t.Add(time.Hour)
+	a.told = nil
+	if err := s.endOverdue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.told) != 1 || a.told[0].Event != eventEnd || a.told[0].Token != "its-own" || a.told[0].Dismissal != clock.t.Unix() {
+		t.Fatalf("Apple was told %+v", a.told)
+	}
+	if !k["caller/reached"].Ended || !k["caller/unreached"].Ended || k["caller/young"].Ended {
+		t.Fatalf("kept %+v %+v %+v", k["caller/reached"], k["caller/unreached"], k["caller/young"])
+	}
+}
+
+func TestAppleIsToldInItsOwnShape(t *testing.T) {
+	signer, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, _ := x509.MarshalPKCS8PrivateKey(signer)
+	p8 := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+	var headers http.Header
+	var body map[string]map[string]any
+	at := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		headers = r.Header.Clone()
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		if r.URL.Path != "/3/device/push-to-start" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("apns-id", "from-apple")
+	}))
+	defer at.Close()
+	sender, err := newAPNs("nl.example.app", at.URL, appleKey{P8: p8, KeyID: "KEY", TeamID: "TEAM"}, func() time.Time { return time.Unix(1_800_000_000, 0) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := start("garden")
+	id, err := sender.send(context.Background(), told{Token: a.Token, Event: a.Event, Type: a.Type, Attributes: a.Attributes, State: a.State, Title: a.Title, Priority: 5})
+	if err != nil || id != "from-apple" {
+		t.Fatalf("answered %q, %v", id, err)
+	}
+	for name, want := range map[string]string{"apns-push-type": "liveactivity", "apns-topic": "nl.example.app.push-type.liveactivity", "apns-priority": "5"} {
+		if got := headers.Get(name); got != want {
+			t.Errorf("%s is %q, not %q", name, got, want)
+		}
+	}
+	if !strings.HasPrefix(headers.Get("authorization"), "bearer ") {
+		t.Errorf("authorization is %q", headers.Get("authorization"))
+	}
+	if aps := body["aps"]; aps["event"] != "start" || aps["attributes-type"] != "Usage" || aps["input-push-token"] != 1.0 {
+		t.Errorf("Apple was told %v", body)
+	}
+}
+
+func TestAnAnswerAppleRefusesIsItsOwn(t *testing.T) {
+	signer, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, _ := x509.MarshalPKCS8PrivateKey(signer)
+	at := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusGone)
+		_, _ = w.Write([]byte(`{"reason":"Unregistered"}`))
+	}))
+	defer at.Close()
+	sender, _ := newAPNs("nl.example.app", at.URL, appleKey{P8: pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), KeyID: "KEY", TeamID: "TEAM"}, time.Now)
+	_, err := sender.send(context.Background(), told{Token: "t", Event: eventUpdate, State: json.RawMessage(`{}`), Priority: 5})
+	no, ok := err.(*refused)
+	if !ok || !no.Gone || no.Reason != "Unregistered" {
+		t.Fatalf("answered %v", err)
+	}
+}
