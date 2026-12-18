@@ -168,6 +168,9 @@ in
               ISLAND = "\${{ runner.temp }}/ios-common/island";
               ISLAND_NODE = island.node;
               ISLAND_SENTRY_DSN = island.sentry;
+              ISLAND_SERVICE_URL = island.service.url or "";
+              ISLAND_SERVICE_SECRET = island.service.secret or "";
+              ISLAND_SERVICE_PHONE = island.service.phone or "";
             }
         );
       run = ''python3 "$IOS_COMMON/ios-project.py" gen/apple/project.yml'';

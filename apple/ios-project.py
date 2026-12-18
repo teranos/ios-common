@@ -189,6 +189,12 @@ def the_island(path, lines, island):
             raise SystemExit("apple.json's island names no " + key + " (island/README.md)")
     of_the_app = {"IslandNode": node, "IslandSentry": sentry, "IslandSession": island["session"],
                   "IslandAgent": island["agent"], "IslandRelease": island["release"]}
+    # 「[Opus 5.5] remote-notification-service's phone door (island/app/ServiceTokens.swift): all three, or none.」
+    service = {key: os.environ.get("ISLAND_SERVICE_" + key.upper(), "") for key in ("url", "secret", "phone")}
+    if any(service.values()):
+        if not all(service.values()) or not service["url"].startswith("https://"):
+            raise SystemExit("ISLAND_SERVICE_URL, _SECRET and _PHONE name the service's phone door together, over https")
+        of_the_app["RemoteNotificationService"] = service
     of_the_widget = {"IslandSentry": sentry, "IslandRelease": island["release"], "IslandMark": island["mark"],
                      "IslandName": island["name"], "IslandAccent": island["accent"]}
 
