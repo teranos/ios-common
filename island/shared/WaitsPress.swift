@@ -16,6 +16,10 @@ import SacredError
 struct PressWaits: LiveActivityIntent {
   static var title: LocalizedStringResource = "Answer what waits"
   static var isDiscoverable: Bool = false
+  // "make face required"
+  // 「[Opus 5.5] On a locked phone the system asks for Face ID or the passcode before a press runs. Unsaid, it is」
+  // 「[Opus 5.5] alwaysAllowed: "including when the device is locked" (Apple, AppIntent.authenticationPolicy).」
+  static var authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
   @Parameter(title: "What waits")
   var activity: String
