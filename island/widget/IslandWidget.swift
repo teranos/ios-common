@@ -35,6 +35,8 @@ let onDark = Color(red: 0xdf / 255, green: 0xe1 / 255, blue: 0xe0 / 255)
 let onDarkSecondary = Color(red: 0xa9 / 255, green: 0xab / 255, blue: 0xaa / 255)
 let onDarkTertiary = Color(red: 0x86 / 255, green: 0x87 / 255, blue: 0x87 / 255)
 let surface = Color(red: 0x1a / 255, green: 0x1b / 255, blue: 0x1a / 255)
+// 「[Opus 5.5] The + of a diff, as the picture locked in draws it (https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm).」
+let diffGreen = Color(red: 0x7d / 255, green: 0xbb / 255, blue: 0x87 / 255)
 let armedRed = Color(red: 0xe4 / 255, green: 0x47 / 255, blue: 0x47 / 255)
 
 // 「[Opus 5.5] What the island draws, read once from what the node said: the surface and what is shown of」
@@ -223,6 +225,25 @@ private func pressedOf(_ state: WaitsAttributes.ContentState, _ read: Read) -> F
   }
 }
 
+// "slots 2+3 combined, icm the slot 4a slot 4d setup."
+// 「[Opus 5.5] The Choice that stands: nil where the node says none, while a press is asked, and where an Error is」
+// 「[Opus 5.5] worn, which is drawn in its place. One whose slots are not all said, or that is not answered in 4a and」
+// 「[Opus 5.5] 4d alone, is the island's Error.」
+@available(iOS 17.2, *)
+private func choiceOf(_ state: WaitsAttributes.ContentState, _ four: Four?) -> Choice? {
+  guard let slots = state.slots, state.asking != true, keptOf(state.failure) == nil else { return nil }
+  guard let four, four.between.isEmpty, four.d != nil else {
+    Island.failed("the island does not draw the choice", "a Choice is answered in 4a and 4d alone", region: "draw")
+    return nil
+  }
+  switch Choice.of(slots) {
+  case .success(let choice): return choice
+  case .failure(let refused):
+    Island.failed("the island does not draw the choice", refused.why, region: "draw")
+    return nil
+  }
+}
+
 // 「[Opus 5.5] The mark in the kept Error's colour, so even the smallest island says it. Stale, it is grey:」
 // 「[Opus 5.5] what it stands for is past the time the node said it stands until.」
 @available(iOS 17.2, *)
@@ -251,6 +272,7 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
   let kept = keptOf(state.failure)
   let head = state.head ?? []
   let side = state.side ?? []
+  let four = pressedOf(state, read)
   return Slots(
     markColour: markColor(state, stale: stale),
     tint: stale ? onDarkTertiary : kept.map { ribbonOf($0.severity) } ?? accent,
@@ -259,7 +281,7 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
     right: side.isEmpty ? [attributes.title].filter { !$0.isEmpty } : timed(side, state),
     rows: thingsOf(state, read, slotOneSaid: !head.isEmpty),
     locked: thingsOf(state, read, slotOneSaid: false),
-    four: pressedOf(state, read),
+    four: four, choice: choiceOf(state, four),
     activity: activity, surface: read.surface, lead: read.shown.lead,
     opens: tapURL(state))
 }

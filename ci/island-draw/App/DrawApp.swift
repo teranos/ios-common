@@ -217,10 +217,56 @@ private func askedAsLayeSaysIt() async {
   }
 }
 
+// "slots 2+3 combined, icm the slot 4a slot 4d setup."
+// 「[Opus 5.5] A Choice as the picture locked in has it (https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm):」
+// 「[Opus 5.5] ios-common #33 and its diff, yes in 4a and no in 4d.」
+private let choosing = """
+  [{"version": "1.0", "createSurface": {
+    "surfaceId": "draw/choice",
+    "catalogId": "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json",
+    "metadata": {"due": 0},
+    "dataModel": {"title": "Merge #33 into main?"},
+    "components": [
+      {"id": "root", "component": "Pill", "title": {"@path": "/title"}, "child": "c0"},
+      {"id": "c0", "component": "Approval", "title": "Merge #33 into main?",
+       "options": [{"label": "merge", "means": "yes"}, {"label": "wait", "means": "no"}],
+       "value": {"@path": "/c0"},
+       "action": {"event": {"name": "decided", "context": {"stands": {"@path": "/c0"}}}}}
+    ]}}]
+  """
+
+private let chosen = """
+  {"2": "Merge #33 into main?",
+   "2+3": "Slots 2+3+4 combined, for just text. Merge #33 into main?",
+   "4b+4c": {"+": 175, "-": 5}}
+  """
+
+@MainActor
+private func choiceAsANodeSaysIt() async {
+  for standing in Activity<WaitsAttributes>.activities {
+    await standing.end(nil, dismissalPolicy: .immediate)
+  }
+  do {
+    let messages = try JSONDecoder().decode([JSON].self, from: Data(choosing.utf8))
+    let slots = try JSONDecoder().decode(JSON.self, from: Data(chosen.utf8))
+    let state = WaitsAttributes.ContentState(a2ui: messages, head: ["Fia"], side: ["12 min left"], slots: slots)
+    let started = try Activity.request(
+      attributes: WaitsAttributes(waits: "draw/choice", kind: "choice", title: ""),
+      content: ActivityContent(state: state, staleDate: nil))
+    said.log("DRAW choice started id=\(started.id, privacy: .public)")
+  } catch {
+    said.log("DRAW choice not started: \(String(describing: error), privacy: .public)")
+  }
+}
+
 @main
 struct DrawApp: App {
   init() {
     let arguments = ProcessInfo.processInfo.arguments
+    if arguments.contains("choice") {
+      Task { @MainActor in await choiceAsANodeSaysIt() }
+      return
+    }
     if arguments.contains("text") {
       Task { @MainActor in await askedAsLayeSaysIt() }
       return

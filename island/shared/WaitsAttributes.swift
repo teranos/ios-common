@@ -49,6 +49,9 @@ struct WaitsAttributes: ActivityAttributes {
     // 「[Opus 5.5] A moment the node names, in seconds since 1970: {at} in a line of slot 1 is drawn as its hour」
     // 「[Opus 5.5] and minute where the phone is. None, and {at} is drawn as it is said.」
     var at: Double?
+    // "slots 2+3 combined, icm the slot 4a slot 4d setup."
+    // 「[Opus 5.5] What the slots of a Choice hold, by slot number (Choice.swift). None, and the island is no Choice.」
+    var slots: JSON?
   }
 
   // What it is on the node: collected/ and an agent's DID after it.

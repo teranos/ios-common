@@ -48,6 +48,29 @@
 
 「[Opus 5.5] The picture locked in: https://claude.ai/artifact/99JgqcjhWHfVd7CfVnH8t2」
 
+## 「[Opus 5.5] Slots 2+3 with 4a and 4d」
+
+> 「[Opus 5.5] we need a new configuration in ios-common」
+> 「[Opus 5.5] slots 2+3 combined, icm the slot 4a slot 4d setup.」
+
+> 「[Opus 5.5] instead you could show +- diff, that tell's me more than how many checks passed.」
+> 「[Opus 5.5] because checks must always pass before actually presenting it to a user.」
+
+> 「[Opus 5.5] I JUST WANT TO SEE SLOT 2 AND 4 ON LOCKSCREEN,」
+> 「[Opus 5.5] SO 4 WITH THE BUTTONS」
+
+> 「[Opus 5.5] ok, this version is _locked in_」
+
+「[Opus 5.5] The picture locked in: https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm」
+
+## 「[Opus 5.5] Names」
+
+> 「[Opus 5.5] ok, names 'Text' and 'Choice' locked in」
+> 「[Opus 5.5] they are composite of the raw slot number specifications.」
+
+「[Opus 5.5] Text: 2+3+4」
+「[Opus 5.5] Choice: 2+3, 4a, 4b+4c, 4d; on the lock screen 2, 4a, 4b+4c, 4d」
+
 ## 「[Fable 5.2] Text」
 
 > 「[Fable 5.2] Never cut text.」

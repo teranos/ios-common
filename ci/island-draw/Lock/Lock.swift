@@ -78,6 +78,25 @@ final class Lock: XCTestCase {
     sleep(60)
   }
 
+  // "SO 4 WITH THE BUTTONS"
+  // 「[Opus 5.5] Locked while a Choice stands (DrawApp.swift, choosing).」
+  func testTheChoiceIsDrawnLocked() throws {
+    let app = XCUIApplication()
+    app.launchArguments = ["choice"]
+    app.launch()
+    sleep(8)
+    XCUIDevice.shared.press(.home)
+    sleep(3)
+    XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    for label in ["Always Allow", "Allow"] where springboard.buttons[label].waitForExistence(timeout: 3) {
+      springboard.buttons[label].tap()
+      break
+    }
+    print("LOCKED FOR THE CHOICE")
+    sleep(60)
+  }
+
   // "This version I accept."
   // 「[Fable 5.2] The expanded island, held open by a long press on it, for the island of Sentry's month and」
   // 「[Fable 5.2] for each configuration of slot 4: each kept as a picture in /tmp/island-expanded, which run.sh」
@@ -88,7 +107,7 @@ final class Lock: XCTestCase {
     try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
     for (name, arguments) in [
       ("sentry", ["shade"]), ("four-1", ["four", "1"]), ("four-2", ["four", "2"]), ("four-3", ["four", "3"]),
-      ("four-4", ["four", "4"]), ("text", ["text"]),
+      ("four-4", ["four", "4"]), ("text", ["text"]), ("choice", ["choice"]),
     ] {
       let app = XCUIApplication()
       app.launchArguments = arguments

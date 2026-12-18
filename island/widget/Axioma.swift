@@ -66,7 +66,10 @@ private enum Law {
   static let pressSize: CGFloat = 15
   static let markSize: CGFloat = 14
   static let minimalMark: CGFloat = 13
-  // Slots 2+3+4 as one, and the lock screen's three as one.
+  // 「[Opus 5.5] The line under a diff's + and -.」
+  static let diffGap: CGFloat = 3
+  static let diffLine: CGFloat = 2
+  // Slots 2+3+4 as one, 2+3 as one, and the lock screen's three as one.
   static let aloneSize: CGFloat = 14
   static let aloneLine: CGFloat = 18
   static let text = Font.system(size: textSize, design: .monospaced)
@@ -78,6 +81,7 @@ enum Said {
   case spark(name: String, hours: [Int], rate: String)
   case error(title: String, why: String, color: Color)
   case line(String)
+  case diff(plus: Int, minus: Int)
 }
 
 // 「[Fable 5.2] Which option is pressed in which subslot of slot 4: a is 4a, d is 4d, and between is 4b and 4c,」
@@ -99,6 +103,7 @@ struct Slots {
   var rows: [Said]
   var locked: [Said]
   var four: Four?
+  var choice: Choice?
   var activity: String
   var surface: Surface?
   var lead: Waiting?
@@ -175,6 +180,35 @@ private struct TitleWhy: View {
   }
 }
 
+// "instead you could show +- diff, that tell's me more than how many checks passed."
+// 「[Opus 5.5] A diff: its + at the left and its - at the right, over one line split as the two are.」
+private struct DiffSplit: View {
+  let plus: Int
+  let minus: Int
+
+  var body: some View {
+    VStack(spacing: Law.diffGap) {
+      HStack(spacing: 0) {
+        Text(verbatim: "+\(plus)").foregroundColor(diffGreen).fixedSize()
+        Spacer(minLength: 0)
+        Text(verbatim: "\u{2212}\(minus)").foregroundColor(armedRed).fixedSize()
+      }
+      GeometryReader { room in
+        // 「[Opus 5.5] Where one of the two is none, the line is the other's whole.」
+        let gap = plus > 0 && minus > 0 ? Law.diffLine : 0
+        let share = CGFloat(plus) / CGFloat(max(plus + minus, 1))
+        HStack(spacing: gap) {
+          if plus > 0 { Capsule().fill(diffGreen).frame(width: (room.size.width - gap) * share) }
+          if minus > 0 { Capsule().fill(armedRed) }
+        }
+      }
+      .frame(height: Law.diffLine)
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("\(plus) lines added, \(minus) removed")
+  }
+}
+
 // 「[Fable 5.2] What a slot holds, drawn: nothing where it holds nothing.」
 private struct SaidDrawn: View {
   let said: Said?
@@ -198,6 +232,8 @@ private struct SaidDrawn: View {
       TitleWhy(title: title, why: why, color: color)
     case .line(let line)?:
       TitleWhy(title: line, why: "", color: .white)
+    case .diff(let plus, let minus)?:
+      DiffSplit(plus: plus, minus: minus)
     case nil:
       Color.clear
     }
@@ -288,6 +324,9 @@ private struct SlotRow: View {
 private struct SlotFour: View {
   let slots: Slots
   let said: Said?
+  // 「[Opus 5.5] How high it is and what the system cuts beside it: the expanded island's, unless said.」
+  var high: CGFloat = Law.slot
+  var cut: CGFloat = Law.inset
 
   private func press(_ at: Int, wide: CGFloat) -> some View {
     Group {
@@ -298,13 +337,13 @@ private struct SlotFour: View {
           Image(systemName: markOf(option))
             .font(.system(size: Law.pressSize, weight: .semibold))
             .foregroundColor(option.means == "no" ? armedRed : .white)
-            .frame(width: wide, height: Law.slot)
+            .frame(width: wide, height: high)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(option.label)
       } else {
-        Color.clear.frame(width: wide, height: Law.slot)
+        Color.clear.frame(width: wide, height: high)
       }
     }
   }
@@ -312,11 +351,11 @@ private struct SlotFour: View {
   private func unfilled(wide: CGFloat, leading: CGFloat, trailing: CGFloat) -> some View {
     SaidDrawn(said: said, slots: slots)
       .padding(.leading, leading).padding(.trailing, trailing)
-      .frame(width: wide, height: Law.slot)
+      .frame(width: wide, height: high)
   }
 
   private var edge: some View {
-    Rectangle().fill(onDarkTertiary.opacity(Law.ruleInk)).frame(width: Law.rule, height: Law.slot)
+    Rectangle().fill(onDarkTertiary.opacity(Law.ruleInk)).frame(width: Law.rule, height: high)
   }
 
   var body: some View {
@@ -342,8 +381,8 @@ private struct SlotFour: View {
       }
     }
     .font(Law.text)
-    .padding(.horizontal, Law.inset)
-    .frame(maxWidth: .infinity).frame(height: Law.slot)
+    .padding(.horizontal, cut)
+    .frame(maxWidth: .infinity).frame(height: high)
     .overlay(alignment: .top) { SlotRule() }
   }
 }
@@ -356,13 +395,22 @@ private struct ExpandedSlots: View {
 
   var body: some View {
     if let text = justText(slots.rows, four: slots.four) {
-      // 「[Opus 5.5] As the picture locked in draws it: from 34 to 24 short of the island's edge, the same gap from」
-      // 「[Opus 5.5] the line over it to the text as from the text to the island's edge. The region under the」
-      // 「[Opus 5.5] camera begins at the island's edge and ends inset short of it (ios-common run 50136555310).」
+      // 「[Opus 5.5] As the picture locked in draws it: from 34 to 11 short of the island's edge, the same gap from」
+      // 「[Opus 5.5] the line over it to the text as from the text to the island's edge.」
       TextAlone(text: text)
         .padding(.leading, Law.textAt).padding(.trailing, Law.trailing - Law.inset)
         .frame(maxWidth: .infinity).frame(height: Law.under)
         .overlay(alignment: .top) { SlotRule() }
+    } else if let choice = slots.choice {
+      // "slots 2+3 combined, icm the slot 4a slot 4d setup."
+      VStack(spacing: 0) {
+        TextAlone(text: choice.twoThree)
+          .padding(.leading, Law.textAt).padding(.trailing, Law.trailing - Law.inset)
+          .frame(maxWidth: .infinity).frame(height: Law.slot * 2)
+          .overlay(alignment: .top) { SlotRule() }
+        SlotFour(slots: slots, said: .diff(plus: choice.plus, minus: choice.minus))
+      }
+      .frame(height: Law.under, alignment: .top)
     } else {
       slotted
     }
@@ -445,12 +493,22 @@ private struct SlotOneRight: View {
 
 // "Up to three slots on lock screen."
 // 「[Fable 5.2] The lock screen: three slots at most and nothing around them, a thin line between them from edge」
-// 「[Fable 5.2] to edge. Nothing is pressed here: what is pressed is slot 4's, and slot 4 is the expanded island's.」
+// 「[Fable 5.2] to edge.」 「[Opus 5.5] Nothing is pressed here but a Choice, which is slot 2 and slot 4.」
+// "I JUST WANT TO SEE SLOT 2 AND 4 ON LOCKSCREEN,"
+// "SO 4 WITH THE BUTTONS"
+@available(iOS 17.2, *)
 private struct LockSlots: View {
   let slots: Slots
 
   var body: some View {
-    if let text = justText(slots.locked, four: nil) {
+    if let choice = slots.choice {
+      VStack(spacing: 0) {
+        TextAlone(text: choice.two)
+          .padding(.horizontal, Law.lockAt)
+          .frame(maxWidth: .infinity).frame(height: Law.lockSlot)
+        SlotFour(slots: slots, said: .diff(plus: choice.plus, minus: choice.minus), high: Law.lockSlot, cut: 0)
+      }
+    } else if let text = justText(slots.locked, four: nil) {
       TextAlone(text: text)
         .padding(.horizontal, Law.lockAt)
         .frame(maxWidth: .infinity).frame(height: Law.lockSlot * 3)

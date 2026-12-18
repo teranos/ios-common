@@ -160,6 +160,23 @@ wait "$TESTING"
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/text-log.txt
 grep -q -F "DRAW text started" seen/text-log.txt
 
+# "SO 4 WITH THE BUTTONS"
+# 「[Opus 5.5] A Choice, locked, kept in seen/lock-choice.png beside the picture locked in.」
+xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+  -only-testing:IslandDrawLock/Lock/testTheChoiceIsDrawnLocked \
+  -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/choice.txt 2>&1 &
+TESTING=$!
+for i in $(seq 1 90); do
+  grep -q -F "testTheChoiceIsDrawnLocked]' started" seen/choice.txt && break
+  sleep 5
+done
+grep -q -F "testTheChoiceIsDrawnLocked]' started" seen/choice.txt
+sleep 35
+xcrun simctl io "$UDID" screenshot seen/lock-choice.png
+wait "$TESTING"
+xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/choice-log.txt
+grep -q -F "DRAW choice started" seen/choice-log.txt
+
 # "This version I accept."
 # 「[Fable 5.2] The expanded island, held open by a long press (Lock/, testTheIslandIsDrawnExpanded): the island of」
 # 「[Fable 5.2] Sentry's month and each configuration of slot 4, a picture each in seen/expanded-*.png. The screen is」
