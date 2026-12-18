@@ -75,6 +75,7 @@ final class WaitsTokens: NSObject {
       for await token in Activity<WaitsAttributes>.pushToStartTokenUpdates {
         waitsIsSeen("apple-gave-a-token-to-start-by")
         turn.sync { newest[thePhone] = Held(token: hex(token), waits: "") }
+        ServiceTokens.hand(token: hex(token), activity: nil)
         await handAll()
       }
     }
@@ -99,13 +100,16 @@ final class WaitsTokens: NSObject {
   private static func follow(_ activity: Activity<WaitsAttributes>) {
     let id = activity.id
     let waits = activity.attributes.waits
+    let named = activity.attributes.activity
     Task {
       // The token it has already, which the sequence below may never say again.
       if let token = activity.pushToken {
+        if let named { ServiceTokens.hand(token: hex(token), activity: named) }
         turn.sync { newest[id] = Held(token: hex(token), waits: waits) }
         await handAll()
       }
       for await token in activity.pushTokenUpdates {
+        if let named { ServiceTokens.hand(token: hex(token), activity: named) }
         turn.sync { newest[id] = Held(token: hex(token), waits: waits) }
         await handAll()
       }
@@ -157,6 +161,7 @@ final class WaitsTokens: NSObject {
     }
     if #available(iOS 17.2, *), let starts = Activity<WaitsAttributes>.pushToStartToken {
       turn.sync { newest[thePhone] = Held(token: hex(starts), waits: "") }
+      ServiceTokens.hand(token: hex(starts), activity: nil)
     }
     reached(pass, "asking who is in the app")
     // Who is in the app and which phone token stands: with either another, everything is owed anew.

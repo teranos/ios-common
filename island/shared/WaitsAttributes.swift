@@ -53,6 +53,9 @@ struct WaitsAttributes: ActivityAttributes {
 
   // What it is on the node: collected/ and an agent's DID after it.
   var waits: String
+  // 「[Opus 5.5] The name remote-notification-service gave it, where the service started it: the phone hands the」
+  // 「[Opus 5.5] service this activity's own token under it. None where the node started it.」
+  var activity: String?
   // What sort of thing waits, which its mark is drawn by.
   var kind: String
   var title: String
