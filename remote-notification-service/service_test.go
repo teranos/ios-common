@@ -253,3 +253,40 @@ func TestAnAnswerAppleRefusesIsItsOwn(t *testing.T) {
 		t.Fatalf("answered %v", err)
 	}
 }
+
+// 「[Opus 5.5] With the phone's own token kept here, a caller names the phone and holds no token of Apple's.」
+func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
+	s, k, a := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	ctx := context.Background()
+	asked := start("garden")
+	asked.Token = ""
+	if said := s.ask(ctx, "caller", asked); said.Status != http.StatusNotFound || len(a.told) != 0 {
+		t.Fatalf("before the phone said its token: answered %+v, Apple told %d times", said, len(a.told))
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Token: "push-to-start"}); said.Status != http.StatusOK {
+		t.Fatalf("the phone was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", asked); said.Status != http.StatusOK {
+		t.Fatalf("answered %+v", said)
+	}
+	if len(a.told) != 1 || a.told[0].Token != "push-to-start" || string(a.told[0].Attributes) != `{"activity":"caller/garden"}` {
+		t.Fatalf("Apple was told %+v", a.told)
+	}
+	quiet := update("garden")
+	quiet.Token = ""
+	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusConflict || len(a.told) != 1 {
+		t.Fatalf("before the phone said the activity's token: answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "other", Activity: "caller/garden", Token: "its-own"}); said.Status != http.StatusNotFound {
+		t.Fatalf("another phone was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden", Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the phone was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusOK || a.told[1].Token != "its-own" {
+		t.Fatalf("answered %+v, Apple told %+v", said, a.told)
+	}
+	if n, _ := k.active(ctx, "phone", 0); n != 1 {
+		t.Fatalf("the phone's own token is counted as an activity: %d", n)
+	}
+}

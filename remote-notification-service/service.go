@@ -46,6 +46,8 @@ type service struct {
 	store store
 	apple sender
 	now   func() time.Time
+	// 「[Opus 5.5] phones is the secret a phone gives at the phone's door. Set, this run is that door and nothing else.」
+	phones string
 }
 
 // 「[Opus 5.5] asked is what a caller says: which of its activities, on which phone, and what Apple is to be told.」
@@ -82,8 +84,6 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	switch {
 	case a.Activity == "":
 		return refuse(http.StatusBadRequest, "an activity is named by the caller, and this names none")
-	case a.Token == "":
-		return refuse(http.StatusBadRequest, "Apple reaches a Live Activity by a token, and this has none")
 	case a.Event != eventStart && a.Event != eventUpdate && a.Event != eventEnd:
 		return refuse(http.StatusBadRequest, "a Live Activity starts, updates or ends, and %q is none of them", a.Event)
 	case len(a.State) == 0:
@@ -94,13 +94,20 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		return refuse(http.StatusBadRequest, "a Live Activity that starts names its type, its attributes and a title")
 	}
 	now := s.now()
+	id := a.Caller(caller)
+	if a.Event == eventStart {
+		named, err := withActivity(a.Attributes, id)
+		if err != nil {
+			return refuse(http.StatusBadRequest, "a Live Activity's attributes are a JSON object, and these are not: %v", err)
+		}
+		a.Attributes = named
+	}
 	t := told{Token: a.Token, Event: a.Event, Type: a.Type, Attributes: a.Attributes, State: a.State, Title: a.Title, Body: a.Body, Stale: a.Stale, Priority: a.Priority}
 	if body, err := t.body(now.Unix()); err != nil {
 		return refuse(http.StatusBadRequest, "what Apple is to be told did not marshal: %v", err)
 	} else if len(body) > atMost {
 		return refuse(http.StatusRequestEntityTooLarge, "what Apple is to be told is %d bytes, and it takes %d at most", len(body), atMost)
 	}
-	id := caller + "/" + a.Activity
 	kept, err := s.store.get(ctx, id)
 	if err != nil {
 		return refuse(http.StatusInternalServerError, "the activity was not read: %v", err)
@@ -113,6 +120,19 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		phone := a.Phone
 		if phone == "" {
 			phone = a.Token
+		}
+		if a.Token == "" {
+			if a.Phone == "" {
+				return refuse(http.StatusBadRequest, "a Live Activity starts on a phone, and this names none and gives no token")
+			}
+			said, err := s.store.get(ctx, phoneID(a.Phone))
+			switch {
+			case err != nil:
+				return refuse(http.StatusInternalServerError, "the phone's token was not read: %v", err)
+			case said == nil || said.Token == "":
+				return refuse(http.StatusNotFound, "%s has given no token here", a.Phone)
+			}
+			t.Token = said.Token
 		}
 		running, err := s.store.active(ctx, phone, now.Add(-lasts).Unix())
 		if err != nil {
@@ -131,7 +151,13 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		case now.Sub(time.Unix(kept.Started, 0)) >= lasts:
 			return refuse(http.StatusConflict, "%s is past its %d hours", a.Activity, s.rules.MaxHours)
 		}
-		kept.Token = a.Token
+		if a.Token != "" {
+			kept.Token = a.Token
+		}
+		if kept.Token == "" {
+			return refuse(http.StatusConflict, "%s's phone has not said the activity's own token yet", a.Activity)
+		}
+		t.Token = kept.Token
 	}
 	if a.Priority == 10 {
 		hourAgo := now.Add(-time.Hour).Unix()
@@ -190,4 +216,60 @@ func (s *service) endOverdue(ctx context.Context) error {
 		}
 	}
 	return errors.Join(failed...)
+}
+
+// 「[Opus 5.5] Caller is the id an activity is kept under: whose it is, and the name its caller gave it.」
+func (a asked) Caller(caller string) string { return caller + "/" + a.Activity }
+
+// 「[Opus 5.5] phoneID is the id a phone's own token is kept under, beside the activities.」
+func phoneID(phone string) string { return "phone:" + phone }
+
+// 「[Opus 5.5] withActivity names the activity in its attributes, so the phone can say the token Apple gives it for this one.」
+func withActivity(attributes json.RawMessage, id string) (json.RawMessage, error) {
+	var held map[string]json.RawMessage
+	if err := json.Unmarshal(attributes, &held); err != nil {
+		return nil, err
+	}
+	if held == nil {
+		held = map[string]json.RawMessage{}
+	}
+	named, _ := json.Marshal(id)
+	held["activity"] = named
+	return json.Marshal(held)
+}
+
+// 「[Opus 5.5] heard is what the phone tells the service: the token Apple gave it to start a Live Activity on it, or,」
+// 「[Opus 5.5] naming an activity, the token Apple gave that one. The phone is the only one that knows either.」
+type heard struct {
+	Phone    string `json:"phone"`
+	Activity string `json:"activity"`
+	Token    string `json:"token"`
+}
+
+// 「[Opus 5.5] A phone's token is kept a year from the last time it said it.」
+const phoneKept = 365 * 24 * time.Hour
+
+func (s *service) hear(ctx context.Context, h heard) answer {
+	if h.Phone == "" || h.Token == "" {
+		return refuse(http.StatusBadRequest, "a phone says which it is and its token, and this lacks one")
+	}
+	now := s.now()
+	if h.Activity == "" {
+		if err := s.store.put(ctx, &activity{ID: phoneID(h.Phone), Token: h.Token, Ended: true, Expires: now.Add(phoneKept).Unix()}); err != nil {
+			return refuse(http.StatusInternalServerError, "the phone's token was not kept: %v", err)
+		}
+		return answer{Status: http.StatusOK}
+	}
+	kept, err := s.store.get(ctx, h.Activity)
+	switch {
+	case err != nil:
+		return refuse(http.StatusInternalServerError, "the activity was not read: %v", err)
+	case kept == nil || kept.Phone != h.Phone:
+		return refuse(http.StatusNotFound, "%s was never started on %s here", h.Activity, h.Phone)
+	}
+	kept.Token = h.Token
+	if err := s.store.put(ctx, kept); err != nil {
+		return refuse(http.StatusInternalServerError, "the activity's token was not kept: %v", err)
+	}
+	return answer{Status: http.StatusOK}
 }

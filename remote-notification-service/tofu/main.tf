@@ -4,6 +4,10 @@ terraform {
       source  = "hashicorp/aws"
       version = ">= 6.0"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = ">= 3.0"
+    }
   }
 }
 
@@ -89,7 +93,7 @@ data "aws_iam_policy_document" "service" {
   }
   statement {
     actions   = ["ssm:GetParameter"]
-    resources = [local.key_parameter_arn]
+    resources = [local.key_parameter_arn, aws_ssm_parameter.phones.arn]
   }
   statement {
     actions   = ["kms:Decrypt"]
@@ -195,4 +199,48 @@ resource "aws_scheduler_schedule" "minute" {
       maximum_retry_attempts = 0
     }
   }
+}
+
+# 「[Opus 5.5] The phones' door: the same program, started with the phones' secret, at a URL a phone reaches without AWS's」
+# 「[Opus 5.5] signature. A phone gives it its tokens, so a caller never holds one, and nothing else is in the way.」
+resource "random_password" "phones" {
+  length  = 48
+  special = false
+}
+
+resource "aws_ssm_parameter" "phones" {
+  name  = "/${var.name}/phones-secret"
+  type  = "SecureString"
+  value = random_password.phones.result
+}
+
+resource "aws_lambda_function" "phones" {
+  function_name    = "${var.name}-phones"
+  role             = aws_iam_role.service.arn
+  runtime          = "provided.al2023"
+  architectures    = ["arm64"]
+  handler          = "bootstrap"
+  filename         = local.zip
+  source_code_hash = terraform_data.build.output
+  memory_size      = 128
+  timeout          = 1
+
+  environment {
+    variables = {
+      TABLE                  = aws_dynamodb_table.activities.name
+      PHONE_SECRET_PARAMETER = aws_ssm_parameter.phones.name
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.phones, aws_iam_role_policy.service]
+}
+
+resource "aws_cloudwatch_log_group" "phones" {
+  name              = "/aws/lambda/${var.name}-phones"
+  retention_in_days = 14
+}
+
+resource "aws_lambda_function_url" "phones" {
+  function_name      = aws_lambda_function.phones.function_name
+  authorization_type = "NONE"
 }
