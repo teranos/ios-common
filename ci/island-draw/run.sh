@@ -206,7 +206,7 @@ ls seen
 # 「[Fable 5.2] pixel (same.swift): the part of the screen inside the expanded island, and inside the lock screen's」
 # 「[Fable 5.2] card. Every one is compared before the draw fails, so one run says all that differ.」
 differs=0
-for name in sentry four-1 four-2 four-3 four-4 choice; do
+for name in sentry four-1 four-2 four-3 four-4 choice text; do
   swift same.swift "agreed/expanded-$name.png" "seen/expanded-$name.png" 95 93 || differs=1
 done
 # 「[Fable 5.2] The lock screen's card is the system's material over the wallpaper, and no two runs draw it the」
@@ -220,4 +220,6 @@ swift same.swift agreed/lock-sentry.png seen/shade.png 90 1947 16 || differs=1
 # 「[Opus 5.5] A Choice, lit: agreed/lock-choice.png is run 50335053278's, agreed/expanded-choice.png run」
 # 「[Opus 5.5] 50323646760's, each held to the picture locked in (https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm).」
 swift same.swift agreed/lock-choice.png seen/lock-choice.png 90 2052 16 || differs=1
+# 「[Opus 5.5] And Text, of run 50342619399 (https://claude.ai/artifact/99JgqcjhWHfVd7CfVnH8t2).」
+swift same.swift agreed/lock-text.png seen/lock-text.png 90 1956 16 || differs=1
 test "$differs" -eq 0
