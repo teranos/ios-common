@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -57,13 +58,60 @@ func (d dynamo) scan(ctx context.Context, filter string, values map[string]types
 	return found, nil
 }
 
+func (d dynamo) spend(ctx context.Context, id string, until int64) (bool, error) {
+	item, err := attributevalue.MarshalMap(&activity{ID: id, Ended: true, Expires: until})
+	if err != nil {
+		return false, err
+	}
+	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(d.table), Item: item, ConditionExpression: aws.String("attribute_not_exists(id)"),
+	})
+	var taken *types.ConditionalCheckFailedException
+	if errors.As(err, &taken) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (d dynamo) keepToken(ctx context.Context, id, phone, start, token string) (bool, error) {
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                aws.String(d.table),
+		Key:                      map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:         aws.String("SET #token = :token, sent = :sent"),
+		ConditionExpression:      aws.String("phone = :phone AND #start = :start"),
+		ExpressionAttributeNames: map[string]string{"#token": "token", "#start": "start"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":token": &types.AttributeValueMemberS{Value: token}, ":phone": &types.AttributeValueMemberS{Value: phone}, ":start": &types.AttributeValueMemberS{Value: start},
+			":sent": &types.AttributeValueMemberBOOL{Value: true},
+		},
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func number(n int64) types.AttributeValue {
 	return &types.AttributeValueMemberN{Value: fmt.Sprint(n)}
 }
 
-func (d dynamo) active(ctx context.Context, phone string, since int64) (int, error) {
-	found, err := d.scan(ctx, "phone = :phone AND ended = :no AND started > :since", map[string]types.AttributeValue{
+func (d dynamo) markSent(ctx context.Context, id, start string) error {
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 aws.String(d.table),
+		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:          aws.String("SET sent = :sent"),
+		ConditionExpression:       aws.String("#start = :start"),
+		ExpressionAttributeNames:  map[string]string{"#start": "start"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{":sent": &types.AttributeValueMemberBOOL{Value: true}, ":start": &types.AttributeValueMemberS{Value: start}},
+	})
+	return err
+}
+
+func (d dynamo) active(ctx context.Context, phone string, since, untold int64) (int, error) {
+	found, err := d.scan(ctx, "phone = :phone AND ended = :no AND started > :since AND (sent = :yes OR started > :untold)", map[string]types.AttributeValue{
 		":phone": &types.AttributeValueMemberS{Value: phone}, ":no": &types.AttributeValueMemberBOOL{Value: false}, ":since": number(since),
+		":yes": &types.AttributeValueMemberBOOL{Value: true}, ":untold": number(untold),
 	})
 	return len(found), err
 }

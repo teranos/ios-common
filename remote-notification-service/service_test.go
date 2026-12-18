@@ -32,10 +32,35 @@ func (k kept) put(_ context.Context, a *activity) error {
 	return nil
 }
 
-func (k kept) active(_ context.Context, phone string, since int64) (int, error) {
+func (k kept) spend(_ context.Context, id string, until int64) (bool, error) {
+	if _, taken := k[id]; taken {
+		return false, nil
+	}
+	k[id] = &activity{ID: id, Ended: true, Expires: until}
+	return true, nil
+}
+
+func (k kept) keepToken(_ context.Context, id, phone, start, token string) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Phone != phone || a.Start != start {
+		return false, nil
+	}
+	a.Token = token
+	a.Sent = true
+	return true, nil
+}
+
+func (k kept) markSent(_ context.Context, id, start string) error {
+	if a, ok := k[id]; ok && a.Start == start {
+		a.Sent = true
+	}
+	return nil
+}
+
+func (k kept) active(_ context.Context, phone string, since, untold int64) (int, error) {
 	n := 0
 	for _, a := range k {
-		if a.Phone == phone && !a.Ended && a.Started > since {
+		if a.Phone == phone && !a.Ended && a.Started > since && (a.Sent || a.Started > untold) {
 			n++
 		}
 	}
@@ -56,10 +81,15 @@ func (k kept) overdue(_ context.Context, before int64) ([]*activity, error) {
 type apple struct {
 	told []told
 	no   *refused
+	// 「[Opus 5.5] seen runs as Apple is told, to look at what is kept at that moment.」
+	seen func()
 }
 
 func (a *apple) send(_ context.Context, t told) (string, error) {
 	a.told = append(a.told, t)
+	if a.seen != nil {
+		a.seen()
+	}
 	if a.no != nil {
 		return "", a.no
 	}
@@ -251,5 +281,106 @@ func TestAnAnswerAppleRefusesIsItsOwn(t *testing.T) {
 	no, ok := err.(*refused)
 	if !ok || !no.Gone || no.Reason != "Unregistered" {
 		t.Fatalf("answered %v", err)
+	}
+}
+
+// 「[Opus 5.5] With the phone's own token kept here, a caller names the phone and holds no token of Apple's.」
+func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
+	s, k, a := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	ctx := context.Background()
+	asked := start("garden")
+	asked.Token = ""
+	if said := s.ask(ctx, "caller", asked); said.Status != http.StatusNotFound || len(a.told) != 0 {
+		t.Fatalf("before the phone said its token: answered %+v, Apple told %d times", said, len(a.told))
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Token: "push-to-start"}); said.Status != http.StatusOK {
+		t.Fatalf("the phone was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", asked); said.Status != http.StatusOK {
+		t.Fatalf("answered %+v", said)
+	}
+	if len(a.told) != 1 || a.told[0].Token != "push-to-start" || string(a.told[0].Attributes) != `{"activity":"caller/garden#`+k["caller/garden"].Start+`"}` || len(k["caller/garden"].Start) != 16 {
+		t.Fatalf("Apple was told %+v", a.told)
+	}
+	quiet := update("garden")
+	quiet.Token = ""
+	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusConflict || len(a.told) != 1 {
+		t.Fatalf("before the phone said the activity's token: answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "other", Activity: "caller/garden#" + k["caller/garden"].Start, Token: "its-own"}); said.Status != http.StatusNotFound {
+		t.Fatalf("another phone was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden#0000000000000000", Token: "its-own"}); said.Status != http.StatusNotFound {
+		t.Fatalf("a token of an earlier start was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden#" + k["caller/garden"].Start, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the phone was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusOK || a.told[1].Token != "its-own" {
+		t.Fatalf("answered %+v, Apple told %+v", said, a.told)
+	}
+	if n, _ := k.active(ctx, "phone", 0, 0); n != 1 {
+		t.Fatalf("the phone's own token is counted as an activity: %d", n)
+	}
+}
+
+func TestAPhonesSecretSpeaksForThatPhoneOnly(t *testing.T) {
+	if PhoneSecret("door", "operator") == PhoneSecret("door", "other") || PhoneSecret("door", "operator") != PhoneSecret("door", "operator") {
+		t.Fatal("a phone's secret is not its own")
+	}
+}
+
+func TestAStartIsKeptBeforeAppleIsTold(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return time.Unix(1800000000, 0) }}
+	start := asked{Activity: "garden", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	a.seen = func() {
+		got := k["caller/garden"]
+		if got == nil || got.Ended || got.Start == "" || got.Phone != "phone" {
+			t.Fatalf("as Apple was told, the start kept was %+v", got)
+		}
+		if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden#" + got.Start, Token: "its-own"}); said.Status != http.StatusOK {
+			t.Fatalf("the phone's token for the start being told was answered %+v", said)
+		}
+	}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	if k["caller/garden"].Token != "its-own" {
+		t.Fatalf("the token the phone gave during the start was not kept: %+v", k["caller/garden"])
+	}
+	a.seen = nil
+	a.no = &refused{Status: 400, Reason: "BadDeviceToken"}
+	if said := s.ask(ctx, "caller", asked{Activity: "orchard", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusBadGateway {
+		t.Fatalf("a start Apple refused was answered %+v", said)
+	}
+	if !k["caller/orchard"].Ended {
+		t.Fatalf("a start Apple refused is kept going: %+v", k["caller/orchard"])
+	}
+}
+
+func TestAStartNeverSentFreesItsNameOnceUntoldHasPassed(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: &apple{}, rules: rules{MaxHours: 8, MaxActive: 1, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "garden", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	// 「[Opus 5.5] As a run cut off between keeping the start and Apple's answer leaves it.」
+	k["caller/garden"] = &activity{ID: "caller/garden", Caller: "caller", Phone: "phone", Started: now.Unix(), Start: "cut0ff00cut0ff00", Expires: now.Add(24 * time.Hour).Unix()}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusConflict {
+		t.Fatalf("a start being sent was taken over: %+v", said)
+	}
+	now = now.Add(untold)
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("a start never sent still holds its name: %+v", said)
+	}
+	if got := k["caller/garden"]; !got.Sent || got.Start == "cut0ff00cut0ff00" {
+		t.Fatalf("the new start is kept as %+v", got)
+	}
+	now = now.Add(untold)
+	if said := s.ask(ctx, "caller", asked{Activity: "orchard", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusTooManyRequests {
+		t.Fatalf("a start that was sent is not counted going: %+v", said)
 	}
 }

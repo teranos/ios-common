@@ -35,7 +35,7 @@ variable "team_id" {
 
 variable "callers" {
   type        = list(string)
-  description = "The IAM role ARNs that may call the service."
+  description = "The did:keys whose dq signature lets a request in."
 }
 
 variable "max_hours" {

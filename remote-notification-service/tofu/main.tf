@@ -2,7 +2,11 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = ">= 6.0"
+      version = ">= 6.28.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = ">= 3.0"
     }
   }
 }
@@ -81,15 +85,15 @@ data "aws_kms_alias" "ssm" {
 data "aws_iam_policy_document" "service" {
   statement {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-    resources = ["${aws_cloudwatch_log_group.logs.arn}:*"]
+    resources = ["${aws_cloudwatch_log_group.logs.arn}:*", "${aws_cloudwatch_log_group.phones.arn}:*"]
   }
   statement {
-    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Scan"]
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Scan"]
     resources = [aws_dynamodb_table.activities.arn]
   }
   statement {
     actions   = ["ssm:GetParameter"]
-    resources = [local.key_parameter_arn]
+    resources = [local.key_parameter_arn, aws_ssm_parameter.phones.arn]
   }
   statement {
     actions   = ["kms:Decrypt"]
@@ -112,7 +116,7 @@ resource "aws_lambda_function" "service" {
   filename         = local.zip
   source_code_hash = terraform_data.build.output
   memory_size      = 128
-  timeout          = 1
+  timeout          = 10
 
   environment {
     variables = {
@@ -125,33 +129,33 @@ resource "aws_lambda_function" "service" {
       MAX_HOURS           = var.max_hours
       MAX_ACTIVE          = var.max_active
       MAX_URGENT_PER_HOUR = var.max_urgent_per_hour
+      CALLERS             = join(",", var.callers)
     }
   }
 
   depends_on = [aws_cloudwatch_log_group.logs, aws_iam_role_policy.service]
 }
 
-# 「[Opus 5.5] A caller is known by AWS's own signature on its request: there is no secret of this service's to keep.」
+# 「[Opus 5.5] A caller is known by the signature dq puts on its request, which the service checks itself.」
 resource "aws_lambda_function_url" "service" {
   function_name      = aws_lambda_function.service.function_name
-  authorization_type = "AWS_IAM"
+  authorization_type = "NONE"
 }
 
-resource "aws_lambda_permission" "caller_url" {
-  for_each               = toset(var.callers)
-  statement_id           = "url-${substr(sha256(each.value), 0, 16)}"
+resource "aws_lambda_permission" "url" {
+  statement_id           = "url-open-to-signed-callers"
   action                 = "lambda:InvokeFunctionUrl"
   function_name          = aws_lambda_function.service.function_name
-  principal              = each.value
-  function_url_auth_type = "AWS_IAM"
+  principal              = "*"
+  function_url_auth_type = "NONE"
 }
 
-resource "aws_lambda_permission" "caller_invoke" {
-  for_each      = toset(var.callers)
-  statement_id  = "invoke-${substr(sha256(each.value), 0, 16)}"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.service.function_name
-  principal     = each.value
+resource "aws_lambda_permission" "url_invoke" {
+  statement_id             = "invoke-through-the-url"
+  action                   = "lambda:InvokeFunction"
+  function_name            = aws_lambda_function.service.function_name
+  principal                = "*"
+  invoked_via_function_url = true
 }
 
 data "aws_iam_policy_document" "scheduler_assumes" {
@@ -195,4 +199,48 @@ resource "aws_scheduler_schedule" "minute" {
       maximum_retry_attempts = 0
     }
   }
+}
+
+# 「[Opus 5.5] The phones' door: the same program, started with the phones' secret, at a URL a phone reaches without AWS's」
+# 「[Opus 5.5] signature. A phone gives it its tokens, so a caller never holds one, and nothing else is in the way.」
+resource "random_password" "phones" {
+  length  = 48
+  special = false
+}
+
+resource "aws_ssm_parameter" "phones" {
+  name  = "/${var.name}/phones-secret"
+  type  = "SecureString"
+  value = random_password.phones.result
+}
+
+resource "aws_lambda_function" "phones" {
+  function_name    = "${var.name}-phones"
+  role             = aws_iam_role.service.arn
+  runtime          = "provided.al2023"
+  architectures    = ["arm64"]
+  handler          = "bootstrap"
+  filename         = local.zip
+  source_code_hash = terraform_data.build.output
+  memory_size      = 128
+  timeout          = 10
+
+  environment {
+    variables = {
+      TABLE                  = aws_dynamodb_table.activities.name
+      PHONE_SECRET_PARAMETER = aws_ssm_parameter.phones.name
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.phones, aws_iam_role_policy.service]
+}
+
+resource "aws_cloudwatch_log_group" "phones" {
+  name              = "/aws/lambda/${var.name}-phones"
+  retention_in_days = 14
+}
+
+resource "aws_lambda_function_url" "phones" {
+  function_name      = aws_lambda_function.phones.function_name
+  authorization_type = "NONE"
 }

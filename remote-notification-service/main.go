@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
@@ -23,6 +25,7 @@ import (
 // 「[Opus 5.5] its hours. Each is done in one pass and returns: nothing here waits.」
 type invoked struct {
 	RequestContext *events.LambdaFunctionURLRequestContext `json:"requestContext"`
+	Headers        map[string]string                       `json:"headers"`
 	Body           string                                  `json:"body"`
 	IsBase64       bool                                    `json:"isBase64Encoded"`
 	End            string                                  `json:"end"`
@@ -36,10 +39,6 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 		return nil, s.endOverdue(ctx)
 	}
 	said := answer{Status: http.StatusBadRequest}
-	caller := ""
-	if in.RequestContext.Authorizer != nil && in.RequestContext.Authorizer.IAM != nil {
-		caller = in.RequestContext.Authorizer.IAM.UserARN
-	}
 	body := []byte(in.Body)
 	if in.IsBase64 {
 		decoded, err := base64.StdEncoding.DecodeString(in.Body)
@@ -49,10 +48,26 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 		}
 		body = decoded
 	}
+	if s.phones != "" {
+		var h heard
+		switch {
+		case json.Unmarshal(body, &h) != nil:
+			said = refuse(http.StatusBadRequest, "the body is no JSON object of what the phone says")
+		case subtle.ConstantTimeCompare([]byte(in.Headers["authorization"]), []byte("Bearer "+PhoneSecret(s.phones, h.Phone))) != 1:
+			said = refuse(http.StatusForbidden, "a phone is known by the secret it was given, and this has none or another")
+		default:
+			said = s.hear(ctx, h)
+		}
+		if said.Status != http.StatusOK {
+			log.Printf("refused the phone %s %s: %d %s", h.Phone, h.Activity, said.Status, said.Why)
+		}
+		return reply(said), nil
+	}
 	var a asked
+	caller, unknown := s.signer(ctx, in.Headers["authorization"], "https://"+in.RequestContext.DomainName)
 	switch {
-	case caller == "":
-		said = refuse(http.StatusForbidden, "a caller is known by AWS's signature, and this has none")
+	case unknown != nil:
+		said = refuse(http.StatusForbidden, "%v", unknown)
 	case json.Unmarshal(body, &a) != nil:
 		said = refuse(http.StatusBadRequest, "the body is no JSON object of what Apple is to be told")
 	default:
@@ -91,6 +106,17 @@ func main() {
 	if err != nil {
 		log.Fatalf("AWS's configuration was not loaded: %v", err)
 	}
+	store := dynamo{db: dynamodb.NewFromConfig(cfg), table: need("TABLE")}
+	// 「[Opus 5.5] The phone's door is this same program, started with the phones' secret: it hears phones, and sends nothing.」
+	if name := os.Getenv("PHONE_SECRET_PARAMETER"); name != "" {
+		secret, err := ssm.NewFromConfig(cfg).GetParameter(ctx, &ssm.GetParameterInput{Name: aws.String(name), WithDecryption: aws.Bool(true)})
+		if err != nil {
+			log.Fatalf("the phones' secret was not read: %v", err)
+		}
+		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value)}
+		lambda.Start(s.handle)
+		return
+	}
 	// 「[Opus 5.5] The key is read once, when this instance starts: each read is a decryption.」
 	key, err := ssm.NewFromConfig(cfg).GetParameter(ctx, &ssm.GetParameterInput{Name: aws.String(need("KEY_PARAMETER")), WithDecryption: aws.Bool(true)})
 	if err != nil {
@@ -105,10 +131,11 @@ func main() {
 		log.Fatal(err)
 	}
 	s := &service{
-		rules: rules{MaxHours: atLeastOne("MAX_HOURS"), MaxActive: atLeastOne("MAX_ACTIVE"), MaxUrgentPerHour: atLeastOne("MAX_URGENT_PER_HOUR")},
-		store: dynamo{db: dynamodb.NewFromConfig(cfg), table: need("TABLE")},
-		apple: apple,
-		now:   time.Now,
+		rules:   rules{MaxHours: atLeastOne("MAX_HOURS"), MaxActive: atLeastOne("MAX_ACTIVE"), MaxUrgentPerHour: atLeastOne("MAX_URGENT_PER_HOUR")},
+		store:   store,
+		callers: strings.Split(need("CALLERS"), ","),
+		apple:   apple,
+		now:     time.Now,
 	}
 	lambda.Start(s.handle)
 }
