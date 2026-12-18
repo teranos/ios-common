@@ -94,7 +94,16 @@ final class Lock: XCTestCase {
       break
     }
     print("LOCKED FOR THE CHOICE")
-    sleep(60)
+    sleep(10)
+    let kept = URL(fileURLWithPath: "/tmp/island-locked")
+    try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
+    try XCUIScreen.main.screenshot().pngRepresentation.write(to: kept.appendingPathComponent("lock-choice-asleep.png"))
+    // 「[Opus 5.5] The lock button lights a sleeping lock screen, which is how a person sees it.」
+    XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+    for at in 1...8 {
+      sleep(1)
+      try XCUIScreen.main.screenshot().pngRepresentation.write(to: kept.appendingPathComponent("lock-choice-lit-\(at).png"))
+    }
   }
 
   // "This version I accept."
