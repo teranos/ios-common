@@ -58,8 +58,8 @@ enum ServiceTokens {
       while true {
         // 「[Opus 5.5] Every token owed, and the worker done when there is none, in one turn: a token handed」
         // 「[Opus 5.5] meanwhile is either seen here or starts a worker of its own. A wake-up from here on is kept.」
-        let owed: [(String, String)] = turn.sync {
-          let all = newest.filter { taken[$0.key] != $0.value }.map { ($0.key, $0.value) }
+        let owed: [String] = turn.sync {
+          let all = newest.filter { taken[$0.key] != $0.value }.map { $0.key }
           if all.isEmpty {
             handing = false
             refused = 0
@@ -70,7 +70,9 @@ enum ServiceTokens {
         if owed.isEmpty { return }
         // 「[Opus 5.5] Each is asked once a pass, so one the service keeps refusing never holds up the others.」
         var anyRefused = false
-        for (key, token) in owed {
+        for key in owed {
+          // 「[Opus 5.5] The token is read as it is handed, so one Apple replaced during this pass is never sent.」
+          guard let token: String = turn.sync(execute: { newest[key] }), turn.sync(execute: { taken[key] != token }) else { continue }
           var body: [String: String] = ["phone": door.phone, "token": token]
           if !key.isEmpty { body["activity"] = key }
           switch await said(body, to: door) {
