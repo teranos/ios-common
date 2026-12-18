@@ -35,6 +35,8 @@ type store interface {
 	put(ctx context.Context, a *activity) error
 	active(ctx context.Context, phone string, since int64) (int, error)
 	overdue(ctx context.Context, before int64) ([]*activity, error)
+	// 「[Opus 5.5] spend keeps id until the moment given, and answers whether it was not kept already.」
+	spend(ctx context.Context, id string, until int64) (bool, error)
 }
 
 type sender interface {
@@ -48,6 +50,8 @@ type service struct {
 	now   func() time.Time
 	// 「[Opus 5.5] phones is the secret a phone gives at the phone's door. Set, this run is that door and nothing else.」
 	phones string
+	// 「[Opus 5.5] callers are the did:keys whose signature lets a request in.」
+	callers []string
 }
 
 // 「[Opus 5.5] asked is what a caller says: which of its activities, on which phone, and what Apple is to be told.」

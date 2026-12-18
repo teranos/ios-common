@@ -129,33 +129,17 @@ resource "aws_lambda_function" "service" {
       MAX_HOURS           = var.max_hours
       MAX_ACTIVE          = var.max_active
       MAX_URGENT_PER_HOUR = var.max_urgent_per_hour
+      CALLERS             = join(",", var.callers)
     }
   }
 
   depends_on = [aws_cloudwatch_log_group.logs, aws_iam_role_policy.service]
 }
 
-# 「[Opus 5.5] A caller is known by AWS's own signature on its request: there is no secret of this service's to keep.」
+# 「[Opus 5.5] A caller is known by the signature dq puts on its request, which the service checks itself.」
 resource "aws_lambda_function_url" "service" {
   function_name      = aws_lambda_function.service.function_name
-  authorization_type = "AWS_IAM"
-}
-
-resource "aws_lambda_permission" "caller_url" {
-  for_each               = toset(var.callers)
-  statement_id           = "url-${substr(sha256(each.value), 0, 16)}"
-  action                 = "lambda:InvokeFunctionUrl"
-  function_name          = aws_lambda_function.service.function_name
-  principal              = each.value
-  function_url_auth_type = "AWS_IAM"
-}
-
-resource "aws_lambda_permission" "caller_invoke" {
-  for_each      = toset(var.callers)
-  statement_id  = "invoke-${substr(sha256(each.value), 0, 16)}"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.service.function_name
-  principal     = each.value
+  authorization_type = "NONE"
 }
 
 data "aws_iam_policy_document" "scheduler_assumes" {

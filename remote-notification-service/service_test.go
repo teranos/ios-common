@@ -32,6 +32,14 @@ func (k kept) put(_ context.Context, a *activity) error {
 	return nil
 }
 
+func (k kept) spend(_ context.Context, id string, until int64) (bool, error) {
+	if _, taken := k[id]; taken {
+		return false, nil
+	}
+	k[id] = &activity{ID: id, Ended: true, Expires: until}
+	return true, nil
+}
+
 func (k kept) active(_ context.Context, phone string, since int64) (int, error) {
 	n := 0
 	for _, a := range k {

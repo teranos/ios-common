@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -55,6 +56,21 @@ func (d dynamo) scan(ctx context.Context, filter string, values map[string]types
 		found = append(found, some...)
 	}
 	return found, nil
+}
+
+func (d dynamo) spend(ctx context.Context, id string, until int64) (bool, error) {
+	item, err := attributevalue.MarshalMap(&activity{ID: id, Ended: true, Expires: until})
+	if err != nil {
+		return false, err
+	}
+	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(d.table), Item: item, ConditionExpression: aws.String("attribute_not_exists(id)"),
+	})
+	var taken *types.ConditionalCheckFailedException
+	if errors.As(err, &taken) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func number(n int64) types.AttributeValue {

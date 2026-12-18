@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
@@ -38,10 +39,6 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 		return nil, s.endOverdue(ctx)
 	}
 	said := answer{Status: http.StatusBadRequest}
-	caller := ""
-	if in.RequestContext.Authorizer != nil && in.RequestContext.Authorizer.IAM != nil {
-		caller = in.RequestContext.Authorizer.IAM.UserARN
-	}
 	body := []byte(in.Body)
 	if in.IsBase64 {
 		decoded, err := base64.StdEncoding.DecodeString(in.Body)
@@ -67,9 +64,10 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 		return reply(said), nil
 	}
 	var a asked
+	caller, unknown := s.signer(ctx, in.Headers["authorization"], "https://"+in.RequestContext.DomainName)
 	switch {
-	case caller == "":
-		said = refuse(http.StatusForbidden, "a caller is known by AWS's signature, and this has none")
+	case unknown != nil:
+		said = refuse(http.StatusForbidden, "%v", unknown)
 	case json.Unmarshal(body, &a) != nil:
 		said = refuse(http.StatusBadRequest, "the body is no JSON object of what Apple is to be told")
 	default:
@@ -133,10 +131,11 @@ func main() {
 		log.Fatal(err)
 	}
 	s := &service{
-		rules: rules{MaxHours: atLeastOne("MAX_HOURS"), MaxActive: atLeastOne("MAX_ACTIVE"), MaxUrgentPerHour: atLeastOne("MAX_URGENT_PER_HOUR")},
-		store: store,
-		apple: apple,
-		now:   time.Now,
+		rules:   rules{MaxHours: atLeastOne("MAX_HOURS"), MaxActive: atLeastOne("MAX_ACTIVE"), MaxUrgentPerHour: atLeastOne("MAX_URGENT_PER_HOUR")},
+		store:   store,
+		callers: strings.Split(need("CALLERS"), ","),
+		apple:   apple,
+		now:     time.Now,
 	}
 	lambda.Start(s.handle)
 }
