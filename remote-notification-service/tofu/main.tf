@@ -12,6 +12,27 @@ data "aws_caller_identity" "here" {}
 
 locals {
   key_parameter_arn = "arn:aws:ssm:${data.aws_region.here.region}:${data.aws_caller_identity.here.account_id}:parameter/${trimprefix(var.key_parameter, "/")}"
+  source            = "${path.module}/.."
+  zip               = "${path.module}/build/${var.name}.zip"
+  source_hash = sha256(join("", [
+    for f in sort(concat(tolist(fileset(local.source, "*.go")), ["go.mod", "go.sum"])) : filesha256("${local.source}/${f}")
+  ]))
+}
+
+# 「[Opus 5.5] The Lambda is built from the source this module came with, where it is applied: Go is all it takes.」
+resource "terraform_data" "build" {
+  triggers_replace = local.source_hash
+  input            = local.source_hash
+
+  provisioner "local-exec" {
+    working_dir = local.source
+    environment = {
+      GOOS        = "linux"
+      GOARCH      = "arm64"
+      CGO_ENABLED = "0"
+    }
+    command = "mkdir -p tofu/build && go build -trimpath -tags lambda.norpc -ldflags=-s -o tofu/build/bootstrap . && rm -f tofu/build/${var.name}.zip && zip -q -j -X tofu/build/${var.name}.zip tofu/build/bootstrap"
+  }
 }
 
 # 「[Opus 5.5] Fixed capacity within DynamoDB's always-free 25 reads and 25 writes: the per-request mode has no free part.」
@@ -88,8 +109,8 @@ resource "aws_lambda_function" "service" {
   runtime          = "provided.al2023"
   architectures    = ["arm64"]
   handler          = "bootstrap"
-  filename         = var.zip
-  source_code_hash = filebase64sha256(var.zip)
+  filename         = local.zip
+  source_code_hash = terraform_data.build.output
   memory_size      = 128
   timeout          = 1
 

@@ -3,11 +3,6 @@ variable "name" {
   default = "remote-notification-service"
 }
 
-variable "zip" {
-  type        = string
-  description = "The built bootstrap.zip: make bootstrap.zip in remote-notification-service."
-}
-
 variable "bundle_id" {
   type        = string
   description = "The app's bundle id. Apple's topic is it with .push-type.liveactivity after it."
