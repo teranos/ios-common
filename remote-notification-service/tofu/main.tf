@@ -142,6 +142,22 @@ resource "aws_lambda_function_url" "service" {
   authorization_type = "NONE"
 }
 
+resource "aws_lambda_permission" "url" {
+  statement_id           = "url-open-to-signed-callers"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.service.function_name
+  principal              = "*"
+  function_url_auth_type = "NONE"
+}
+
+resource "aws_lambda_permission" "url_invoke" {
+  statement_id             = "invoke-through-the-url"
+  action                   = "lambda:InvokeFunction"
+  function_name            = aws_lambda_function.service.function_name
+  principal                = "*"
+  invoked_via_function_url = true
+}
+
 data "aws_iam_policy_document" "scheduler_assumes" {
   statement {
     actions = ["sts:AssumeRole"]
