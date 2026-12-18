@@ -1,0 +1,4 @@
+bootstrap
+bootstrap.zip
+tofu/.terraform/
+tofu/.terraform.lock.hcl

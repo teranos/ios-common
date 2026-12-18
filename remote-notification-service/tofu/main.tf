@@ -1,0 +1,177 @@
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 6.0"
+    }
+  }
+}
+
+data "aws_region" "here" {}
+data "aws_caller_identity" "here" {}
+
+locals {
+  key_parameter_arn = "arn:aws:ssm:${data.aws_region.here.region}:${data.aws_caller_identity.here.account_id}:parameter/${trimprefix(var.key_parameter, "/")}"
+}
+
+# 「[Opus 5.5] Fixed capacity within DynamoDB's always-free 25 reads and 25 writes: the per-request mode has no free part.」
+resource "aws_dynamodb_table" "activities" {
+  name           = var.name
+  billing_mode   = "PROVISIONED"
+  read_capacity  = var.read_capacity
+  write_capacity = var.write_capacity
+  hash_key       = "id"
+
+  attribute {
+    name = "id"
+    type = "S"
+  }
+
+  ttl {
+    attribute_name = "expires"
+    enabled        = true
+  }
+}
+
+resource "aws_cloudwatch_log_group" "logs" {
+  name              = "/aws/lambda/${var.name}"
+  retention_in_days = 14
+}
+
+data "aws_iam_policy_document" "lambda_assumes" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "service" {
+  name               = var.name
+  assume_role_policy = data.aws_iam_policy_document.lambda_assumes.json
+}
+
+data "aws_kms_alias" "ssm" {
+  name = "alias/aws/ssm"
+}
+
+data "aws_iam_policy_document" "service" {
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.logs.arn}:*"]
+  }
+  statement {
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Scan"]
+    resources = [aws_dynamodb_table.activities.arn]
+  }
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = [local.key_parameter_arn]
+  }
+  statement {
+    actions   = ["kms:Decrypt"]
+    resources = [data.aws_kms_alias.ssm.target_key_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "service" {
+  role   = aws_iam_role.service.id
+  policy = data.aws_iam_policy_document.service.json
+}
+
+# 「[Opus 5.5] A run has one second: its whole job is to be done well under it.」
+resource "aws_lambda_function" "service" {
+  function_name    = var.name
+  role             = aws_iam_role.service.arn
+  runtime          = "provided.al2023"
+  architectures    = ["arm64"]
+  handler          = "bootstrap"
+  filename         = var.zip
+  source_code_hash = filebase64sha256(var.zip)
+  memory_size      = 128
+  timeout          = 1
+
+  environment {
+    variables = {
+      TABLE               = aws_dynamodb_table.activities.name
+      BUNDLE_ID           = var.bundle_id
+      APNS_HOST           = var.apns_host
+      KEY_PARAMETER       = var.key_parameter
+      KEY_ID              = var.key_id
+      TEAM_ID             = var.team_id
+      MAX_HOURS           = var.max_hours
+      MAX_ACTIVE          = var.max_active
+      MAX_URGENT_PER_HOUR = var.max_urgent_per_hour
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.logs, aws_iam_role_policy.service]
+}
+
+# 「[Opus 5.5] A caller is known by AWS's own signature on its request: there is no secret of this service's to keep.」
+resource "aws_lambda_function_url" "service" {
+  function_name      = aws_lambda_function.service.function_name
+  authorization_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "caller_url" {
+  for_each               = toset(var.callers)
+  statement_id           = "url-${substr(sha256(each.value), 0, 16)}"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.service.function_name
+  principal              = each.value
+  function_url_auth_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "caller_invoke" {
+  for_each      = toset(var.callers)
+  statement_id  = "invoke-${substr(sha256(each.value), 0, 16)}"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.service.function_name
+  principal     = each.value
+}
+
+data "aws_iam_policy_document" "scheduler_assumes" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["scheduler.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "minute" {
+  name               = "${var.name}-minute"
+  assume_role_policy = data.aws_iam_policy_document.scheduler_assumes.json
+}
+
+resource "aws_iam_role_policy" "minute" {
+  role = aws_iam_role.minute.id
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Action = "lambda:InvokeFunction", Resource = aws_lambda_function.service.arn }]
+  })
+}
+
+# 「[Opus 5.5] Once a minute, what is past its hours is ended.」
+resource "aws_scheduler_schedule" "minute" {
+  name                = "${var.name}-minute"
+  schedule_expression = "rate(1 minute)"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = aws_lambda_function.service.arn
+    role_arn = aws_iam_role.minute.arn
+    input    = jsonencode({ end = "overdue" })
+
+    retry_policy {
+      maximum_retry_attempts = 0
+    }
+  }
+}
