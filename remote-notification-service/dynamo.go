@@ -73,6 +73,24 @@ func (d dynamo) spend(ctx context.Context, id string, until int64) (bool, error)
 	return err == nil, err
 }
 
+func (d dynamo) keepToken(ctx context.Context, id, phone string, started int64, token string) (bool, error) {
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                aws.String(d.table),
+		Key:                      map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:         aws.String("SET #token = :token"),
+		ConditionExpression:      aws.String("phone = :phone AND started = :started"),
+		ExpressionAttributeNames: map[string]string{"#token": "token"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":token": &types.AttributeValueMemberS{Value: token}, ":phone": &types.AttributeValueMemberS{Value: phone}, ":started": number(started),
+		},
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func number(n int64) types.AttributeValue {
 	return &types.AttributeValueMemberN{Value: fmt.Sprint(n)}
 }

@@ -2,7 +2,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = ">= 6.0"
+      version = ">= 6.28.0"
     }
     random = {
       source  = "hashicorp/random"
@@ -85,10 +85,10 @@ data "aws_kms_alias" "ssm" {
 data "aws_iam_policy_document" "service" {
   statement {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-    resources = ["${aws_cloudwatch_log_group.logs.arn}:*"]
+    resources = ["${aws_cloudwatch_log_group.logs.arn}:*", "${aws_cloudwatch_log_group.phones.arn}:*"]
   }
   statement {
-    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Scan"]
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Scan"]
     resources = [aws_dynamodb_table.activities.arn]
   }
   statement {

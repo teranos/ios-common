@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -37,6 +39,9 @@ type store interface {
 	overdue(ctx context.Context, before int64) ([]*activity, error)
 	// 「[Opus 5.5] spend keeps id until the moment given, and answers whether it was not kept already.」
 	spend(ctx context.Context, id string, until int64) (bool, error)
+	// 「[Opus 5.5] keepToken sets only the token of the activity id, and only while it is the start on phone at started:」
+	// 「[Opus 5.5] it answers whether it was that start. Nothing else of the activity is written.」
+	keepToken(ctx context.Context, id, phone string, started int64, token string) (bool, error)
 }
 
 type sender interface {
@@ -100,7 +105,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	now := s.now()
 	id := a.Caller(caller)
 	if a.Event == eventStart {
-		named, err := withActivity(a.Attributes, id)
+		named, err := withActivity(a.Attributes, fmt.Sprintf("%s#%d", id, now.Unix()))
 		if err != nil {
 			return refuse(http.StatusBadRequest, "a Live Activity's attributes are a JSON object, and these are not: %v", err)
 		}
@@ -264,16 +269,19 @@ func (s *service) hear(ctx context.Context, h heard) answer {
 		}
 		return answer{Status: http.StatusOK}
 	}
-	kept, err := s.store.get(ctx, h.Activity)
+	// 「[Opus 5.5] The name the service gave the start: the activity and the second it started, so a token of an」
+	// 「[Opus 5.5] earlier start under the same name is never taken as the one now going.」
+	at := strings.LastIndex(h.Activity, "#")
+	started, err := strconv.ParseInt(h.Activity[at+1:], 10, 64)
+	if at < 0 || err != nil {
+		return refuse(http.StatusBadRequest, "%s is no name the service gave a start", h.Activity)
+	}
+	was, err := s.store.keepToken(ctx, h.Activity[:at], h.Phone, started, h.Token)
 	switch {
 	case err != nil:
-		return refuse(http.StatusInternalServerError, "the activity was not read: %v", err)
-	case kept == nil || kept.Phone != h.Phone:
-		return refuse(http.StatusNotFound, "%s was never started on %s here", h.Activity, h.Phone)
-	}
-	kept.Token = h.Token
-	if err := s.store.put(ctx, kept); err != nil {
 		return refuse(http.StatusInternalServerError, "the activity's token was not kept: %v", err)
+	case !was:
+		return refuse(http.StatusNotFound, "%s is not the start going on %s here", h.Activity, h.Phone)
 	}
 	return answer{Status: http.StatusOK}
 }

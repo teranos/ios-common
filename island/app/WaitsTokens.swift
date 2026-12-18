@@ -92,6 +92,7 @@ final class WaitsTokens: NSObject {
     ) { _ in
       // In front again: asked at once, whatever was being waited for.
       turn.sync { refused = 0 }
+      ServiceTokens.again()
       Task { await handAll() }
     }
   }

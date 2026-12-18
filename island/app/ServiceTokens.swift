@@ -22,29 +22,58 @@ enum ServiceTokens {
   }()
 
   private static let turn = DispatchQueue(label: "service.tokens")
-  // 「[Opus 5.5] What the service took, by what it is of: the phone's own under the empty name, an activity's under its own.」
+  // 「[Opus 5.5] By what it is of, the phone's own under the empty name and an activity's under its own: the newest」
+  // 「[Opus 5.5] token Apple gave, and the one the service took. Only the newest is ever handed.」
+  private static var newest: [String: String] = [:]
   private static var taken: [String: String] = [:]
+  // 「[Opus 5.5] One hand-over at a time, so an older token is never handed after a newer one.」
+  private static var handing = false
+  private static var refused = 0
 
   /// 「[Opus 5.5] Hands token to the service: the phone's own where activity is nil, else the token of that activity, by」
-  /// 「[Opus 5.5] the name the service gave it. One the service took already is not handed again.」
+  /// 「[Opus 5.5] the name the service gave it.」
   static func hand(token: String, activity: String?) {
+    guard door != nil else { return }
+    turn.sync { newest[activity ?? ""] = token }
+    again()
+  }
+
+  /// 「[Opus 5.5] Hands what the service has not taken: after a token, and when the app comes to the front.」
+  static func again() {
     guard let door else { return }
-    let key = activity ?? ""
-    guard turn.sync(execute: { taken[key] != token }) else { return }
-    var body: [String: String] = ["phone": door.phone, "token": token]
-    if let activity { body["activity"] = activity }
+    let begins: Bool = turn.sync {
+      if handing { return false }
+      handing = true
+      return true
+    }
+    guard begins else { return }
     Task {
-      for wait in [0, 5, 30, 120] as [UInt64] {
-        if wait > 0 {
-          do {
-            try await Task.sleep(nanoseconds: wait * 1_000_000_000)
-          } catch {
-            Island.failed("handing the service a token was called off", from: error, region: "tokens")
-            return
+      while true {
+        let owed: (String, String)? = turn.sync { newest.first { taken[$0.key] != $0.value }.map { ($0.key, $0.value) } }
+        guard let owed else {
+          turn.sync {
+            handing = false
+            refused = 0
           }
+          return
         }
+        let (key, token) = owed
+        var body: [String: String] = ["phone": door.phone, "token": token]
+        if !key.isEmpty { body["activity"] = key }
         if await said(body, to: door) {
           turn.sync { taken[key] = token }
+          continue
+        }
+        // 「[Opus 5.5] Refused: asked again after a wait that doubles, ten minutes at most.」
+        let wait: UInt64 = turn.sync {
+          refused += 1
+          return min(600, UInt64(5) << UInt64(min(refused - 1, 7)))
+        }
+        do {
+          try await Task.sleep(nanoseconds: wait * 1_000_000_000)
+        } catch {
+          Island.failed("handing the service a token was called off", from: error, region: "tokens")
+          turn.sync { handing = false }
           return
         }
       }
