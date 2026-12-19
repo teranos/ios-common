@@ -527,7 +527,7 @@ private struct LockSlots: View {
   @Environment(\.redactionReasons) private var hidden
 
   var body: some View {
-    if hidden.contains(.privacy) {
+    if true || hidden.contains(.privacy) {
       LockSlotOne(slots: slots).unredacted()
     } else if let choice = slots.choice {
       VStack(spacing: 0) {
