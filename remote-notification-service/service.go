@@ -192,7 +192,8 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 			kept.Token = a.Token
 		}
 		if kept.Token == "" {
-			return refuse(http.StatusConflict, "%s's phone has not said the activity's own token yet", a.Activity)
+			// 「[Opus 5.5] Too early, not refused: the phone says it once the activity is up, and the caller asks again.」
+			return refuse(http.StatusTooEarly, "%s's phone has not said the activity's own token yet", a.Activity)
 		}
 		t.Token = kept.Token
 	}

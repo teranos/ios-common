@@ -1,0 +1,424 @@
+// "Small cli for getting Live Activities to start, be fed, and stopped."
+// "Designed for use by agents."
+// "An active activity can serve as a form of communication between an afk human and an agent."
+//
+// 「[Opus 5.5] Every command is one signed request to remote-notification-service (ios-common's」
+// 「[Opus 5.5] remote-notification-service/), signed by ~/.qntx/key as dq signs. What the service」
+// 「[Opus 5.5] answers is printed as it answered; what it refused is printed as it refused, exit 1.」
+module activity;
+
+import core.time : seconds;
+import std.json;
+import std.process : environment;
+import std.stdio : stderr, stdout, writeln;
+
+/// 「[Opus 5.5] Where the service is, and the phone it reaches.」
+enum serviceDefault = "https://gslfpfzwf4dls5ske3sdxu5i4m0wpmnf.lambda-url.eu-central-1.on.aws/";
+enum phoneDefault = "operator";
+
+/// 「[Opus 5.5] The caller cant go longer than 25 minutes.」
+enum lastsSeconds = 25 * 60;
+
+enum catalog = "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json";
+
+/// 「[Opus 5.5] What the activity stands as between commands, beside the session's name.」
+struct Standing
+{
+    long due;
+    string text;
+}
+
+/// 「[Opus 5.5] The command line, as main is given it.」
+int run(string[] args)
+{
+    if (args.length < 2)
+        return usage();
+    string name, why;
+    const session = environment.get("CLAUDE_CODE_SESSION_ID", "");
+    if (!sessionName(environment.get("HOME", ""), session, name, why))
+        return refused(why);
+    switch (args[1])
+    {
+    case "start":
+        return start(session, name);
+    case "feed":
+        return args.length < 3 ? refused("activity feed takes what it is fed, as {\"text\": ...}") : feed(session,
+                name, args[2]);
+    case "approval":
+        return approval(session, name);
+    case "end":
+        return end(session, name);
+    default:
+        return usage();
+    }
+}
+
+int usage()
+{
+    stderr.writeln("activity start | activity feed '{\"text\": \"...\"}' | activity approval | activity end");
+    return 2;
+}
+
+/// 「[Opus 5.5] An error is printed whole, where it is met, and the command fails.」
+int refused(string why)
+{
+    JSONValue said = ["why": why];
+    stderr.writeln(said.toString);
+    return 1;
+}
+
+// "the activity name will be derived from the Agent name"
+/// 「[Opus 5.5] The name the session was given, as ground keeps it: the first line of」
+/// 「[Opus 5.5] ~/.qntx/sessions/<session>/name (Ground-Code source/naming.d).」
+bool sessionName(string home, string session, out string name, out string why)
+{
+    import std.algorithm : all;
+    import std.ascii : isAlphaNum;
+    import std.file : exists, readText;
+    import std.path : buildPath;
+    import std.string : lineSplitter, strip;
+
+    if (session.length == 0)
+        return fail(why, "CLAUDE_CODE_SESSION_ID is not set, so this is no agent session's");
+    if (!session.all!(c => isAlphaNum(c) || c == '-' || c == '_'))
+        return fail(why, "CLAUDE_CODE_SESSION_ID " ~ session ~ " is no session's id");
+    const at = buildPath(home, ".qntx", "sessions", session, "name");
+    if (!exists(at))
+        return fail(why, at ~ " is not there: the session has no name yet, and ground name gives it one");
+    foreach (line; readText(at).lineSplitter)
+    {
+        name = line.strip;
+        break;
+    }
+    if (name.length == 0)
+        return fail(why, at ~ " names nobody");
+    if (!name.all!(c => isAlphaNum(c) || c == '-' || c == '_' || c == '.'))
+        return fail(why, at ~ " names " ~ name ~ ", which is no activity's name");
+    return true;
+}
+
+bool fail(out string why, string said)
+{
+    why = said;
+    return false;
+}
+
+string standingAt(string session)
+{
+    import std.path : buildPath;
+
+    return buildPath(environment.get("HOME", ""), ".qntx", "sessions", session, "activity");
+}
+
+bool readStanding(string session, out Standing s)
+{
+    import std.file : exists, readText;
+
+    const at = standingAt(session);
+    if (!exists(at))
+        return false;
+    auto j = parseJSON(readText(at));
+    s.due = j["due"].integer;
+    s.text = j["text"].str;
+    return true;
+}
+
+void keepStanding(string session, Standing s)
+{
+    import std.file : write;
+
+    JSONValue j = ["text": s.text];
+    j["due"] = s.due;
+    write(standingAt(session), j.toString);
+}
+
+void dropStanding(string session)
+{
+    import std.file : exists, remove;
+
+    const at = standingAt(session);
+    if (exists(at))
+        remove(at);
+}
+
+/// 「[Opus 5.5] The island's A2UI surface: a Pill named after the agent, holding one Approval whose title is」
+/// 「[Opus 5.5] what it was fed. Asking, the Approval holds yes and no.」
+JSONValue surface(string name, string text, long due, bool asking)
+{
+    JSONValue options = JSONValue(JSONValue[].init);
+    if (asking)
+    {
+        options.array ~= parseJSON(`{"label":"yes","means":"yes","steps":[{"says":"Approved"}]}`);
+        options.array ~= parseJSON(`{"label":"no","means":"no","steps":[{"says":"Denied"}]}`);
+    }
+    JSONValue approval = parseJSON(`{"id":"waits","component":"Approval","checks":[],"value":{"@path":"/stands"}}`);
+    approval["title"] = text.length ? text : name;
+    approval["says"] = asking ? name ~ " asks" : name;
+    approval["options"] = options;
+    approval["action"] = parseJSON(`{"event":{"name":"decided","context":{"stands":{"@path":"/stands"}}}}`);
+    approval["action"]["event"]["context"]["waits"] = "activity/" ~ name;
+
+    JSONValue create = parseJSON(`{"components":[{"id":"root","component":"Pill","child":"waits","title":{"@path":"/title"}}]}`);
+    create["surfaceId"] = "activity/" ~ name;
+    create["catalogId"] = catalog;
+    create["components"].array ~= approval;
+    JSONValue data = ["title": name];
+    create["dataModel"] = data;
+    JSONValue metadata = ["due": due];
+    create["metadata"] = metadata;
+
+    JSONValue message = ["version": "1.0"];
+    message["createSurface"] = create;
+    JSONValue state = ["a2ui": [message]];
+    state["head"] = [name];
+    if (text.length)
+        state["rows"] = [text];
+    return state;
+}
+
+int start(string session, string name)
+{
+    import std.datetime.systime : Clock;
+
+    Standing was;
+    // "only one activity at a time per agent session"
+    if (readStanding(session, was))
+        return refused(name ~ " has an activity started already; activity end stops it");
+    Standing s = Standing(Clock.currTime.toUnixTime + lastsSeconds, "");
+    JSONValue asked = ask(name, "start");
+    asked["phone"] = environment.get("ACTIVITY_PHONE", phoneDefault);
+    asked["type"] = "WaitsAttributes";
+    JSONValue attributes = ["waits": "activity/" ~ name, "kind": "activity", "title": ""];
+    asked["attributes"] = attributes;
+    asked["state"] = surface(name, s.text, s.due, false);
+    asked["title"] = name;
+    asked["body"] = name ~ " started";
+    asked["stale"] = s.due;
+    JSONValue said;
+    if (const failed = send(asked, said))
+        return failed;
+    keepStanding(session, s);
+    writeln(said.toString);
+    return 0;
+}
+
+// "can only start if an activity already started"
+int feed(string session, string name, string fed)
+{
+    Standing s;
+    if (!readStanding(session, s))
+        return refused(name ~ " has no activity started; activity start starts one");
+    JSONValue j;
+    try
+        j = parseJSON(fed);
+    catch (JSONException e)
+        return refused("activity feed takes JSON, as {\"text\": ...}, and this is none: " ~ e.msg);
+    if (j.type != JSONType.object || "text" !in j || j["text"].type != JSONType.string || j["text"].str.length == 0)
+        return refused("activity feed takes {\"text\": ...}, with text");
+    s.text = j["text"].str;
+    JSONValue asked = ask(name, "update");
+    asked["state"] = surface(name, s.text, s.due, false);
+    asked["stale"] = s.due;
+    asked["priority"] = 5;
+    JSONValue said;
+    if (const failed = send(asked, said))
+        return failed;
+    keepStanding(session, s);
+    writeln(said.toString);
+    return 0;
+}
+
+// "A Y/N approval,"
+// "can only be invoked if `activity feed` fed it."
+// "it ends the activity when answered."
+int approval(string session, string name)
+{
+    import core.thread : Thread;
+    import std.datetime.systime : Clock;
+
+    Standing s;
+    if (!readStanding(session, s))
+        return refused(name ~ " has no activity started; activity start starts one");
+    if (s.text.length == 0)
+        return refused(name ~ "'s activity was never fed; activity feed says what is approved");
+    JSONValue asked = ask(name, "update");
+    asked["state"] = surface(name, s.text, s.due, true);
+    asked["stale"] = s.due;
+    asked["title"] = name ~ " asks";
+    asked["body"] = s.text;
+    JSONValue said;
+    if (const failed = send(asked, said))
+        return failed;
+    // 「[Opus 5.5] Asked until it is answered, or its time ran out: then nothing was pressed, and the」
+    // 「[Opus 5.5] agent decides, as with a question nobody answered.」
+    while (Clock.currTime.toUnixTime < s.due)
+    {
+        Thread.sleep(3.seconds);
+        if (const failed = send(ask(name, "answer"), said))
+            return failed;
+        if ("answer" !in said)
+            continue;
+        dropStanding(session);
+        JSONValue approved = ["approved": pressedYes(said["answer"])];
+        writeln(approved.toString);
+        return 0;
+    }
+    JSONValue over = ask(name, "end");
+    over["state"] = surface(name, s.text, s.due, false);
+    if (const failed = send(over, said))
+        return failed;
+    dropStanding(session);
+    writeln(`{"approved":null}`);
+    return 0;
+}
+
+/// 「[Opus 5.5] Whether the press was yes: the option written at /stands, as the island writes it.」
+bool pressedYes(JSONValue answer)
+{
+    auto action = "action" in answer;
+    if (action is null)
+        return false;
+    auto context = "context" in *action;
+    if (context is null)
+        return false;
+    auto stands = "stands" in *context;
+    if (stands is null || stands.type != JSONType.object)
+        return false;
+    auto option = "option" in *stands;
+    return option !is null && option.type == JSONType.string && option.str == "yes";
+}
+
+int end(string session, string name)
+{
+    Standing s;
+    if (!readStanding(session, s))
+        return refused(name ~ " has no activity started");
+    JSONValue asked = ask(name, "end");
+    asked["state"] = surface(name, s.text, s.due, false);
+    JSONValue said;
+    if (const failed = send(asked, said))
+        return failed;
+    dropStanding(session);
+    writeln(said.toString);
+    return 0;
+}
+
+JSONValue ask(string name, string event)
+{
+    JSONValue asked = ["activity": name, "event": event];
+    return asked;
+}
+
+/// 「[Opus 5.5] One request to the service, signed for it alone. 0 when it answered 200, with what it」
+/// 「[Opus 5.5] answered in said; otherwise 1, what it answered printed as it answered.」
+int send(JSONValue asked, out JSONValue said)
+{
+
+    const url = environment.get("ACTIVITY_SERVICE", serviceDefault);
+    char[4096] path;
+    Key key;
+    SacredError why;
+    scope (exit)
+        why.release();
+    if (!defaultKeyPath(path[], why) || !readKey(path.ptr, key, why))
+        return refused(why.made ? why.title.idup ~ ": " ~ why.why.idup : "the key was not read, and there was no memory to say why");
+
+    // 「[Opus 5.5] Too early is the phone not having said the activity's own token yet: asked again, a」
+    // 「[Opus 5.5] minute at most, each time signed anew.」
+    import core.thread : Thread;
+    import std.datetime.systime : Clock;
+
+    const until = Clock.currTime.toUnixTime + 60;
+    while (true)
+    {
+        int status;
+        char[] answered;
+        if (const failed = sendOnce(url, key, asked, status, answered, why))
+            return failed;
+        if (status == 425 && Clock.currTime.toUnixTime < until)
+        {
+            Thread.sleep(2.seconds);
+            continue;
+        }
+        if (status != 200)
+        {
+            stderr.writeln(answered.length ? answered.idup : `{"why":"the service answered ` ~ status.to!string ~ `"}`);
+            return 1;
+        }
+        try
+            said = parseJSON(answered.length ? answered : "{}");
+        catch (JSONException e)
+            return refused("the service answered no JSON: " ~ answered.idup);
+        return 0;
+    }
+}
+
+int sendOnce(string url, ref const Key key, JSONValue asked, out int status, out char[] answered, ref SacredError why)
+{
+    import dq.sign : authorization;
+    import std.net.curl : HTTP, CurlException;
+
+    char[2048] buf;
+    char[] value;
+    if (!authorization(buf[], url, "activity", key, value, why))
+        return refused(why.made ? why.title.idup ~ ": " ~ why.why.idup : "it was not signed, and there was no memory to say why");
+
+    auto http = HTTP(url);
+    http.method = HTTP.Method.post;
+    http.addRequestHeader("authorization", value.idup);
+    http.addRequestHeader("content-type", "application/json");
+    http.operationTimeout = 20.seconds;
+    http.postData = asked.toString;
+    char[] got;
+    http.onReceive = (ubyte[] data) { got ~= cast(char[]) data; return data.length; };
+    try
+        http.perform();
+    catch (CurlException e)
+        return refused("the service was not reached: " ~ e.msg);
+    status = http.statusLine.code;
+    answered = got;
+    return 0;
+}
+
+import std.conv : to;
+import dq.sign : defaultKeyPath, Key, readKey;
+import sacred_error : SacredError;
+
+unittest
+{
+    auto s = surface("Perf", "building", 100, false);
+    auto create = s["a2ui"][0]["createSurface"];
+    assert(create["surfaceId"].str == "activity/Perf");
+    assert(create["metadata"]["due"].integer == 100);
+    assert(create["components"][1]["title"].str == "building");
+    assert(create["components"][1]["options"].array.length == 0);
+    assert(s["rows"][0].str == "building");
+    auto asking = surface("Perf", "merge it?", 100, true)["a2ui"][0]["createSurface"]["components"][1];
+    assert(asking["options"].array.length == 2 && asking["options"][0]["means"].str == "yes");
+    assert(surface("Perf", "", 100, false)["a2ui"][0]["createSurface"]["components"][1]["title"].str == "Perf");
+}
+
+unittest
+{
+    assert(pressedYes(parseJSON(`{"version":"1.0","action":{"context":{"stands":{"option":"yes","says":"Approved"}}}}`)));
+    assert(!pressedYes(parseJSON(`{"version":"1.0","action":{"context":{"stands":{"option":"no"}}}}`)));
+    assert(!pressedYes(parseJSON(`{"version":"1.0","action":{"context":{"stands":null}}}`)));
+    assert(!pressedYes(parseJSON(`{}`)));
+}
+
+unittest
+{
+    import std.file : mkdirRecurse, rmdirRecurse, tempDir, write;
+    import std.path : buildPath;
+
+    const home = buildPath(tempDir, "activity-name");
+    mkdirRecurse(buildPath(home, ".qntx", "sessions", "ses-1"));
+    scope (exit)
+        rmdirRecurse(home);
+    write(buildPath(home, ".qntx", "sessions", "ses-1", "name"), "Perf\nhttps://laye.ground.institute\nuser\n");
+    string name, why;
+    assert(sessionName(home, "ses-1", name, why) && name == "Perf");
+    assert(!sessionName(home, "ses-2", name, why), "a session with no name");
+    assert(!sessionName(home, "", name, why), "no session");
+    assert(!sessionName(home, "..", name, why), "two dots are no session's id");
+}

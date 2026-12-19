@@ -314,7 +314,7 @@ func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
 	}
 	quiet := update("garden")
 	quiet.Token = ""
-	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusConflict || len(a.told) != 1 {
+	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusTooEarly || len(a.told) != 1 {
 		t.Fatalf("before the phone said the activity's token: answered %+v", said)
 	}
 	if said := s.hear(ctx, heard{Phone: "other", Activity: "caller/garden#" + k["caller/garden"].Start, Token: "its-own"}); said.Status != http.StatusNotFound {
