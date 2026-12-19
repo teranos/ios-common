@@ -34,6 +34,7 @@ struct Standing
     string feed;
     /// 「[Opus 5.5] The name of the proposal asked: an answer is read as its answer only where it says it.」
     string proposal;
+    long put;
 }
 
 /// 「[Opus 5.5] A new name, for a feed or a proposal: 16 hex characters of chance.」
@@ -130,28 +131,39 @@ string standingAt(string session)
 
 bool readStanding(string session, out Standing s)
 {
-    import std.file : exists, readText;
+    import std.file : exists, readText, FileException;
 
     const at = standingAt(session);
     if (!exists(at))
         return false;
-    auto j = parseJSON(readText(at));
+    string text;
+    // 「[Opus 5.5] Let go of between the look and the read: none.」
+    try
+        text = readText(at);
+    catch (FileException)
+        return false;
+    auto j = parseJSON(text);
     s.due = j["due"].integer;
     s.text = j["text"].str;
     s.asking = "asking" in j && j["asking"].boolean;
     s.feed = "feed" in j ? j["feed"].str : "";
     s.proposal = "proposal" in j ? j["proposal"].str : "";
+    s.put = "put" in j && j["put"].type == JSONType.integer ? j["put"].integer : 0;
     return true;
 }
 
 void keepStanding(string session, Standing s)
 {
-    import std.file : write;
+    import std.file : rename, write;
 
     JSONValue j = ["text": s.text, "feed": s.feed, "proposal": s.proposal];
     j["due"] = s.due;
     j["asking"] = s.asking;
-    write(standingAt(session), j.toString);
+    j["put"] = s.put;
+    // 「[Opus 5.5] Written whole beside it, then put in its place: a read never finds it half written.」
+    const at = standingAt(session);
+    write(at ~ ".new", j.toString);
+    rename(at ~ ".new", at);
 }
 
 /// 「[Opus 5.5] The activity's file, held by one command at a time while it is read and written, until the」
@@ -278,10 +290,13 @@ int feed(string session, string name, string fed)
     }
     {
         auto hold = held(session);
-        if (readStanding(session, s))
+        // 「[Opus 5.5] Kept only over what was displayed before it: a feed answered late never stands over a newer one.」
+        const put = said.type == JSONType.object && "put" in said && said["put"].type == JSONType.integer ? said["put"].integer : 0;
+        if (readStanding(session, s) && put > s.put)
         {
             s.text = text;
             s.feed = mine;
+            s.put = put;
             keepStanding(session, s);
         }
     }
@@ -320,7 +335,7 @@ int approval(string session, string name)
             return failed;
         }
         if (answersTo(said, s.proposal))
-            return answered(session, said);
+            return answered(session, said, s.proposal);
     }
     // 「[Opus 5.5] Past its time nothing is asked: it is gone, and the agent decides.」
     if (reached(asking))
@@ -330,6 +345,9 @@ int approval(string session, string name)
         auto hold = held(session);
         if (!readStanding(session, s))
             return refused(name ~ " has no activity started; activity start starts one");
+        // "for an approval a feed needs to have been displayed first."
+        if (!s.feed.length)
+            return refused(name ~ " shows no feed displayed yet; a feed says what is approved, first");
         if (!s.asking || !s.proposal.length)
             s.proposal = named();
         s.asking = true;
@@ -371,7 +389,7 @@ int approval(string session, string name)
             return failed;
         }
         if (answersTo(said, s.proposal))
-            return answered(session, said);
+            return answered(session, said, s.proposal);
     }
     return expired(session, name, s, last);
 }
@@ -416,7 +434,7 @@ int expired(string session, string name, Standing s, long last)
     // 「[Opus 5.5] says no press was kept, and one it holds over is read after.」
     if (s.asking && s.proposal.length && send(ask(name, "answer"), said, status, min(last - endsIn, Clock.currTime.toUnixTime + step)) == 0
             && answersTo(said, s.proposal))
-        return answered(session, said);
+        return answered(session, said, s.proposal);
     JSONValue end = ask(name, "end");
     end["state"] = surface(name, s.text, s.due, false);
     end["dismissal"] = Clock.currTime.toUnixTime;
@@ -430,7 +448,7 @@ int expired(string session, string name, Standing s, long last)
     {
         // 「[Opus 5.5] Refused for its answer, which came with the refusal: that is the answer, read once.」
         if (status == 409 && s.asking && answersTo(said, s.proposal))
-            return answered(session, said);
+            return answered(session, said, s.proposal);
         if (status == 409)
             return over(session, name, s, failed, last);
         if (status == 404)
@@ -451,25 +469,29 @@ int over(string session, string name, Standing s, int failed, long last)
     if (const unread = send(ask(name, "answer"), said, status, last))
         return unread;
     if (s.asking && s.proposal.length && answersTo(said, s.proposal))
-        return answered(session, said);
+        return answered(session, said, s.proposal);
     dropStanding(session);
     return failed;
 }
 
 /// 「[Opus 5.5] The press is the answer, printed. The activity goes on until the service closes it, fed meanwhile.」
-int answered(string session, JSONValue said)
+int answered(string session, JSONValue said, string proposal)
 {
     Standing s;
     auto hold = held(session);
-    if (readStanding(session, s) && "closes" in said && said["closes"].type == JSONType.integer)
+    // 「[Opus 5.5] What is kept is let go of only while it is still this proposal's: another asked since stands.」
+    if (readStanding(session, s) && s.proposal == proposal)
     {
-        s.due = said["closes"].integer;
-        s.asking = false;
-        s.proposal = "";
-        keepStanding(session, s);
+        if ("closes" in said && said["closes"].type == JSONType.integer)
+        {
+            s.due = said["closes"].integer;
+            s.asking = false;
+            s.proposal = "";
+            keepStanding(session, s);
+        }
+        else
+            dropStanding(session);
     }
-    else
-        dropStanding(session);
     hold.unlock();
     JSONValue approved = ["approved": pressedYes(said["answer"])];
     writeln(approved.toString);
