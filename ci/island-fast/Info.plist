@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>nl.sbvh.islandfast</string>
+  <key>CFBundleExecutable</key><string>fast</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>1</string>
+  <key>UILaunchScreen</key><dict/>
+  <key>LSUIElement</key><true/>
+  <key>IslandMark</key><string>•</string>
+  <key>IslandName</key><string>draw</string>
+  <key>IslandAccent</key><string>7dba8a</string>
+</dict>
+</plist>
