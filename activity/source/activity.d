@@ -339,11 +339,13 @@ int feed(string session, string name, string fed)
         return failed;
     }
     {
+        // 「[Opus 5.5] What is next counts its 6 seconds from when this was displayed: when the service answered.」
         auto hold = held(session);
         if (readStanding(session, s))
         {
             s.text = text;
             s.fed = true;
+            s.put = nowMs();
             keepStanding(session, s);
         }
     }
@@ -386,15 +388,19 @@ int asks(string session, string name)
     const asking = last - ending;
     JSONValue said;
     int status;
-    // 「[Opus 5.5] Answered already, by a press a run before this did not live to read: that is the answer.」
-    if (const failed = send(ask(name, "answer"), said, status, min(last - endsIn, began + step)))
+    // 「[Opus 5.5] Left asked by a run before this, which did not live to read its press: a press kept is that answer.」
+    // 「[Opus 5.5] Never otherwise: what is kept then answers the proposal before, read already.」
+    if (s.asking)
     {
-        if (Clock.currTime.toUnixTime >= asking)
-            return expired(session, name, s, last);
-        return failed;
+        if (const failed = send(ask(name, "answer"), said, status, min(last - endsIn, began + step)))
+        {
+            if (Clock.currTime.toUnixTime >= asking)
+                return expired(session, name, s, last);
+            return failed;
+        }
+        if ("answer" in said)
+            return answered(session, said);
     }
-    if ("answer" in said)
-        return answered(session, said);
     // 「[Opus 5.5] Past its time nothing is asked: it is gone, and the agent decides.」
     if (Clock.currTime.toUnixTime >= asking)
         return expired(session, name, s, last);
@@ -434,7 +440,18 @@ int asks(string session, string name)
     asked["stale"] = s.due;
     asked["title"] = name ~ " asks";
     asked["body"] = s.text;
-    if (const failed = send(asked, said, status, asking))
+    const sent = send(asked, said, status, asking);
+    {
+        // 「[Opus 5.5] What is next counts its 6 seconds from when this was displayed: when the service answered.」
+        auto hold = held(session);
+        Standing now;
+        if (readStanding(session, now))
+        {
+            now.put = nowMs();
+            keepStanding(session, now);
+        }
+    }
+    if (const failed = sent)
     {
         // 「[Opus 5.5] Over: answered on the phone meanwhile is the answer; over otherwise is what the service said.」
         if (status == 409)
