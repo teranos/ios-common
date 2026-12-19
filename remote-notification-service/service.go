@@ -334,7 +334,9 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		if a.Token != "" {
 			kept.Token = a.Token
 		}
-		if kept.Token == "" {
+		// 「[Opus 5.5] An update waits for its slot first, and its token is asked for then: feeds said right after a」
+		// 「[Opus 5.5] start keep the order they came in, and the phone has said the token by the time a slot comes.」
+		if kept.Token == "" && a.Event != eventUpdate {
 			// 「[Opus 5.5] Too early, not refused: the phone says it once the activity is up, and the caller asks again.」
 			return refuse(http.StatusTooEarly, "%s's phone has not said the activity's own token yet", a.Activity)
 		}
@@ -715,6 +717,10 @@ func (s *service) pace(ctx context.Context, id, start string, a asked) (*activit
 			slot = time.Time{}
 		}
 		if !now.Before(slot) {
+			if kept.Token == "" && a.Token == "" {
+				// 「[Opus 5.5] Too early, not refused: the phone says it once the activity is up, and the caller asks again.」
+				return stop(refuse(http.StatusTooEarly, "%s's phone has not said the activity's own token yet", a.Activity))
+			}
 			r := reservation{Seen: kept.Put, At: now.UnixMilli(), Now: now.Unix()}
 			if queued {
 				r.Mine = mine

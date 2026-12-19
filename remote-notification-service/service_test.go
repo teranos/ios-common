@@ -1233,3 +1233,45 @@ func TestAnApprovalAsksOfTheFeedDisplayed(t *testing.T) {
 		t.Fatalf("an approval of the feed displayed was answered %+v", said)
 	}
 }
+
+// 「[Opus 5.5] Feeds said before the phone said the activity's token keep the order they came in.」
+func TestFeedsSaidBeforeThePhonesTokenKeepTheirOrder(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	ctx := context.Background()
+	if said := s.ask(ctx, "caller", start("garden")); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/garden#" + k["caller/garden"].Start
+	first, second := update("garden"), update("garden")
+	first.Token, second.Token = "", ""
+	first.State, second.State = json.RawMessage(`{"waits":"first"}`), json.RawMessage(`{"waits":"second"}`)
+	var newer answer
+	s.sleep = func(d time.Duration) {
+		s.sleep = clock.sleep
+		if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+			t.Fatalf("the token was answered %+v", said)
+		}
+		newer = s.ask(ctx, "caller", second)
+	}
+	older := s.ask(ctx, "caller", first)
+	told := a.told[len(a.told)-1]
+	if older.Status != http.StatusTooManyRequests || newer.Status != http.StatusOK || string(told.State) != `{"waits":"second"}` || told.Token != "its-own" {
+		t.Fatalf("the older feed was answered %+v, the newer %+v, and Apple was told %+v", older, newer, told)
+	}
+}
+
+func TestAFeedWhoseSlotComesBeforeThePhonesTokenIsTooEarly(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	ctx := context.Background()
+	if said := s.ask(ctx, "caller", start("garden")); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	told := len(a.told)
+	feed := update("garden")
+	feed.Token = ""
+	if said := s.ask(ctx, "caller", feed); said.Status != http.StatusTooEarly || len(a.told) != told || k["caller/garden"].Queued != "" {
+		t.Fatalf("a feed with no token at its slot was answered %+v: %+v", said, k["caller/garden"])
+	}
+}
