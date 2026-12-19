@@ -62,12 +62,15 @@ func (k kept) keepAnswer(_ context.Context, id, phone, start string, action json
 	return true, nil
 }
 
-func (k kept) settle(_ context.Context, a *activity) (bool, error) {
-	if was, ok := k[a.ID]; !ok || was.Start != a.Start || len(was.Answer) > 0 || (!a.Ended && was.Ended) {
+func (k kept) settle(_ context.Context, a *activity, token string) (bool, error) {
+	was, ok := k[a.ID]
+	if !ok || was.Start != a.Start || len(was.Answer) > 0 || (!a.Ended && was.Ended) {
 		return false, nil
 	}
-	copied := *a
-	k[a.ID] = &copied
+	was.State, was.Ended, was.Urgent = a.State, a.Ended, a.Urgent
+	if token != "" {
+		was.Token = token
+	}
 	return true, nil
 }
 
@@ -538,5 +541,34 @@ func TestAnUpdateInFlightNeverUndoesAnEnd(t *testing.T) {
 	}
 	if !k["caller/Perf"].Ended {
 		t.Fatalf("the end was undone: %+v", k["caller/Perf"])
+	}
+}
+
+func TestAnUpdateInFlightKeepsATokenThePhoneGaveMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/Perf#" + k["caller/Perf"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	// 「[Opus 5.5] While Apple is told the update, the phone gives a newer token.」
+	a.seen = func() {
+		a.seen = nil
+		if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "newer"}); said.Status != http.StatusOK {
+			t.Fatalf("the newer token was answered %+v", said)
+		}
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":2}`), Priority: 5}); said.Status != http.StatusOK {
+		t.Fatalf("the update was answered %+v", said)
+	}
+	if got := k["caller/Perf"]; got.Token != "newer" || string(got.State) != `{"waits":2}` {
+		t.Fatalf("the newer token or the update was lost: %+v", got)
 	}
 }

@@ -42,26 +42,41 @@ func (d dynamo) put(ctx context.Context, a *activity) error {
 	return err
 }
 
-func (d dynamo) settle(ctx context.Context, a *activity) (bool, error) {
-	item, err := attributevalue.MarshalMap(a)
+// 「[Opus 5.5] settle writes what an update or an end settles: its state, whether it ended, its urgent sends, and」
+// 「[Opus 5.5] the token only where the caller gave one. The token and sent the phone gave meanwhile stay.」
+func (d dynamo) settle(ctx context.Context, a *activity, token string) (bool, error) {
+	state, err := attributevalue.Marshal(a.State)
 	if err != nil {
 		return false, err
 	}
-	condition := "#start = :start AND (attribute_not_exists(answer) OR attribute_type(answer, :null))"
+	urgent, err := attributevalue.Marshal(a.Urgent)
+	if err != nil {
+		return false, err
+	}
+	set := "SET #state = :state, ended = :ended, urgent = :urgent"
+	names := map[string]string{"#start": "start", "#state": "state"}
 	values := map[string]types.AttributeValue{
+		":state": state, ":ended": &types.AttributeValueMemberBOOL{Value: a.Ended}, ":urgent": urgent,
 		":null": &types.AttributeValueMemberS{Value: "NULL"}, ":start": &types.AttributeValueMemberS{Value: a.Start},
 	}
+	if token != "" {
+		set += ", #token = :token"
+		names["#token"] = "token"
+		values[":token"] = &types.AttributeValueMemberS{Value: token}
+	}
+	// 「[Opus 5.5] The same start, with no press kept: no answer, or the NULL one rows written before answer was」
+	// 「[Opus 5.5] omitempty carry. A start made since is never written over by one before it, and what is going」
+	// 「[Opus 5.5] never over an end made meanwhile.」
+	condition := "#start = :start AND (attribute_not_exists(answer) OR attribute_type(answer, :null))"
 	if !a.Ended {
 		condition += " AND ended = :no"
 		values[":no"] = &types.AttributeValueMemberBOOL{Value: false}
 	}
-	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(d.table), Item: item,
-		// 「[Opus 5.5] The same start, with no press kept: no answer, or the NULL one rows written before answer was」
-		// 「[Opus 5.5] omitempty carry. A start made since is never written over by one before it, and what is going」
-		// 「[Opus 5.5] never over an end made meanwhile.」
-		ConditionExpression:       aws.String(condition),
-		ExpressionAttributeNames:  map[string]string{"#start": "start"},
-		ExpressionAttributeValues: values})
+	_, err = d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: a.ID}},
+		UpdateExpression: aws.String(set), ConditionExpression: aws.String(condition),
+		ExpressionAttributeNames: names, ExpressionAttributeValues: values,
+	})
 	var not *types.ConditionalCheckFailedException
 	if errors.As(err, &not) {
 		return false, nil

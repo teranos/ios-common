@@ -59,7 +59,7 @@ type store interface {
 	keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage, chose string) (bool, error)
 	// 「[Opus 5.5] settle writes a whole activity only while no press was kept on it: what was pressed is never」
 	// 「[Opus 5.5] written over. It answers whether it was written.」
-	settle(ctx context.Context, a *activity) (bool, error)
+	settle(ctx context.Context, a *activity, token string) (bool, error)
 	// 「[Opus 5.5] markSent sets only Sent of the activity id, and only while it is the start named start.」
 	markSent(ctx context.Context, id, start string) error
 }
@@ -230,14 +230,14 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if errors.As(err, &no) {
 		if no.Gone || a.Event == eventStart {
 			kept.Ended = true
-			_, _ = s.store.settle(ctx, kept)
+			_, _ = s.store.settle(ctx, kept, "")
 		}
 		return answer{Status: http.StatusBadGateway, Why: err.Error(), Apple: no}
 	}
 	if err != nil {
 		if a.Event == eventStart {
 			kept.Ended = true
-			_, _ = s.store.settle(ctx, kept)
+			_, _ = s.store.settle(ctx, kept, "")
 		}
 		return refuse(http.StatusBadGateway, "%v", err)
 	}
@@ -249,7 +249,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	}
 	kept.State = a.State
 	kept.Ended = kept.Ended || a.Event == eventEnd
-	wrote, err := s.store.settle(ctx, kept)
+	wrote, err := s.store.settle(ctx, kept, a.Token)
 	switch {
 	case err != nil:
 		return answer{Status: http.StatusInternalServerError, APNsID: sent, Why: fmt.Sprintf("Apple took it, and the activity was not kept: %v", err)}
@@ -278,7 +278,7 @@ func (s *service) endOverdue(ctx context.Context) error {
 			}
 		}
 		one.Ended = true
-		if _, err := s.store.settle(ctx, one); err != nil {
+		if _, err := s.store.settle(ctx, one, ""); err != nil {
 			failed = append(failed, fmt.Errorf("%s was ended and not kept so: %w", one.ID, err))
 		}
 	}

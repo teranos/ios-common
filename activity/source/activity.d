@@ -242,18 +242,21 @@ int approval(string session, string name)
         return refused(name ~ " has no activity started; activity start starts one");
     if (s.text.length == 0)
         return refused(name ~ "'s activity was never fed; activity feed says what is approved");
-    // 「[Opus 5.5] Asked until its ending fits before its time: no wait of the caller's goes past it.」
-    const asking = s.due - ending;
+    // 「[Opus 5.5] last is when this run is over, ending included: its time, or, past it already, the ending alone.」
+    // 「[Opus 5.5] No sleep, request or retry of it waits past last; asking stops early enough to end by then.」
+    const began = Clock.currTime.toUnixTime;
+    const last = s.due > began ? s.due : began + ending;
+    const asking = last - ending;
     JSONValue said;
     int status;
     // 「[Opus 5.5] Answered already, by a press a run before this did not live to read: that is the answer.」
-    if (const failed = send(ask(name, "answer"), said, status, Clock.currTime.toUnixTime + step))
+    if (const failed = send(ask(name, "answer"), said, status, min(last, began + step)))
         return failed;
     if ("answer" in said)
         return answered(session, said["answer"]);
     // 「[Opus 5.5] Past its time nothing is asked: it is gone, and the agent decides.」
     if (Clock.currTime.toUnixTime >= asking)
-        return expired(session, name, s);
+        return expired(session, name, s, last);
     JSONValue asked = ask(name, "update");
     asked["state"] = surface(name, s.text, s.due, true);
     asked["stale"] = s.due;
@@ -263,9 +266,9 @@ int approval(string session, string name)
     {
         // 「[Opus 5.5] Over: answered on the phone meanwhile is the answer; over otherwise is what the service said.」
         if (status == 409)
-            return over(session, name, failed);
+            return over(session, name, failed, last);
         if (Clock.currTime.toUnixTime >= asking)
-            return expired(session, name, s);
+            return expired(session, name, s, last);
         return failed;
     }
     // 「[Opus 5.5] Asked until it is answered, or its time ran out: then nothing was pressed, and the」
@@ -284,33 +287,35 @@ int approval(string session, string name)
         if ("answer" in said)
             return answered(session, said["answer"]);
     }
-    return expired(session, name, s);
+    return expired(session, name, s, last);
 }
 
-/// 「[Opus 5.5] The seconds kept at the end of an approval's time for ending it, and what each of its two」
-/// 「[Opus 5.5] requests may take.」
+/// 「[Opus 5.5] The seconds kept at the end of an approval's time for ending it, and what a read of its answer」
+/// 「[Opus 5.5] may take of them.」
 enum ending = 10;
 enum step = 5;
 
 // "When the time expires, it's gone"
 /// 「[Opus 5.5] Its time ran out unanswered: it is ended, off the Lock Screen at once, and nothing was approved.」
-int expired(string session, string name, Standing s)
+/// 「[Opus 5.5] All of it by last.」
+int expired(string session, string name, Standing s, long last)
 {
+    import std.algorithm.comparison : min;
     import std.datetime.systime : Clock;
 
     JSONValue said;
     int status;
-    if (const failed = send(ask(name, "answer"), said, status, Clock.currTime.toUnixTime + step))
+    if (const failed = send(ask(name, "answer"), said, status, min(last, Clock.currTime.toUnixTime + step)))
         return failed;
     if ("answer" in said)
         return answered(session, said["answer"]);
     JSONValue end = ask(name, "end");
     end["state"] = surface(name, s.text, s.due, false);
     end["dismissal"] = Clock.currTime.toUnixTime;
-    if (const failed = send(end, said, status, Clock.currTime.toUnixTime + step))
+    if (const failed = send(end, said, status, last))
     {
         if (status == 409)
-            return over(session, name, failed);
+            return over(session, name, failed, last);
         if (status == 404)
             dropStanding(session);
         return failed;
@@ -321,14 +326,12 @@ int expired(string session, string name, Standing s)
 }
 
 /// 「[Opus 5.5] The service holds it over: a press kept meanwhile is the answer. Let go of here only once」
-/// 「[Opus 5.5] the service said there is none; unread, it is kept, so asking again reads it.」
-int over(string session, string name, int failed)
+/// 「[Opus 5.5] the service said there is none; unread, it is kept, so asking again reads it. By last.」
+int over(string session, string name, int failed, long last)
 {
-    import std.datetime.systime : Clock;
-
     JSONValue said;
     int status;
-    if (const unread = send(ask(name, "answer"), said, status, Clock.currTime.toUnixTime + step))
+    if (const unread = send(ask(name, "answer"), said, status, last))
         return unread;
     if ("answer" in said)
         return answered(session, said["answer"]);
@@ -432,6 +435,8 @@ int send(JSONValue asked, out JSONValue said, out int status, long until)
     import std.datetime.systime : Clock;
 
     const now = Clock.currTime.toUnixTime;
+    if (until > 0 && now >= until)
+        return refused("its time ran out before the service was asked: " ~ asked["event"].str);
     const last = until > 0 && until < now + 60 ? until : now + 60;
     while (true)
     {
@@ -473,7 +478,10 @@ int sendOnce(string url, ref const Key key, JSONValue asked, out int status, out
     http.method = HTTP.Method.post;
     http.addRequestHeader("authorization", value.idup);
     http.addRequestHeader("content-type", "application/json");
-    http.operationTimeout = (until > 0 ? clamp(until - Clock.currTime.toUnixTime, 1, 20) : 20).seconds;
+    const left = until > 0 ? until - Clock.currTime.toUnixTime : 20;
+    if (left <= 0)
+        return refused("its time ran out before the service was asked: " ~ asked["event"].str);
+    http.operationTimeout = clamp(left, 1, 20).seconds;
     http.postData = asked.toString;
     char[] got;
     http.onReceive = (ubyte[] data) { got ~= cast(char[]) data; return data.length; };
