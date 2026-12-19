@@ -49,10 +49,14 @@
         # "It want it to not budge not change , it will be rhia shape forever"
         # 「[Fable 5.2] The one file that lays the island out (AXIOMAS.md), held to the character:」
         # 「[Fable 5.2] a change to it fails here until this line is changed with it, in the open.」
+        # "and the island shows it when its in the smallest state."
+        # "i want to see the word"
+        # "dynamic island"
+        # "smallest form"
         name = "The axioma is the one agreed to";
         run = ''
           shasum -a 256 island/widget/Axioma.swift
-          echo "c5669a6b1f1e59c279bbad6dad464bea5af18c038db294b5a1af5198f3652ef1  island/widget/Axioma.swift" | shasum -a 256 -c -
+          echo "e69814b1099420c4803755df2271f9b4a7c895097be18a8c04663ea67a9f953b  island/widget/Axioma.swift" | shasum -a 256 -c -
         '';
       }
       {
