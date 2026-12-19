@@ -38,7 +38,7 @@ type activity struct {
 	Urgent  []int64         `dynamodbav:"urgent"`
 	Expires int64           `dynamodbav:"expires"`
 	// 「[Opus 5.5] Answer is the A2UI action of the press made on the phone, once one was made: the start is over then.」
-	Answer json.RawMessage `dynamodbav:"answer"`
+	Answer json.RawMessage `dynamodbav:"answer,omitempty"`
 }
 
 type store interface {
@@ -55,6 +55,9 @@ type store interface {
 	// 「[Opus 5.5] keepAnswer sets the answer of the activity id and ends it, only while it is the start on phone named」
 	// 「[Opus 5.5] start and is going: it answers whether it was.」
 	keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage) (bool, error)
+	// 「[Opus 5.5] settle writes a whole activity only while no press was kept on it: what was pressed is never」
+	// 「[Opus 5.5] written over. It answers whether it was written.」
+	settle(ctx context.Context, a *activity) (bool, error)
 	// 「[Opus 5.5] markSent sets only Sent of the activity id, and only while it is the start named start.」
 	markSent(ctx context.Context, id, start string) error
 }
@@ -87,6 +90,8 @@ type asked struct {
 	Body       string          `json:"body"`
 	Stale      int64           `json:"stale"`
 	Priority   int             `json:"priority"`
+	// 「[Opus 5.5] Dismissal is when an end leaves the Lock Screen, in seconds since 1970; none leaves it to the system.」
+	Dismissal int64 `json:"dismissal"`
 }
 
 // 「[Opus 5.5] answer is what the caller is told back: Apple's id for what was sent, or why it was not sent.」
@@ -137,7 +142,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		}
 		a.Attributes = named
 	}
-	t := told{Token: a.Token, Event: a.Event, Type: a.Type, Attributes: a.Attributes, State: a.State, Title: a.Title, Body: a.Body, Stale: a.Stale, Priority: a.Priority}
+	t := told{Token: a.Token, Event: a.Event, Type: a.Type, Attributes: a.Attributes, State: a.State, Title: a.Title, Body: a.Body, Stale: a.Stale, Priority: a.Priority, Dismissal: a.Dismissal}
 	if body, err := t.body(now.Unix()); err != nil {
 		return refuse(http.StatusBadRequest, "what Apple is to be told did not marshal: %v", err)
 	} else if len(body) > atMost {
@@ -223,14 +228,14 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if errors.As(err, &no) {
 		if no.Gone || a.Event == eventStart {
 			kept.Ended = true
-			_ = s.store.put(ctx, kept)
+			_, _ = s.store.settle(ctx, kept)
 		}
 		return answer{Status: http.StatusBadGateway, Why: err.Error(), Apple: no}
 	}
 	if err != nil {
 		if a.Event == eventStart {
 			kept.Ended = true
-			_ = s.store.put(ctx, kept)
+			_, _ = s.store.settle(ctx, kept)
 		}
 		return refuse(http.StatusBadGateway, "%v", err)
 	}
@@ -242,8 +247,12 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	}
 	kept.State = a.State
 	kept.Ended = kept.Ended || a.Event == eventEnd
-	if err := s.store.put(ctx, kept); err != nil {
+	wrote, err := s.store.settle(ctx, kept)
+	switch {
+	case err != nil:
 		return answer{Status: http.StatusInternalServerError, APNsID: sent, Why: fmt.Sprintf("Apple took it, and the activity was not kept: %v", err)}
+	case !wrote:
+		return answer{Status: http.StatusConflict, APNsID: sent, Why: fmt.Sprintf("%s was answered on the phone meanwhile, and is over", a.Activity)}
 	}
 	return answer{Status: http.StatusOK, APNsID: sent}
 }
@@ -267,7 +276,7 @@ func (s *service) endOverdue(ctx context.Context) error {
 			}
 		}
 		one.Ended = true
-		if err := s.store.put(ctx, one); err != nil {
+		if _, err := s.store.settle(ctx, one); err != nil {
 			failed = append(failed, fmt.Errorf("%s was ended and not kept so: %w", one.ID, err))
 		}
 	}

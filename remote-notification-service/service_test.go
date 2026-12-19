@@ -52,11 +52,20 @@ func (k kept) keepToken(_ context.Context, id, phone, start, token string) (bool
 
 func (k kept) keepAnswer(_ context.Context, id, phone, start string, action json.RawMessage) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Phone != phone || a.Start != start || a.Ended {
+	if !ok || a.Phone != phone || a.Start != start || (a.Ended && string(a.Answer) != string(action)) {
 		return false, nil
 	}
 	a.Answer = action
 	a.Ended = true
+	return true, nil
+}
+
+func (k kept) settle(_ context.Context, a *activity) (bool, error) {
+	if was, ok := k[a.ID]; ok && len(was.Answer) > 0 {
+		return false, nil
+	}
+	copied := *a
+	k[a.ID] = &copied
 	return true, nil
 }
 
@@ -421,8 +430,12 @@ func TestAPressIsTheAnswerTheCallerReads(t *testing.T) {
 	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: press}); said.Status != http.StatusOK {
 		t.Fatalf("the press was answered %+v", said)
 	}
-	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: press}); said.Status != http.StatusNotFound {
-		t.Fatalf("a second press on an answered start was answered %+v", said)
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: press}); said.Status != http.StatusOK {
+		t.Fatalf("the same press said again was answered %+v", said)
+	}
+	other := json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"no"}}}}`)
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: other}); said.Status != http.StatusNotFound {
+		t.Fatalf("another press on an answered start was answered %+v", said)
 	}
 	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventAnswer})
 	if said.Status != http.StatusOK || string(said.Answer) != string(press) || !k["caller/Perf"].Ended {
@@ -430,5 +443,34 @@ func TestAPressIsTheAnswerTheCallerReads(t *testing.T) {
 	}
 	if said := s.ask(ctx, "other-caller", asked{Activity: "Perf", Event: eventAnswer}); said.Status != http.StatusNotFound {
 		t.Fatalf("another caller read %+v", said)
+	}
+}
+
+func TestAnUpdateInFlightNeverWritesOverAPress(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/Perf#" + k["caller/Perf"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	press := json.RawMessage(`{"action":{"context":{"stands":{"option":"yes"}}}}`)
+	// 「[Opus 5.5] The press is kept while Apple is told the update.」
+	a.seen = func() {
+		if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: press}); said.Status != http.StatusOK {
+			t.Fatalf("the press was answered %+v", said)
+		}
+	}
+	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":2}`), Priority: 5})
+	if said.Status != http.StatusConflict || said.APNsID == "" {
+		t.Fatalf("the update the press overtook was answered %+v", said)
+	}
+	if got := k["caller/Perf"]; string(got.Answer) != string(press) || !got.Ended {
+		t.Fatalf("the press was written over: %+v", got)
 	}
 }

@@ -40,6 +40,19 @@ func (d dynamo) put(ctx context.Context, a *activity) error {
 	return err
 }
 
+func (d dynamo) settle(ctx context.Context, a *activity) (bool, error) {
+	item, err := attributevalue.MarshalMap(a)
+	if err != nil {
+		return false, err
+	}
+	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(d.table), Item: item, ConditionExpression: aws.String("attribute_not_exists(answer)")})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (d dynamo) scan(ctx context.Context, filter string, values map[string]types.AttributeValue) ([]*activity, error) {
 	var found []*activity
 	pages := dynamodb.NewScanPaginator(d.db, &dynamodb.ScanInput{
@@ -99,10 +112,11 @@ func number(n int64) types.AttributeValue {
 
 func (d dynamo) keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage) (bool, error) {
 	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:                aws.String(d.table),
-		Key:                      map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
-		UpdateExpression:         aws.String("SET answer = :answer, ended = :yes"),
-		ConditionExpression:      aws.String("phone = :phone AND #start = :start AND ended = :no"),
+		TableName:        aws.String(d.table),
+		Key:              map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression: aws.String("SET answer = :answer, ended = :yes"),
+		// 「[Opus 5.5] The same press said again, its answer lost on the way back, is taken again.」
+		ConditionExpression:      aws.String("phone = :phone AND #start = :start AND (ended = :no OR answer = :answer)"),
 		ExpressionAttributeNames: map[string]string{"#start": "start"},
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":answer": &types.AttributeValueMemberB{Value: action}, ":phone": &types.AttributeValueMemberS{Value: phone},

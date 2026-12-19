@@ -141,8 +141,10 @@ void dropStanding(string session)
         remove(at);
 }
 
-/// 「[Opus 5.5] The island's A2UI surface: a Pill named after the agent, holding one Approval whose title is」
-/// 「[Opus 5.5] what it was fed. Asking, the Approval holds yes and no.」
+// "oh, right, name of agent does go in 1B"
+/// 「[Opus 5.5] The island's A2UI surface. What the island draws of it (island/widget/IslandWidget.swift, Read)」
+/// 「[Opus 5.5] is the Pill's title and the lead Approval's says: the Pill's title is what it was fed, the」
+/// 「[Opus 5.5] agent's name until then, and slot 1b the agent's name. Asking, the Approval holds yes and no.」
 JSONValue surface(string name, string text, long due, bool asking)
 {
     JSONValue options = JSONValue(JSONValue[].init);
@@ -153,7 +155,7 @@ JSONValue surface(string name, string text, long due, bool asking)
     }
     JSONValue approval = parseJSON(`{"id":"waits","component":"Approval","checks":[],"value":{"@path":"/stands"}}`);
     approval["title"] = text.length ? text : name;
-    approval["says"] = asking ? name ~ " asks" : name;
+    approval["says"] = asking ? name ~ " asks" : "";
     approval["options"] = options;
     approval["action"] = parseJSON(`{"event":{"name":"decided","context":{"stands":{"@path":"/stands"}}}}`);
     approval["action"]["event"]["context"]["waits"] = "activity/" ~ name;
@@ -162,7 +164,7 @@ JSONValue surface(string name, string text, long due, bool asking)
     create["surfaceId"] = "activity/" ~ name;
     create["catalogId"] = catalog;
     create["components"].array ~= approval;
-    JSONValue data = ["title": name];
+    JSONValue data = ["title": text.length ? text : name];
     create["dataModel"] = data;
     JSONValue metadata = ["due": due];
     create["metadata"] = metadata;
@@ -171,8 +173,6 @@ JSONValue surface(string name, string text, long due, bool asking)
     message["createSurface"] = create;
     JSONValue state = ["a2ui": [message]];
     state["head"] = [name];
-    if (text.length)
-        state["rows"] = [text];
     return state;
 }
 
@@ -241,14 +241,30 @@ int approval(string session, string name)
         return refused(name ~ " has no activity started; activity start starts one");
     if (s.text.length == 0)
         return refused(name ~ "'s activity was never fed; activity feed says what is approved");
+    JSONValue said;
+    // 「[Opus 5.5] Answered already, by a press a run before this did not live to read: that is the answer.」
+    if (const failed = send(ask(name, "answer"), said))
+        return failed;
+    if ("answer" in said)
+        return answered(session, said["answer"]);
     JSONValue asked = ask(name, "update");
     asked["state"] = surface(name, s.text, s.due, true);
     asked["stale"] = s.due;
     asked["title"] = name ~ " asks";
     asked["body"] = s.text;
-    JSONValue said;
-    if (const failed = send(asked, said))
+    int status;
+    if (const failed = send(asked, said, status))
+    {
+        // 「[Opus 5.5] Over: answered on the phone meanwhile is the answer; over otherwise is what the service said.」
+        if (status != 409)
+            return failed;
+        if (const unread = send(ask(name, "answer"), said))
+            return unread;
+        if ("answer" in said)
+            return answered(session, said["answer"]);
+        dropStanding(session);
         return failed;
+    }
     // 「[Opus 5.5] Asked until it is answered, or its time ran out: then nothing was pressed, and the」
     // 「[Opus 5.5] agent decides, as with a question nobody answered.」
     while (Clock.currTime.toUnixTime < s.due)
@@ -258,13 +274,12 @@ int approval(string session, string name)
             return failed;
         if ("answer" !in said)
             continue;
-        dropStanding(session);
-        JSONValue approved = ["approved": pressedYes(said["answer"])];
-        writeln(approved.toString);
-        return 0;
+        return answered(session, said["answer"]);
     }
+    // "When the time expires, it's gone"
     JSONValue over = ask(name, "end");
     over["state"] = surface(name, s.text, s.due, false);
+    over["dismissal"] = Clock.currTime.toUnixTime;
     if (const failed = send(over, said))
         return failed;
     dropStanding(session);
@@ -272,14 +287,25 @@ int approval(string session, string name)
     return 0;
 }
 
+/// 「[Opus 5.5] The press is the answer: the activity is over, and what was pressed is printed.」
+int answered(string session, JSONValue answer)
+{
+    dropStanding(session);
+    JSONValue approved = ["approved": pressedYes(answer)];
+    writeln(approved.toString);
+    return 0;
+}
+
 /// 「[Opus 5.5] Whether the press was yes: the option written at /stands, as the island writes it.」
 bool pressedYes(JSONValue answer)
 {
+    if (answer.type != JSONType.object)
+        return false;
     auto action = "action" in answer;
-    if (action is null)
+    if (action is null || action.type != JSONType.object)
         return false;
     auto context = "context" in *action;
-    if (context is null)
+    if (context is null || context.type != JSONType.object)
         return false;
     auto stands = "stands" in *context;
     if (stands is null || stands.type != JSONType.object)
@@ -288,16 +314,27 @@ bool pressedYes(JSONValue answer)
     return option !is null && option.type == JSONType.string && option.str == "yes";
 }
 
+// "stop current activity"
+/// 「[Opus 5.5] Ends what the service holds as this agent's activity, also when nothing of it was kept here: a」
+/// 「[Opus 5.5] start whose answer was lost on the way back is ended too. What the service holds as over, or」
+/// 「[Opus 5.5] never started, is let go of here, and what it said is printed.」
 int end(string session, string name)
 {
+    import std.datetime.systime : Clock;
+
     Standing s;
     if (!readStanding(session, s))
-        return refused(name ~ " has no activity started");
+        s = Standing(Clock.currTime.toUnixTime, "");
     JSONValue asked = ask(name, "end");
     asked["state"] = surface(name, s.text, s.due, false);
     JSONValue said;
-    if (const failed = send(asked, said))
+    int status;
+    if (const failed = send(asked, said, status))
+    {
+        if (status == 404 || status == 409)
+            dropStanding(session);
         return failed;
+    }
     dropStanding(session);
     writeln(said.toString);
     return 0;
@@ -312,6 +349,13 @@ JSONValue ask(string name, string event)
 /// 「[Opus 5.5] One request to the service, signed for it alone. 0 when it answered 200, with what it」
 /// 「[Opus 5.5] answered in said; otherwise 1, what it answered printed as it answered.」
 int send(JSONValue asked, out JSONValue said)
+{
+    int status;
+    return send(asked, said, status);
+}
+
+/// 「[Opus 5.5] send, with the status the service answered; 0 where it was not reached.」
+int send(JSONValue asked, out JSONValue said, out int status)
 {
 
     const url = environment.get("ACTIVITY_SERVICE", serviceDefault);
@@ -331,7 +375,6 @@ int send(JSONValue asked, out JSONValue said)
     const until = Clock.currTime.toUnixTime + 60;
     while (true)
     {
-        int status;
         char[] answered;
         if (const failed = sendOnce(url, key, asked, status, answered, why))
             return failed;
@@ -392,10 +435,13 @@ unittest
     assert(create["metadata"]["due"].integer == 100);
     assert(create["components"][1]["title"].str == "building");
     assert(create["components"][1]["options"].array.length == 0);
-    assert(s["rows"][0].str == "building");
+    assert(create["dataModel"]["title"].str == "building", "what it was fed is the Pill's title, which is drawn");
+    assert(s["head"][0].str == "Perf", "the agent's name is slot 1b");
+    assert(create["components"][1]["says"].str == "");
     auto asking = surface("Perf", "merge it?", 100, true)["a2ui"][0]["createSurface"]["components"][1];
     assert(asking["options"].array.length == 2 && asking["options"][0]["means"].str == "yes");
-    assert(surface("Perf", "", 100, false)["a2ui"][0]["createSurface"]["components"][1]["title"].str == "Perf");
+    assert(asking["says"].str == "Perf asks");
+    assert(surface("Perf", "", 100, false)["a2ui"][0]["createSurface"]["dataModel"]["title"].str == "Perf");
 }
 
 unittest
@@ -404,6 +450,9 @@ unittest
     assert(!pressedYes(parseJSON(`{"version":"1.0","action":{"context":{"stands":{"option":"no"}}}}`)));
     assert(!pressedYes(parseJSON(`{"version":"1.0","action":{"context":{"stands":null}}}`)));
     assert(!pressedYes(parseJSON(`{}`)));
+    assert(!pressedYes(parseJSON(`"yes"`)), "an answer that is no object");
+    assert(!pressedYes(parseJSON(`{"action":"yes"}`)), "an action that is no object");
+    assert(!pressedYes(parseJSON(`{"action":{"context":[1]}}`)), "a context that is no object");
 }
 
 unittest
