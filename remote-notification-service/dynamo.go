@@ -45,7 +45,10 @@ func (d dynamo) settle(ctx context.Context, a *activity) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(d.table), Item: item, ConditionExpression: aws.String("attribute_not_exists(answer)")})
+	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(d.table), Item: item,
+		// 「[Opus 5.5] No press kept: no answer, or the NULL one rows written before answer was omitempty carry.」
+		ConditionExpression:       aws.String("attribute_not_exists(answer) OR attribute_type(answer, :null)"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{":null": &types.AttributeValueMemberS{Value: "NULL"}}})
 	var not *types.ConditionalCheckFailedException
 	if errors.As(err, &not) {
 		return false, nil
