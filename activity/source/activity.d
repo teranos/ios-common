@@ -150,8 +150,9 @@ JSONValue surface(string name, string text, long due, bool asking)
     JSONValue options = JSONValue(JSONValue[].init);
     if (asking)
     {
-        options.array ~= parseJSON(`{"label":"yes","means":"yes","steps":[{"says":"Approved"}]}`);
-        options.array ~= parseJSON(`{"label":"no","means":"no","steps":[{"says":"Denied"}]}`);
+        // 「[Opus 5.5] Pressed, it stands (island/shared/Shown.swift, Leaves): the agent goes on feeding it.」
+        options.array ~= parseJSON(`{"label":"yes","means":"yes","steps":[{"says":"Approved","settles":"stands"}]}`);
+        options.array ~= parseJSON(`{"label":"no","means":"no","steps":[{"says":"Denied","settles":"stands"}]}`);
     }
     JSONValue approval = parseJSON(`{"id":"waits","component":"Approval","checks":[],"value":{"@path":"/stands"}}`);
     approval["title"] = text.length ? text : name;
@@ -182,7 +183,8 @@ int start(string session, string name)
 
     Standing was;
     // "only one activity at a time per agent session"
-    if (readStanding(session, was))
+    // 「[Opus 5.5] One past its time is gone: the service ends it, and a start ends it first where it has not yet.」
+    if (readStanding(session, was) && Clock.currTime.toUnixTime < was.due)
         return refused(name ~ " has an activity started already; activity end stops it");
     Standing s = Standing(Clock.currTime.toUnixTime + lastsSeconds, "");
     JSONValue asked = ask(name, "start");
@@ -221,8 +223,14 @@ int feed(string session, string name, string fed)
     asked["stale"] = s.due;
     asked["priority"] = 5;
     JSONValue said;
-    if (const failed = send(asked, said))
+    int status;
+    if (const failed = send(asked, said, status))
+    {
+        // 「[Opus 5.5] Over at the service, or never started there: let go of here, as the service said.」
+        if (status == 404 || status == 409)
+            dropStanding(session);
         return failed;
+    }
     keepStanding(session, s);
     writeln(said.toString);
     return 0;
@@ -230,7 +238,7 @@ int feed(string session, string name, string fed)
 
 // "A Y/N approval,"
 // "can only be invoked if `activity feed` fed it."
-// "it ends the activity when answered."
+// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
 int approval(string session, string name)
 {
     import core.thread : Thread;
@@ -257,7 +265,7 @@ int approval(string session, string name)
         return failed;
     }
     if ("answer" in said)
-        return answered(session, said["answer"]);
+        return answered(session, said);
     // 「[Opus 5.5] Past its time nothing is asked: it is gone, and the agent decides.」
     if (Clock.currTime.toUnixTime >= asking)
         return expired(session, name, s, last);
@@ -289,7 +297,7 @@ int approval(string session, string name)
             return failed;
         }
         if ("answer" in said)
-            return answered(session, said["answer"]);
+            return answered(session, said);
     }
     return expired(session, name, s, last);
 }
@@ -313,7 +321,7 @@ int expired(string session, string name, Standing s, long last)
     // 「[Opus 5.5] A read that ran out of its time never keeps the end from being sent: an end the service takes」
     // 「[Opus 5.5] says no press was kept, and one it holds over is read after.」
     if (send(ask(name, "answer"), said, status, min(last - endsIn, Clock.currTime.toUnixTime + step)) == 0 && "answer" in said)
-        return answered(session, said["answer"]);
+        return answered(session, said);
     JSONValue end = ask(name, "end");
     end["state"] = surface(name, s.text, s.due, false);
     end["dismissal"] = Clock.currTime.toUnixTime;
@@ -339,16 +347,23 @@ int over(string session, string name, int failed, long last)
     if (const unread = send(ask(name, "answer"), said, status, last))
         return unread;
     if ("answer" in said)
-        return answered(session, said["answer"]);
+        return answered(session, said);
     dropStanding(session);
     return failed;
 }
 
-/// 「[Opus 5.5] The press is the answer: the activity is over, and what was pressed is printed.」
-int answered(string session, JSONValue answer)
+/// 「[Opus 5.5] The press is the answer, printed. The activity goes on until the service closes it, fed meanwhile.」
+int answered(string session, JSONValue said)
 {
-    dropStanding(session);
-    JSONValue approved = ["approved": pressedYes(answer)];
+    Standing s;
+    if (readStanding(session, s) && "closes" in said && said["closes"].type == JSONType.integer)
+    {
+        s.due = said["closes"].integer;
+        keepStanding(session, s);
+    }
+    else
+        dropStanding(session);
+    JSONValue approved = ["approved": pressedYes(said["answer"])];
     writeln(approved.toString);
     return 0;
 }
@@ -491,8 +506,9 @@ int sendOnce(string url, ref const Key key, JSONValue asked, out int status, out
     http.method = HTTP.Method.post;
     http.addRequestHeader("authorization", value.idup);
     http.addRequestHeader("content-type", "application/json");
-    // 「[Opus 5.5] What is left of until to the millisecond: curl counts milliseconds, and none left is no request.」
-    const remains = until > 0 ? left(until) : 20.seconds;
+    // 「[Opus 5.5] What is left of until to the millisecond, less what curl was measured running past its own」
+    // 「[Opus 5.5] timeout against a service that never answered (34 to 125ms): none left is no request.」
+    const remains = until > 0 ? left(until) - 250.msecs : 20.seconds;
     if (remains < 1.msecs)
         return refused("its time ran out before the service was asked: " ~ asked["event"].str);
     http.operationTimeout = remains < 20.seconds ? remains : 20.seconds;

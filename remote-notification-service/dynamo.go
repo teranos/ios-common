@@ -58,12 +58,11 @@ func (d dynamo) settle(ctx context.Context, a *activity, seen, token string) (bo
 	names := map[string]string{"#start": "start", "#state": "state"}
 	values := map[string]types.AttributeValue{
 		":state": state, ":ended": &types.AttributeValueMemberBOOL{Value: a.Ended}, ":urgent": urgent,
-		":null": &types.AttributeValueMemberS{Value: "NULL"}, ":start": &types.AttributeValueMemberS{Value: a.Start},
+		":start": &types.AttributeValueMemberS{Value: a.Start},
 	}
-	// 「[Opus 5.5] The same start, with no press kept: no answer, or the NULL one rows written before answer was」
-	// 「[Opus 5.5] omitempty carry. A start made since is never written over by one before it, and what is going」
-	// 「[Opus 5.5] never over an end made meanwhile.」
-	condition := "#start = :start AND (attribute_not_exists(answer) OR attribute_type(answer, :null))"
+	// 「[Opus 5.5] The same start: a start made since is never written over by one before it, and what is going never」
+	// 「[Opus 5.5] over an end made meanwhile. A press is never written over, for settle does not write it.」
+	condition := "#start = :start"
 	if !a.Ended {
 		condition += " AND ended = :no"
 		values[":no"] = &types.AttributeValueMemberBOOL{Value: false}
@@ -93,7 +92,11 @@ func (d dynamo) settle(ctx context.Context, a *activity, seen, token string) (bo
 	if errors.As(err, &not) {
 		return true, nil
 	}
-	return err == nil, err
+	if err != nil {
+		// 「[Opus 5.5] Written, all but the caller's token: settled, and why the token is not said with it.」
+		return true, fmt.Errorf("the token the caller gave was not kept: %w", err)
+	}
+	return true, nil
 }
 
 func (d dynamo) scan(ctx context.Context, filter string, values map[string]types.AttributeValue) ([]*activity, error) {
@@ -153,18 +156,18 @@ func number(n int64) types.AttributeValue {
 	return &types.AttributeValueMemberN{Value: fmt.Sprint(n)}
 }
 
-func (d dynamo) keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage, chose string) (bool, error) {
+func (d dynamo) keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage, chose string, closes int64) (bool, error) {
 	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName: aws.String(d.table),
 		Key:       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
-		// 「[Opus 5.5] The first press is the answer. The same option pressed again, its answer lost on the way back,」
-		// 「[Opus 5.5] is taken again and does not replace it; another option is not taken.」
-		UpdateExpression:         aws.String("SET answer = if_not_exists(answer, :answer), chose = if_not_exists(chose, :chose), ended = :yes"),
-		ConditionExpression:      aws.String("phone = :phone AND #start = :start AND (ended = :no OR chose = :chose)"),
+		// 「[Opus 5.5] The first press is the answer, and it goes on until it closes. The same option pressed again, its」
+		// 「[Opus 5.5] answer lost on the way back, is taken again and replaces nothing; another option is not taken.」
+		UpdateExpression:         aws.String("SET answer = if_not_exists(answer, :answer), chose = if_not_exists(chose, :chose), closes = if_not_exists(closes, :closes)"),
+		ConditionExpression:      aws.String("phone = :phone AND #start = :start AND ended = :no AND (attribute_not_exists(chose) OR chose = :chose)"),
 		ExpressionAttributeNames: map[string]string{"#start": "start"},
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":answer": &types.AttributeValueMemberB{Value: action}, ":phone": &types.AttributeValueMemberS{Value: phone},
-			":start": &types.AttributeValueMemberS{Value: start}, ":yes": &types.AttributeValueMemberBOOL{Value: true},
+			":start": &types.AttributeValueMemberS{Value: start}, ":closes": number(closes),
 			":no": &types.AttributeValueMemberBOOL{Value: false}, ":chose": &types.AttributeValueMemberS{Value: chose},
 		},
 	})
@@ -195,8 +198,8 @@ func (d dynamo) active(ctx context.Context, phone string, since, untold int64) (
 	return len(found), err
 }
 
-func (d dynamo) overdue(ctx context.Context, before int64) ([]*activity, error) {
-	return d.scan(ctx, "ended = :no AND started <= :before", map[string]types.AttributeValue{
-		":no": &types.AttributeValueMemberBOOL{Value: false}, ":before": number(before),
+func (d dynamo) overdue(ctx context.Context, before, now int64) ([]*activity, error) {
+	return d.scan(ctx, "ended = :no AND (started <= :before OR closes <= :now)", map[string]types.AttributeValue{
+		":no": &types.AttributeValueMemberBOOL{Value: false}, ":before": number(before), ":now": number(now),
 	})
 }
