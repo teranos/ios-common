@@ -428,6 +428,9 @@ int expired(string session, string name, Standing s, long last)
     }
     if (const failed = send(end, said, status, last))
     {
+        // 「[Opus 5.5] Refused for its answer, which came with the refusal: that is the answer, read once.」
+        if (status == 409 && s.asking && answersTo(said, s.proposal))
+            return answered(session, said);
         if (status == 409)
             return over(session, name, s, failed, last);
         if (status == 404)

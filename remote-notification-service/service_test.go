@@ -131,6 +131,15 @@ func (k kept) reserve(_ context.Context, id, start string, r reservation) (bool,
 	return true, nil
 }
 
+func (k kept) closeUnless(_ context.Context, id, start, proposal string, at int64) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || a.Answered == proposal {
+		return false, nil
+	}
+	a.Closes = at
+	return true, nil
+}
+
 func (k kept) unput(_ context.Context, id, start string, r reservation) error {
 	a, ok := k[id]
 	if !ok || a.Start != start || a.Put != r.At {
@@ -1056,25 +1065,61 @@ func TestOneApprovalIsAskedAtATimeAndAskedOnce(t *testing.T) {
 
 func TestAnEndSaidUnansweredNeverHidesAnAnswer(t *testing.T) {
 	s, k, _, named := paced(t)
+	a := s.apple.(*apple)
 	ctx := context.Background()
 	proposes(t, s, "garden", "A")
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "A")}); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	told := len(a.told)
 	end := asked{Activity: "garden", Event: eventEnd, Unanswered: true, Proposal: "A", State: json.RawMessage(`{"waits":"gone"}`), Priority: 10}
-	// 「[Opus 5.5] Pressed while Apple is told the end: the end is not kept, and the caller is told.」
-	s.apple.(*apple).seen = func() {
-		s.apple.(*apple).seen = nil
-		if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "A")}); said.Status != http.StatusOK {
-			t.Fatalf("the press was answered %+v", said)
-		}
-	}
-	if said := s.ask(ctx, "caller", end); said.Status != http.StatusConflict || k["caller/garden"].Ended {
-		t.Fatalf("the end said unanswered, pressed meanwhile, was answered %+v: %+v", said, k["caller/garden"])
-	}
-	// 「[Opus 5.5] Pressed before: nothing is ended, and the answer comes back with the refusal.」
-	if said := s.ask(ctx, "caller", end); said.Status != http.StatusConflict || said.Proposal != "A" || said.Answer == nil {
+	// 「[Opus 5.5] Pressed before: nothing is ended, Apple is not told, and the answer comes back with the refusal.」
+	if said := s.ask(ctx, "caller", end); said.Status != http.StatusConflict || said.Proposal != "A" || said.Answer == nil || len(a.told) != told || k["caller/garden"].Ended {
 		t.Fatalf("the end said unanswered of an answered proposal was answered %+v", said)
 	}
 	if said := s.ask(ctx, "caller", asked{Activity: "garden", Event: eventEnd, Asks: true, Proposal: "A", State: json.RawMessage(`{"waits":"gone"}`), Priority: 10}); said.Status != http.StatusBadRequest {
 		t.Fatalf("an end that asks was answered %+v", said)
+	}
+}
+
+// 「[Opus 5.5] Pressed while Apple is told the end: the press is past its time, so the phone never shows ended」
+// 「[Opus 5.5] what was taken as an answer.」
+func TestAPressDuringAnEndSaidUnansweredIsNotTaken(t *testing.T) {
+	s, k, _, named := paced(t)
+	a := s.apple.(*apple)
+	ctx := context.Background()
+	proposes(t, s, "garden", "A")
+	var during answer
+	a.seen = func() {
+		a.seen = nil
+		during = s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "A")})
+	}
+	end := asked{Activity: "garden", Event: eventEnd, Unanswered: true, Proposal: "A", State: json.RawMessage(`{"waits":"gone"}`), Priority: 10}
+	said := s.ask(ctx, "caller", end)
+	if said.Status != http.StatusOK || during.Status != http.StatusConflict || !k["caller/garden"].Ended || k["caller/garden"].Answered != "" {
+		t.Fatalf("the end was answered %+v, the press during it %+v: %+v", said, during, k["caller/garden"])
+	}
+}
+
+func TestAnApprovalOverItsUrgentSendsLeavesNothingAsked(t *testing.T) {
+	s, k, _, _ := paced(t)
+	ctx := context.Background()
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK {
+		t.Fatalf("the feed was answered %+v", said)
+	}
+	now := s.now().Unix()
+	k["caller/garden"].Urgent = []int64{now, now, now, now}
+	before := *k["caller/garden"]
+	asks := update("garden")
+	asks.Asks, asks.Proposal, asks.Priority = true, "A", 10
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusTooManyRequests {
+		t.Fatalf("an approval over its urgent sends was answered %+v", said)
+	}
+	if got := k["caller/garden"]; got.Proposal != before.Proposal || !got.Fed || got.Put != before.Put {
+		t.Fatalf("an approval refused for its urgent sends left %+v", got)
+	}
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK {
+		t.Fatalf("a feed after the refused approval was answered %+v", said)
 	}
 }
 

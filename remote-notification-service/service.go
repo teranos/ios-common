@@ -130,6 +130,8 @@ type store interface {
 	// 「[Opus 5.5] was last put is still r.Seen and, where r.Mine is said, r.Mine is the one queued. An approval's slot」
 	// 「[Opus 5.5] asks r.Proposal of a feed displayed, over r.Prior. false where not.」
 	reserve(ctx context.Context, id, start string, r reservation) (bool, error)
+	// 「[Opus 5.5] closeUnless closes the activity id at at, while it is start, going, and proposal has no answer kept.」
+	closeUnless(ctx context.Context, id, start, proposal string, at int64) (bool, error)
 	// 「[Opus 5.5] unput gives back what reserve took for r, while r is still the last put.」
 	unput(ctx context.Context, id, start string, r reservation) error
 	// 「[Opus 5.5] spend keeps id until the moment given, and answers whether it was not kept already.」
@@ -345,6 +347,29 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 			return answer{Status: http.StatusConflict, Why: fmt.Sprintf("%s's proposal was answered, so it was not ended", a.Activity),
 				Answer: kept.Answer, Proposal: kept.Answered, Closes: kept.Closes}
 		}
+		if a.Unanswered {
+			// 「[Opus 5.5] Closed before Apple is told, while its proposal has no answer: a press from then on is past its」
+			// 「[Opus 5.5] time, so no answer is taken that the phone shows ended. Apple not reached, the schedule ends it.」
+			closed, err := s.store.closeUnless(ctx, id, kept.Start, a.Proposal, now.Unix())
+			if err != nil {
+				return refuse(http.StatusInternalServerError, "%s was not closed, and Apple was not told: %v", a.Activity, err)
+			}
+			if !closed {
+				again, err := s.store.get(ctx, id)
+				if err == nil && again != nil && again.Start == kept.Start && again.Answered == a.Proposal {
+					return answer{Status: http.StatusConflict, Why: fmt.Sprintf("%s's proposal was answered, so it was not ended", a.Activity),
+						Answer: again.Answer, Proposal: again.Answered, Closes: again.Closes}
+				}
+				return refuse(http.StatusConflict, "%s was ended or started anew meanwhile, and Apple was not told (%v)", a.Activity, err)
+			}
+			kept.Closes = now.Unix()
+		}
+		if a.Event == eventUpdate && a.Priority == 10 {
+			// 「[Opus 5.5] Over its urgent sends: refused before a slot is taken, so nothing stands asked unsent.」
+			if recent := s.recentUrgent(kept, now); len(recent) >= s.rules.MaxUrgentPerHour {
+				return refuse(http.StatusTooManyRequests, "%s was sent %d times at priority 10 this hour, and %d is the most", a.Activity, len(recent), s.rules.MaxUrgentPerHour)
+			}
+		}
 		if a.Event == eventUpdate {
 			// 「[Opus 5.5] Held to its slot, on the start it was asked on, and told with that start's token.」
 			paced, r, said := s.pace(ctx, id, kept.Start, a)
@@ -360,15 +385,16 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		}
 	}
 	if a.Priority == 10 {
-		hourAgo := now.Add(-time.Hour).Unix()
-		recent := kept.Urgent[:0]
-		for _, at := range kept.Urgent {
-			if at > hourAgo {
-				recent = append(recent, at)
-			}
-		}
+		recent := s.recentUrgent(kept, now)
 		if len(recent) >= s.rules.MaxUrgentPerHour {
-			return refuse(http.StatusTooManyRequests, "%s was sent %d times at priority 10 this hour, and %d is the most", a.Activity, len(recent), s.rules.MaxUrgentPerHour)
+			given := ""
+			if reserved != nil {
+				// 「[Opus 5.5] Sent meanwhile by another: the slot this took is given back.」
+				if back := s.store.unput(ctx, id, kept.Start, *reserved); back != nil {
+					given = fmt.Sprintf("; what it took was not given back: %v", back)
+				}
+			}
+			return refuse(http.StatusTooManyRequests, "%s was sent %d times at priority 10 this hour, and %d is the most%s", a.Activity, len(recent), s.rules.MaxUrgentPerHour, given)
 		}
 		kept.Urgent = append(recent, now.Unix())
 	}
@@ -476,6 +502,18 @@ func (s *service) close(ctx context.Context, one *activity, now time.Time) error
 		return fmt.Errorf("%s: %w", one.ID, errMeanwhile)
 	}
 	return nil
+}
+
+// 「[Opus 5.5] recentUrgent is what of one's urgent sends falls within the hour before now.」
+func (s *service) recentUrgent(one *activity, now time.Time) []int64 {
+	hourAgo := now.Add(-time.Hour).Unix()
+	var recent []int64
+	for _, at := range one.Urgent {
+		if at > hourAgo {
+			recent = append(recent, at)
+		}
+	}
+	return recent
 }
 
 // 「[Opus 5.5] errMeanwhile is an activity ended or started anew while it was being closed.」

@@ -320,6 +320,12 @@ func (d dynamo) reserve(ctx context.Context, id, start string, r reservation) (b
 	})
 }
 
+func (d dynamo) closeUnless(ctx context.Context, id, start, proposal string, at int64) (bool, error) {
+	return d.write(ctx, id, []string{"closes = :at"}, nil,
+		"#start = :start AND ended = :false AND (attribute_not_exists(#answered) OR #answered <> :proposal)", named,
+		map[string]types.AttributeValue{":at": number(at), ":start": str(start), ":false": boolean(false), ":proposal": str(proposal)})
+}
+
 func (d dynamo) unput(ctx context.Context, id, start string, r reservation) error {
 	var set, remove []string
 	if r.Seen == 0 {
