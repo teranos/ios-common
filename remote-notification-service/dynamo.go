@@ -42,9 +42,10 @@ func (d dynamo) put(ctx context.Context, a *activity) error {
 	return err
 }
 
-// 「[Opus 5.5] settle writes what an update or an end settles: its state, whether it ended, its urgent sends, and」
-// 「[Opus 5.5] the token only where the caller gave one. The token and sent the phone gave meanwhile stay.」
-func (d dynamo) settle(ctx context.Context, a *activity, token string) (bool, error) {
+// 「[Opus 5.5] settle writes what an update or an end settles: its state, whether it ended, and its urgent sends.」
+// 「[Opus 5.5] The token and sent the phone gave meanwhile stay. A token the caller gave is written after, and only」
+// 「[Opus 5.5] over seen, the one it was given over: a newer one the phone gave meanwhile stands.」
+func (d dynamo) settle(ctx context.Context, a *activity, seen, token string) (bool, error) {
 	state, err := attributevalue.Marshal(a.State)
 	if err != nil {
 		return false, err
@@ -58,11 +59,6 @@ func (d dynamo) settle(ctx context.Context, a *activity, token string) (bool, er
 	values := map[string]types.AttributeValue{
 		":state": state, ":ended": &types.AttributeValueMemberBOOL{Value: a.Ended}, ":urgent": urgent,
 		":null": &types.AttributeValueMemberS{Value: "NULL"}, ":start": &types.AttributeValueMemberS{Value: a.Start},
-	}
-	if token != "" {
-		set += ", #token = :token"
-		names["#token"] = "token"
-		values[":token"] = &types.AttributeValueMemberS{Value: token}
 	}
 	// 「[Opus 5.5] The same start, with no press kept: no answer, or the NULL one rows written before answer was」
 	// 「[Opus 5.5] omitempty carry. A start made since is never written over by one before it, and what is going」
@@ -80,6 +76,22 @@ func (d dynamo) settle(ctx context.Context, a *activity, token string) (bool, er
 	var not *types.ConditionalCheckFailedException
 	if errors.As(err, &not) {
 		return false, nil
+	}
+	if err != nil || token == "" || token == seen {
+		return err == nil, err
+	}
+	_, err = d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: a.ID}},
+		UpdateExpression:         aws.String("SET #token = :token"),
+		ConditionExpression:      aws.String("#start = :start AND #token = :seen"),
+		ExpressionAttributeNames: map[string]string{"#start": "start", "#token": "token"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":token": &types.AttributeValueMemberS{Value: token}, ":seen": &types.AttributeValueMemberS{Value: seen},
+			":start": &types.AttributeValueMemberS{Value: a.Start},
+		},
+	})
+	if errors.As(err, &not) {
+		return true, nil
 	}
 	return err == nil, err
 }

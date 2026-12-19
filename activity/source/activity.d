@@ -250,8 +250,12 @@ int approval(string session, string name)
     JSONValue said;
     int status;
     // 「[Opus 5.5] Answered already, by a press a run before this did not live to read: that is the answer.」
-    if (const failed = send(ask(name, "answer"), said, status, min(last, began + step)))
+    if (const failed = send(ask(name, "answer"), said, status, min(last - endsIn, began + step)))
+    {
+        if (Clock.currTime.toUnixTime >= asking)
+            return expired(session, name, s, last);
         return failed;
+    }
     if ("answer" in said)
         return answered(session, said["answer"]);
     // 「[Opus 5.5] Past its time nothing is asked: it is gone, and the agent decides.」
@@ -290,10 +294,11 @@ int approval(string session, string name)
     return expired(session, name, s, last);
 }
 
-/// 「[Opus 5.5] The seconds kept at the end of an approval's time for ending it, and what a read of its answer」
-/// 「[Opus 5.5] may take of them.」
+/// 「[Opus 5.5] The seconds kept at the end of an approval's time for ending it; what a read of its answer may」
+/// 「[Opus 5.5] take; and what is kept, past every read, for the end itself.」
 enum ending = 10;
 enum step = 5;
+enum endsIn = 5;
 
 // "When the time expires, it's gone"
 /// 「[Opus 5.5] Its time ran out unanswered: it is ended, off the Lock Screen at once, and nothing was approved.」
@@ -305,9 +310,9 @@ int expired(string session, string name, Standing s, long last)
 
     JSONValue said;
     int status;
-    if (const failed = send(ask(name, "answer"), said, status, min(last, Clock.currTime.toUnixTime + step)))
-        return failed;
-    if ("answer" in said)
+    // 「[Opus 5.5] A read that ran out of its time never keeps the end from being sent: an end the service takes」
+    // 「[Opus 5.5] says no press was kept, and one it holds over is read after.」
+    if (send(ask(name, "answer"), said, status, min(last - endsIn, Clock.currTime.toUnixTime + step)) == 0 && "answer" in said)
         return answered(session, said["answer"]);
     JSONValue end = ask(name, "end");
     end["state"] = surface(name, s.text, s.due, false);
@@ -435,7 +440,7 @@ int send(JSONValue asked, out JSONValue said, out int status, long until)
     import std.datetime.systime : Clock;
 
     const now = Clock.currTime.toUnixTime;
-    if (until > 0 && now >= until)
+    if (until > 0 && left(until) <= Duration.zero)
         return refused("its time ran out before the service was asked: " ~ asked["event"].str);
     const last = until > 0 && until < now + 60 ? until : now + 60;
     while (true)
@@ -461,6 +466,14 @@ int send(JSONValue asked, out JSONValue said, out int status, long until)
     }
 }
 
+/// 「[Opus 5.5] What is left until until, in unix seconds, to the hnsec.」
+Duration left(long until)
+{
+    import std.datetime.systime : Clock, SysTime;
+
+    return SysTime.fromUnixTime(until) - Clock.currTime;
+}
+
 int sendOnce(string url, ref const Key key, JSONValue asked, out int status, out char[] answered, ref SacredError why, long until)
 {
     import std.algorithm.comparison : clamp;
@@ -478,10 +491,14 @@ int sendOnce(string url, ref const Key key, JSONValue asked, out int status, out
     http.method = HTTP.Method.post;
     http.addRequestHeader("authorization", value.idup);
     http.addRequestHeader("content-type", "application/json");
-    const left = until > 0 ? until - Clock.currTime.toUnixTime : 20;
-    if (left <= 0)
+    // 「[Opus 5.5] What is left of until to the millisecond: curl counts milliseconds, and none left is no request.」
+    const remains = until > 0 ? left(until) : 20.seconds;
+    if (remains < 1.msecs)
         return refused("its time ran out before the service was asked: " ~ asked["event"].str);
-    http.operationTimeout = clamp(left, 1, 20).seconds;
+    http.operationTimeout = remains < 20.seconds ? remains : 20.seconds;
+    // 「[Opus 5.5] Never sent on: a redirect, to http:// above all, is answered as its status. In Phobos uint.max」
+    // 「[Opus 5.5] sets curl's followlocation to 0 (std/net/curl.d, maxRedirects).」
+    http.maxRedirects = uint.max;
     http.postData = asked.toString;
     char[] got;
     http.onReceive = (ubyte[] data) { got ~= cast(char[]) data; return data.length; };
@@ -495,6 +512,7 @@ int sendOnce(string url, ref const Key key, JSONValue asked, out int status, out
 }
 
 import std.conv : to;
+import core.time : Duration, msecs, seconds;
 import dq.sign : defaultKeyPath, Key, readKey;
 import sacred_error : SacredError;
 
