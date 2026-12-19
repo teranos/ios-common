@@ -43,7 +43,8 @@ type activity struct {
 	Answer json.RawMessage `dynamodbav:"answer,omitempty"`
 	// 「[Opus 5.5] Chose is the option that press stands for: a press said again is the same answer only when it is.」
 	Chose string `dynamodbav:"chose,omitempty"`
-	// 「[Opus 5.5] Closes is when an answered activity is ended: it goes on until then, so what follows is seen.」
+	// 「[Opus 5.5] Closes is when the activity is ended: the time its caller gave it at its start, or, answered, five」
+	// 「[Opus 5.5] minutes on, so what follows is seen.」
 	Closes int64 `dynamodbav:"closes,omitempty"`
 	// 「[Opus 5.5] Stalls counts the proposals that followed an answer, each asked within its five minutes.」
 	Stalls int `dynamodbav:"stalls,omitempty"`
@@ -51,11 +52,44 @@ type activity struct {
 	Put int64 `dynamodbav:"put,omitempty"`
 	// 「[Opus 5.5] Fed is a feed displayed since it was last asked: an approval asks of it.」
 	Fed bool `dynamodbav:"fed,omitempty"`
-	// 「[Opus 5.5] Asking is an approval asked and not answered: nothing is fed over it.」
-	Asking bool `dynamodbav:"asking,omitempty"`
 	// 「[Opus 5.5] Queued names the one feed waiting for its 6 seconds: a newer feed takes its place.」
 	Queued string `dynamodbav:"queued,omitempty"`
+	// 「[Opus 5.5] QueuedAt is when it took that place, in unix milliseconds: older than a request lives, it is none.」
+	QueuedAt int64 `dynamodbav:"queued_at,omitempty"`
+	// 「[Opus 5.5] Proposal is the approval asked last, by the name its caller gave it: a press is taken for it alone.」
+	Proposal string `dynamodbav:"proposal,omitempty"`
+	// 「[Opus 5.5] Answered is the proposal the kept answer is to.」
+	Answered string `dynamodbav:"answered,omitempty"`
+	// 「[Opus 5.5] Shown is the feed displayed last, by the name its caller gave it: an approval asks of it.」
+	Shown string `dynamodbav:"shown,omitempty"`
+	// 「[Opus 5.5] Unless is never kept: an end settles only while the proposal it names has no answer.」
+	Unless string `dynamodbav:"-"`
 }
+
+// 「[Opus 5.5] asking is a proposal asked and not answered: nothing is fed over it, and nothing else is asked.」
+func (a *activity) asking() bool { return a.Proposal != "" && a.Answered != a.Proposal }
+
+// 「[Opus 5.5] answeredLast is the proposal asked last answered: what is asked next follows that answer up.」
+func (a *activity) answeredLast() bool { return a.Proposal != "" && a.Answered == a.Proposal }
+
+// 「[Opus 5.5] past is the activity past its time: what its caller gave it, or its five minutes.」
+func (a *activity) past(now time.Time) bool { return a.Closes > 0 && a.Closes <= now.Unix() }
+
+// 「[Opus 5.5] reservation is the slot an update took: what it gives back where Apple did not take it.」
+type reservation struct {
+	// 「[Opus 5.5] Seen is what was last put, and At this one, in unix milliseconds; Now in unix seconds.」
+	Seen, At, Now int64
+	// 「[Opus 5.5] Mine is the queued feed's name, where it waited as the one queued.」
+	Mine string
+	// 「[Opus 5.5] Proposal is what an approval asks, and Prior the proposal asked before it.」
+	Proposal, Prior string
+	// 「[Opus 5.5] FollowsUp is an approval after an answer, and Stalls the follow-ups before it.」
+	FollowsUp bool
+	Stalls    int
+}
+
+// 「[Opus 5.5] queueLives is how long a queued feed's place holds without it: a request lives no longer.」
+const queueLives = 20 * time.Second
 
 // "you need to give it at least 6 seconds, before you decide to start the 1st feed"
 // "and another 6 sec before you put something else on it,"
@@ -86,22 +120,27 @@ type store interface {
 	overdue(ctx context.Context, before, now int64) ([]*activity, error)
 	// 「[Opus 5.5] reopen lets go of the answer of the activity id for a proposal that follows it, while it is start,」
 	// 「[Opus 5.5] going, answered and followed up was times: false where it is not.」
-	reopen(ctx context.Context, id, start string, was int) (bool, error)
-	// 「[Opus 5.5] queue names mine the one feed waiting on the activity id, while it is start and going.」
-	queue(ctx context.Context, id, start, mine string) (bool, error)
-	// 「[Opus 5.5] reserve takes the activity's next slot at at, while what was last put is still seen and, where」
-	// 「[Opus 5.5] mine is said, mine is the one queued: an approval's slot asks, a feed's feeds. false where not.」
-	reserve(ctx context.Context, id, start string, seen, at int64, asks bool, mine string) (bool, error)
-	// 「[Opus 5.5] unput takes back what reserve said of a put Apple did not take.」
-	unput(ctx context.Context, id, start string, asks bool) error
+	// 「[Opus 5.5] begin writes a start, only over the start was or, where was is none, where nothing is kept.」
+	begin(ctx context.Context, a *activity, was string) (bool, error)
+	// 「[Opus 5.5] queue names mine the one feed waiting on the activity id, at at, while it is start and going.」
+	queue(ctx context.Context, id, start, mine string, at int64) (bool, error)
+	// 「[Opus 5.5] dequeue lets go of mine's place, while it is still mine.」
+	dequeue(ctx context.Context, id, start, mine string) error
+	// 「[Opus 5.5] reserve takes the activity's next slot as r says, while it is start, going and in its time, what」
+	// 「[Opus 5.5] was last put is still r.Seen and, where r.Mine is said, r.Mine is the one queued. An approval's slot」
+	// 「[Opus 5.5] asks r.Proposal of a feed displayed, over r.Prior. false where not.」
+	reserve(ctx context.Context, id, start string, r reservation) (bool, error)
+	// 「[Opus 5.5] unput gives back what reserve took for r, while r is still the last put.」
+	unput(ctx context.Context, id, start string, r reservation) error
 	// 「[Opus 5.5] spend keeps id until the moment given, and answers whether it was not kept already.」
 	spend(ctx context.Context, id string, until int64) (bool, error)
 	// 「[Opus 5.5] keepToken sets only the token of the activity id, and only while it is the start on phone named start:」
 	// 「[Opus 5.5] it answers whether it was that start. Nothing else of the activity is written.」
 	keepToken(ctx context.Context, id, phone, start, token string) (bool, error)
-	// 「[Opus 5.5] keepAnswer sets the answer of the activity id and ends it, only while it is the start on phone named」
-	// 「[Opus 5.5] start and is going: it answers whether it was.」
-	keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage, chose string, closes int64) (bool, error)
+	// 「[Opus 5.5] keepAnswer keeps action as the answer to proposal, closing at closes, only while proposal is the one」
+	// 「[Opus 5.5] asked on the start named start on phone, unanswered, going and in its time at now; or takes the」
+	// 「[Opus 5.5] same option said again for it. It answers whether it was either.」
+	keepAnswer(ctx context.Context, id, phone, start, proposal string, action json.RawMessage, chose string, closes, now int64) (bool, error)
 	// 「[Opus 5.5] settle writes a whole activity only while no press was kept on it: what was pressed is never」
 	// 「[Opus 5.5] written over. It answers whether it was written.」
 	settle(ctx context.Context, a *activity, seen, token string) (bool, error)
@@ -143,6 +182,16 @@ type asked struct {
 	Dismissal int64 `json:"dismissal"`
 	// 「[Opus 5.5] Asks is an update that asks for an answer: after an answer, it is a proposal that follows it.」
 	Asks bool `json:"asks"`
+	// 「[Opus 5.5] Proposal names what an update asks: a press says it, and is taken for it alone.」
+	Proposal string `json:"proposal"`
+	// 「[Opus 5.5] Of is the feed an approval asks of, where said: asked only while that feed is the one displayed.」
+	Of string `json:"of"`
+	// 「[Opus 5.5] Feed names an update that feeds: an approval says it as what it asks of.」
+	Feed string `json:"feed"`
+	// 「[Opus 5.5] Ends is when the service ends a start, in unix seconds, where said; an answer goes five minutes on.」
+	Ends int64 `json:"ends"`
+	// 「[Opus 5.5] Unanswered is an end said only while the proposal it names has no answer kept.」
+	Unanswered bool `json:"unanswered"`
 }
 
 // 「[Opus 5.5] answer is what the caller is told back: Apple's id for what was sent, or why it was not sent.」
@@ -155,6 +204,10 @@ type answer struct {
 	Answer json.RawMessage `json:"answer,omitempty"`
 	// 「[Opus 5.5] Closes is when the answered activity is ended, in unix seconds: until then it is fed.」
 	Closes int64 `json:"closes,omitempty"`
+	// 「[Opus 5.5] Proposal is the proposal the answer is to.」
+	Proposal string `json:"proposal,omitempty"`
+	// 「[Opus 5.5] Shown is the feed displayed, where an approval asked of another.」
+	Shown string `json:"shown,omitempty"`
 }
 
 func refuse(status int, format string, args ...any) answer {
@@ -179,6 +232,14 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		return refuse(http.StatusBadRequest, "Apple takes priority 5 or 10, and this is %d", a.Priority)
 	case a.Event == eventStart && (a.Type == "" || len(a.Attributes) == 0 || a.Title == ""):
 		return refuse(http.StatusBadRequest, "a Live Activity that starts names its type, its attributes and a title")
+	case a.Asks && a.Event != eventUpdate:
+		return refuse(http.StatusBadRequest, "only an update asks, and this is %s", a.Event)
+	case a.Asks && a.Proposal == "":
+		return refuse(http.StatusBadRequest, "an update that asks names its proposal, and this names none")
+	case a.Unanswered && (a.Event != eventEnd || a.Proposal == ""):
+		return refuse(http.StatusBadRequest, "only an end is said unanswered, naming its proposal")
+	case a.Ends != 0 && (a.Event != eventStart || a.Ends <= s.now().Unix()):
+		return refuse(http.StatusBadRequest, "only a start says when it ends, and later than now")
 	}
 	if a.Event == eventStart {
 		if why := wordOf(a.Attributes); why != "" {
@@ -212,14 +273,18 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	}
 	// 「[Opus 5.5] seen is the token kept when this was read: a token the caller gives replaces only that one.」
 	var seen string
+	// 「[Opus 5.5] reserved is the slot an update took, given back where Apple does not take it.」
+	var reserved *reservation
 	lasts := time.Duration(s.rules.MaxHours) * time.Hour
 	if a.Event == eventStart {
 		// 「[Opus 5.5] A start Apple never took, and no phone gave a token for, is not going once untold has」
 		// 「[Opus 5.5] passed: whatever cut it off, its name is free again.」
 		// 「[Opus 5.5] Answered and past its five minutes, not yet ended by the schedule: ended here, then started anew.」
-		if kept != nil && !kept.Ended && kept.Closes > 0 && kept.Closes <= now.Unix() {
-			if err := s.close(ctx, kept, now); err != nil {
-				return refuse(http.StatusBadGateway, "%s was answered and its five minutes are over, and it was not ended: %v", a.Activity, err)
+		if kept != nil && !kept.Ended && kept.past(now) {
+			if err := s.close(ctx, kept, now); errors.Is(err, errMeanwhile) {
+				return refuse(http.StatusConflict, "%s is past its time, and was ended or started anew meanwhile", a.Activity)
+			} else if err != nil {
+				return refuse(http.StatusBadGateway, "%s is past its time, and it was not ended: %v", a.Activity, err)
 			}
 		}
 		if kept != nil && !kept.Ended && (kept.Sent || kept.Started > now.Add(-untold).Unix()) {
@@ -249,15 +314,19 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		if running >= s.rules.MaxActive {
 			return refuse(http.StatusTooManyRequests, "the phone has %d Live Activities going, and %d is the most", running, s.rules.MaxActive)
 		}
-		kept = &activity{ID: id, Caller: caller, Phone: phone, Started: now.Unix(), Start: start, Expires: now.Add(24 * time.Hour).Unix(), Put: now.UnixMilli()}
+		was := ""
+		if kept != nil {
+			was = kept.Start
+		}
+		kept = &activity{ID: id, Caller: caller, Phone: phone, Started: now.Unix(), Start: start, Expires: now.Add(24 * time.Hour).Unix(), Put: now.UnixMilli(), Closes: a.Ends, Unless: was}
 	} else {
 		switch {
 		case kept == nil:
 			return refuse(http.StatusNotFound, "%s was never started here", a.Activity)
 		case kept.Ended:
 			return refuse(http.StatusConflict, "%s is over", a.Activity)
-		case kept.Closes > 0 && kept.Closes <= now.Unix():
-			return refuse(http.StatusConflict, "%s was answered, and its five minutes are over", a.Activity)
+		case kept.past(now):
+			return refuse(http.StatusConflict, "%s is past its time", a.Activity)
 		case now.Sub(time.Unix(kept.Started, 0)) >= lasts:
 			return refuse(http.StatusConflict, "%s is past its %d hours", a.Activity, s.rules.MaxHours)
 		}
@@ -270,28 +339,22 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 			return refuse(http.StatusTooEarly, "%s's phone has not said the activity's own token yet", a.Activity)
 		}
 		t.Token = kept.Token
-		if a.Asks && len(kept.Answer) > 0 && kept.Stalls >= followUps {
-			return refuse(http.StatusTooManyRequests, "%s was followed up %d times after its answers, and that is the most", a.Activity, followUps)
+		if a.Unanswered && kept.Answered == a.Proposal {
+			return answer{Status: http.StatusConflict, Why: fmt.Sprintf("%s's proposal was answered, so it was not ended", a.Activity),
+				Answer: kept.Answer, Proposal: kept.Answered, Closes: kept.Closes}
 		}
 		if a.Event == eventUpdate {
-			paced, refused := s.pace(ctx, id, a)
-			if refused != nil {
-				return *refused
+			// 「[Opus 5.5] Held to its slot, on the start it was asked on, and told with that start's token.」
+			paced, r, said := s.pace(ctx, id, kept.Start, a)
+			if said != nil {
+				return *said
 			}
-			kept = paced
-		}
-		// 「[Opus 5.5] A proposal that follows an answer: the answer is let go of before Apple is told, so what is」
-		// 「[Opus 5.5] pressed next is read as the answer to this one.」
-		if a.Asks && len(kept.Answer) > 0 {
-			reopened, err := s.store.reopen(ctx, id, kept.Start, kept.Stalls)
-			switch {
-			case err != nil:
-				_ = s.store.unput(ctx, id, kept.Start, true)
-				return refuse(http.StatusInternalServerError, "the answer was not let go of, and Apple was not told: %v", err)
-			case !reopened:
-				_ = s.store.unput(ctx, id, kept.Start, true)
-				return refuse(http.StatusConflict, "%s was ended, started anew or followed up meanwhile", a.Activity)
+			kept, reserved = paced, &r
+			seen = kept.Token
+			if a.Token != "" {
+				kept.Token = a.Token
 			}
+			t.Token = kept.Token
 		}
 	}
 	if a.Priority == 10 {
@@ -311,13 +374,22 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		// 「[Opus 5.5] A start is kept before Apple is told: the phone may hand its token for it as soon as the」
 		// 「[Opus 5.5] activity is up, and finds its start. It is not written again after, so that token stays.」
 		kept.State = a.State
-		if err := s.store.put(ctx, kept); err != nil {
+		began, err := s.store.begin(ctx, kept, kept.Unless)
+		kept.Unless = ""
+		switch {
+		case err != nil:
 			return refuse(http.StatusInternalServerError, "the start was not kept, and Apple was not told: %v", err)
+		case !began:
+			return refuse(http.StatusConflict, "%s was started meanwhile, and Apple was not told", a.Activity)
 		}
 	}
 	sent, err := s.apple.send(ctx, t)
-	if err != nil && a.Event == eventUpdate {
-		_ = s.store.unput(ctx, id, kept.Start, a.Asks)
+	given := ""
+	if err != nil && reserved != nil {
+		// 「[Opus 5.5] Not displayed: its slot is given back, and a proposal it asked leaves the one before as it was.」
+		if back := s.store.unput(ctx, id, kept.Start, *reserved); back != nil {
+			given = fmt.Sprintf("; what it took was not given back: %v", back)
+		}
 	}
 	var no *refused
 	if errors.As(err, &no) {
@@ -325,14 +397,14 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 			kept.Ended = true
 			_, _ = s.store.settle(ctx, kept, "", "")
 		}
-		return answer{Status: http.StatusBadGateway, Why: err.Error(), Apple: no}
+		return answer{Status: http.StatusBadGateway, Why: err.Error() + given, Apple: no}
 	}
 	if err != nil {
 		if a.Event == eventStart {
 			kept.Ended = true
 			_, _ = s.store.settle(ctx, kept, "", "")
 		}
-		return refuse(http.StatusBadGateway, "%v", err)
+		return refuse(http.StatusBadGateway, "%v%s", err, given)
 	}
 	if a.Event == eventStart {
 		if err := s.store.markSent(ctx, id, start, s.now().UnixMilli()); err != nil {
@@ -345,6 +417,12 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if a.Event == eventUpdate {
 		// 「[Opus 5.5] What is next counts its 6 seconds from when this was displayed: when Apple took it.」
 		kept.Put = s.now().UnixMilli()
+		if !a.Asks {
+			kept.Fed, kept.Shown = true, a.Feed
+		}
+	}
+	if a.Unanswered {
+		kept.Unless = a.Proposal
 	}
 	wrote, err := s.store.settle(ctx, kept, seen, a.Token)
 	switch {
@@ -353,13 +431,15 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		return answer{Status: http.StatusOK, APNsID: sent, Why: fmt.Sprintf("Apple took it and it was kept; %v", err)}
 	case err != nil:
 		return answer{Status: http.StatusInternalServerError, APNsID: sent, Why: fmt.Sprintf("Apple took it, and the activity was not kept: %v", err)}
+	case !wrote && a.Unanswered:
+		return answer{Status: http.StatusConflict, APNsID: sent, Why: fmt.Sprintf("Apple took the end, and %s was ended, started anew or its proposal answered meanwhile, so this was not kept", a.Activity)}
 	case !wrote:
 		return answer{Status: http.StatusConflict, APNsID: sent, Why: fmt.Sprintf("Apple took it, and %s was ended or started anew meanwhile, so this was not kept", a.Activity)}
 	}
 	return answer{Status: http.StatusOK, APNsID: sent}
 }
 
-// 「[Opus 5.5] endOverdue ends every Live Activity past its hours, and every answered one past its five minutes.」
+// 「[Opus 5.5] endOverdue ends every Live Activity past its hours, and every one past its time.」
 func (s *service) endOverdue(ctx context.Context) error {
 	now := s.now()
 	over, err := s.store.overdue(ctx, now.Add(-time.Duration(s.rules.MaxHours)*time.Hour).Unix(), now.Unix())
@@ -386,11 +466,18 @@ func (s *service) close(ctx context.Context, one *activity, now time.Time) error
 		}
 	}
 	one.Ended = true
-	if _, err := s.store.settle(ctx, one, "", ""); err != nil {
+	wrote, err := s.store.settle(ctx, one, "", "")
+	switch {
+	case err != nil:
 		return fmt.Errorf("%s was ended and not kept so: %w", one.ID, err)
+	case !wrote:
+		return fmt.Errorf("%s: %w", one.ID, errMeanwhile)
 	}
 	return nil
 }
+
+// 「[Opus 5.5] errMeanwhile is an activity ended or started anew while it was being closed.」
+var errMeanwhile = errors.New("ended or started anew meanwhile")
 
 // 「[Opus 5.5] Caller is the id an activity is kept under: whose it is, and the name its caller gave it.」
 func (a asked) Caller(caller string) string { return caller + "/" + a.Activity }
@@ -439,7 +526,7 @@ func (s *service) answered(ctx context.Context, id string) answer {
 	case kept == nil:
 		return refuse(http.StatusNotFound, "%s was never started here", id)
 	}
-	return answer{Status: http.StatusOK, Answer: kept.Answer, Closes: kept.Closes}
+	return answer{Status: http.StatusOK, Answer: kept.Answer, Closes: kept.Closes, Proposal: kept.Answered}
 }
 
 // 「[Opus 5.5] A phone's token is kept a year from the last time it said it.」
@@ -495,42 +582,54 @@ func (s *service) pressed(ctx context.Context, h heard) answer {
 				Stands struct {
 					Option string `json:"option"`
 				} `json:"stands"`
+				// 「[Opus 5.5] The proposal the press was made on, as its caller named it on the surface.」
+				Proposal string `json:"proposal"`
 			} `json:"context"`
 		} `json:"action"`
 	}
 	if err := json.Unmarshal(h.Action, &stands); err != nil {
 		return refuse(http.StatusBadRequest, "a press is A2UI's action, and this is none: %v", err)
 	}
-	id, start, chose := h.Activity[:at], h.Activity[at+1:], stands.Action.Context.Stands.Option
-	was, err := s.store.keepAnswer(ctx, id, h.Phone, start, h.Action, chose, s.now().Add(stays).Unix())
+	id, start, chose, proposal := h.Activity[:at], h.Activity[at+1:], stands.Action.Context.Stands.Option, stands.Action.Context.Proposal
+	if proposal == "" {
+		return refuse(http.StatusBadRequest, "a press says the proposal it answers, and this says none")
+	}
+	now := s.now()
+	was, err := s.store.keepAnswer(ctx, id, h.Phone, start, proposal, h.Action, chose, now.Add(stays).Unix(), now.Unix())
 	if err != nil {
 		return refuse(http.StatusInternalServerError, "the press was not kept: %v", err)
 	}
 	if was {
 		return answer{Status: http.StatusOK}
 	}
+	kept, err := s.store.get(ctx, id)
+	switch {
+	case err != nil:
+		return refuse(http.StatusInternalServerError, "the press was not kept, and the activity was not read: %v", err)
+	case kept == nil || kept.Phone != h.Phone || kept.Start != start:
+		return refuse(http.StatusNotFound, "%s is not the start going on %s here", h.Activity, h.Phone)
+	// 「[Opus 5.5] The same option said again once it is over is still the answer it gave.」
+	case kept.Answered == proposal && kept.Chose == chose:
+		return answer{Status: http.StatusOK}
 	// 「[Opus 5.5] Another option pressed after the answer: never taken as if it were, the phone is told what was.」
-	if kept, err := s.store.get(ctx, id); err == nil && kept != nil && kept.Phone == h.Phone && kept.Start == start && len(kept.Answer) > 0 {
-		// 「[Opus 5.5] The same option said again once it is over is still the answer it gave.」
-		if kept.Chose == chose {
-			return answer{Status: http.StatusOK}
-		}
+	case kept.Answered == proposal:
 		return refuse(http.StatusConflict, "%s was answered %q already; %q is not taken", h.Activity, kept.Chose, chose)
+	case kept.Proposal != proposal:
+		return refuse(http.StatusConflict, "%s asks another proposal now; this press was on one before it, and is not taken", h.Activity)
 	}
-	return refuse(http.StatusNotFound, "%s is not the start going on %s here", h.Activity, h.Phone)
+	return refuse(http.StatusConflict, "%s is over or past its time; the press came after, and is not taken", h.Activity)
 }
 
 // 「[Opus 5.5] wordOf says why attributes carry no word a start is given, or nothing where they do.」
 // "when a start happens, perhaps you can give it one single word, less than 8 characters,"
 // "and the island shows it when its in the smallest state."
 func wordOf(attributes json.RawMessage) string {
-	var said struct {
-		Word *string `json:"word"`
-	}
-	if err := json.Unmarshal(attributes, &said); err != nil || said.Word == nil || *said.Word == "" {
+	// 「[Opus 5.5] Read by the key the island reads, exactly: Go's own decoding would take Word for word.」
+	var held map[string]json.RawMessage
+	var word string
+	if err := json.Unmarshal(attributes, &held); err != nil || json.Unmarshal(held["word"], &word) != nil || word == "" {
 		return "a start is given one word, less than 8 characters, which the island shows in its smallest form"
 	}
-	word := *said.Word
 	if strings.IndexFunc(word, unicode.IsSpace) >= 0 {
 		return fmt.Sprintf("a start is given one single word, and %q is more", word)
 	}
@@ -548,75 +647,101 @@ func (s *service) wait(d time.Duration) {
 	time.Sleep(d)
 }
 
-// 「[Opus 5.5] pace holds an update until its slot: 6 seconds after what was last displayed, at once for the first」
-// 「[Opus 5.5] feed after an answer. A feed waits as the one queued, and a newer one takes its place. An approval」
-// 「[Opus 5.5] asks of a feed displayed, after a queued one is. What it returns is the activity as its slot found it.」
-func (s *service) pace(ctx context.Context, id string, a asked) (*activity, *answer) {
+// 「[Opus 5.5] pace holds an update to start until its slot: 6 seconds after what was last displayed, at once for the」
+// 「[Opus 5.5] first feed after an answer. A feed waits as the one queued, and a newer one takes its place. An approval」
+// 「[Opus 5.5] asks of a feed displayed, after a queued one is, and while no other is asked. It returns the activity as」
+// 「[Opus 5.5] its slot found it, and the slot.」
+func (s *service) pace(ctx context.Context, id, start string, a asked) (*activity, reservation, *answer) {
 	var nonce [8]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		said := refuse(http.StatusInternalServerError, "the feed was not named: %v", err)
-		return nil, &said
+		return nil, reservation{}, &said
 	}
 	mine := hex.EncodeToString(nonce[:])
 	queued := false
+	// 「[Opus 5.5] Refused while queued: its place is let go of, or the refusal says it was not.」
+	stop := func(said answer) (*activity, reservation, *answer) {
+		if queued {
+			if err := s.store.dequeue(ctx, id, start, mine); err != nil {
+				said.Why += fmt.Sprintf("; its place in the queue was not let go of: %v", err)
+			}
+		}
+		return nil, reservation{}, &said
+	}
 	began := s.now()
 	for {
 		kept, err := s.store.get(ctx, id)
+		now := s.now()
 		switch {
 		case err != nil:
-			said := refuse(http.StatusInternalServerError, "the activity was not read: %v", err)
-			return nil, &said
+			return stop(refuse(http.StatusInternalServerError, "the activity was not read: %v", err))
 		case kept == nil || kept.Ended:
-			said := refuse(http.StatusConflict, "%s is over", a.Activity)
-			return nil, &said
+			return stop(refuse(http.StatusConflict, "%s is over", a.Activity))
+		case kept.Start != start:
+			return stop(refuse(http.StatusConflict, "%s was started anew while this waited", a.Activity))
+		case kept.past(now):
+			return stop(refuse(http.StatusConflict, "%s is past its time", a.Activity))
 		case queued && kept.Queued != mine:
-			said := refuse(http.StatusTooManyRequests, "a newer feed took this one's place, so it was not put on: a feed has a queue of 1")
-			return nil, &said
-		case !a.Asks && kept.Asking && len(kept.Answer) == 0:
-			said := refuse(http.StatusLocked, "%s is asked to approve; a feed follows its answer", a.Activity)
-			return nil, &said
+			queued = false
+			return stop(refuse(http.StatusTooManyRequests, "a newer feed took this one's place, so it was not put on: a feed has a queue of 1"))
+		case !a.Asks && kept.asking():
+			return stop(refuse(http.StatusLocked, "%s is asked to approve; a feed follows its answer", a.Activity))
 		}
-		now := s.now()
-		if a.Asks && kept.Queued != "" {
-			if now.Sub(began) >= queuedAtMost {
-				said := refuse(http.StatusLocked, "a feed of %s is still queued, and an approval asks of a feed displayed", a.Activity)
-				return nil, &said
+		if a.Asks {
+			switch {
+			// 「[Opus 5.5] Asked already, by this same proposal: a retry whose answer was lost. Nothing is sent twice.」
+			case kept.Proposal == a.Proposal:
+				return kept, reservation{}, &answer{Status: http.StatusOK, Why: fmt.Sprintf("%s asks this proposal already", a.Activity)}
+			case kept.asking():
+				return stop(refuse(http.StatusConflict, "%s asks another proposal already, unanswered", a.Activity))
+			case kept.Queued != "" && kept.QueuedAt > now.Add(-queueLives).UnixMilli():
+				if now.Sub(began) >= queuedAtMost {
+					return stop(refuse(http.StatusLocked, "a feed of %s is still queued, and an approval asks of a feed displayed", a.Activity))
+				}
+				s.wait(200 * time.Millisecond)
+				continue
+			case !kept.Fed:
+				return stop(refuse(http.StatusPreconditionFailed, "%s shows no feed since it was last asked; a feed says what is approved, first", a.Activity))
+			case a.Of != "" && a.Of != kept.Shown:
+				said := refuse(http.StatusConflict, "%s displays another feed than the one this asks of", a.Activity)
+				said.Shown = kept.Shown
+				return stop(said)
+			case kept.answeredLast() && kept.Stalls >= followUps:
+				return stop(refuse(http.StatusTooManyRequests, "%s was followed up %d times after its answers, and that is the most", a.Activity, followUps))
 			}
-			s.wait(200 * time.Millisecond)
-			continue
-		}
-		if a.Asks && !kept.Fed && !kept.Asking {
-			said := refuse(http.StatusPreconditionFailed, "%s shows no feed since it was last asked; a feed says what is approved, first", a.Activity)
-			return nil, &said
 		}
 		slot := time.UnixMilli(kept.Put).Add(between)
-		if !a.Asks && len(kept.Answer) > 0 && !kept.Fed {
+		if !a.Asks && kept.answeredLast() && !kept.Fed {
 			slot = time.Time{}
 		}
 		if !now.Before(slot) {
-			at := now.UnixMilli()
-			was := ""
+			r := reservation{Seen: kept.Put, At: now.UnixMilli(), Now: now.Unix()}
 			if queued {
-				was = mine
+				r.Mine = mine
 			}
-			took, err := s.store.reserve(ctx, id, kept.Start, kept.Put, at, a.Asks, was)
+			if a.Asks {
+				r.Proposal, r.Prior, r.FollowsUp, r.Stalls = a.Proposal, kept.Proposal, kept.answeredLast(), kept.Stalls
+			}
+			took, err := s.store.reserve(ctx, id, start, r)
 			if err != nil {
-				said := refuse(http.StatusInternalServerError, "its slot was not taken: %v", err)
-				return nil, &said
+				return stop(refuse(http.StatusInternalServerError, "its slot was not taken: %v", err))
 			}
 			if !took {
 				continue
 			}
-			kept.Put, kept.Queued = at, ""
-			kept.Fed = !a.Asks
-			kept.Asking = kept.Asking || a.Asks
-			return kept, nil
+			kept.Put, kept.Queued, kept.QueuedAt = r.At, "", 0
+			if a.Asks {
+				kept.Fed, kept.Proposal = false, a.Proposal
+				if r.FollowsUp {
+					kept.Stalls++
+				}
+			}
+			return kept, r, nil
 		}
 		if !a.Asks && !queued {
-			took, err := s.store.queue(ctx, id, kept.Start, mine)
+			took, err := s.store.queue(ctx, id, start, mine, now.UnixMilli())
 			if err != nil {
-				said := refuse(http.StatusInternalServerError, "the feed was not queued: %v", err)
-				return nil, &said
+				return stop(refuse(http.StatusInternalServerError, "the feed was not queued: %v", err))
 			}
 			if !took {
 				continue

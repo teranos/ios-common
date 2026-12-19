@@ -51,32 +51,36 @@ func (k kept) keepToken(_ context.Context, id, phone, start, token string) (bool
 	return true, nil
 }
 
-func (k kept) keepAnswer(_ context.Context, id, phone, start string, action json.RawMessage, chose string, closes int64) (bool, error) {
-	a, ok := k[id]
-	if !ok || a.Phone != phone || a.Start != start || a.Ended || (len(a.Answer) > 0 && a.Chose != chose) {
+func (k kept) begin(_ context.Context, a *activity, was string) (bool, error) {
+	if held, ok := k[a.ID]; (ok && held.Start != was) || (!ok && was != "") {
 		return false, nil
 	}
-	if len(a.Answer) == 0 {
-		a.Answer, a.Chose, a.Closes, a.Asking = action, chose, closes, false
-	}
+	copied := *a
+	k[a.ID] = &copied
 	return true, nil
 }
 
-func (k kept) reopen(_ context.Context, id, start string, was int) (bool, error) {
+func (k kept) keepAnswer(_ context.Context, id, phone, start, proposal string, action json.RawMessage, chose string, closes, now int64) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Start != start || a.Ended || len(a.Answer) == 0 || a.Stalls != was {
+	if !ok || a.Phone != phone || a.Start != start {
 		return false, nil
 	}
-	a.Answer, a.Chose, a.Stalls = nil, "", was+1
-	return true, nil
+	if !a.Ended && a.Proposal == proposal && a.Answered != proposal && (a.Closes == 0 || a.Closes > now) {
+		a.Answer, a.Chose, a.Answered, a.Closes = action, chose, proposal, closes
+		return true, nil
+	}
+	return a.Answered == proposal && a.Chose == chose, nil
 }
 
 func (k kept) settle(_ context.Context, a *activity, seen, token string) (bool, error) {
 	was, ok := k[a.ID]
-	if !ok || was.Start != a.Start || (!a.Ended && was.Ended) {
+	if !ok || was.Start != a.Start || (!a.Ended && was.Ended) || (a.Unless != "" && was.Answered == a.Unless) {
 		return false, nil
 	}
-	was.State, was.Ended, was.Urgent, was.Put = a.State, a.Ended, a.Urgent, a.Put
+	was.State, was.Ended, was.Urgent, was.Put, was.Fed = a.State, a.Ended, a.Urgent, a.Put, a.Fed
+	if a.Shown != "" {
+		was.Shown = a.Shown
+	}
 	if token == "unkeepable" {
 		return true, errors.New("the token the caller gave was not kept: the table went away")
 	}
@@ -93,33 +97,50 @@ func (k kept) markSent(_ context.Context, id, start string, at int64) error {
 	return nil
 }
 
-func (k kept) queue(_ context.Context, id, start, mine string) (bool, error) {
+func (k kept) queue(_ context.Context, id, start, mine string, at int64) (bool, error) {
 	a, ok := k[id]
 	if !ok || a.Start != start || a.Ended {
 		return false, nil
 	}
-	a.Queued = mine
+	a.Queued, a.QueuedAt = mine, at
 	return true, nil
 }
 
-func (k kept) reserve(_ context.Context, id, start string, seen, at int64, asks bool, mine string) (bool, error) {
+func (k kept) dequeue(_ context.Context, id, start, mine string) error {
+	if a, ok := k[id]; ok && a.Start == start && a.Queued == mine {
+		a.Queued, a.QueuedAt = "", 0
+	}
+	return nil
+}
+
+func (k kept) reserve(_ context.Context, id, start string, r reservation) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Start != start || a.Ended || a.Put != seen || (mine != "" && a.Queued != mine) {
+	if !ok || a.Start != start || a.Ended || (a.Closes != 0 && a.Closes <= r.Now) || a.Put != r.Seen || (r.Mine != "" && a.Queued != r.Mine) {
 		return false, nil
 	}
-	a.Put, a.Fed, a.Queued = at, !asks, ""
-	if asks {
-		a.Asking = true
+	if r.Proposal != "" && (!a.Fed || a.Proposal != r.Prior || (r.FollowsUp && a.Stalls != r.Stalls)) {
+		return false, nil
+	}
+	a.Put, a.Queued, a.QueuedAt = r.At, "", 0
+	if r.Proposal != "" {
+		a.Fed, a.Proposal = false, r.Proposal
+		if r.FollowsUp {
+			a.Stalls = r.Stalls + 1
+		}
 	}
 	return true, nil
 }
 
-func (k kept) unput(_ context.Context, id, start string, asks bool) error {
-	if a, ok := k[id]; ok && a.Start == start {
-		if asks {
-			a.Asking = false
-		} else {
-			a.Fed = false
+func (k kept) unput(_ context.Context, id, start string, r reservation) error {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Put != r.At {
+		return nil
+	}
+	a.Put = r.Seen
+	if r.Proposal != "" {
+		a.Fed, a.Proposal = true, r.Prior
+		if r.FollowsUp {
+			a.Stalls = r.Stalls
 		}
 	}
 	return nil
@@ -472,7 +493,17 @@ func TestAPressIsTheAnswerTheCallerReads(t *testing.T) {
 		t.Fatalf("before a press the caller read %+v", said)
 	}
 	named := "caller/Perf#" + k["caller/Perf"].Start
-	press := json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"yes"}}}}`)
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	proposes(t, s, "Perf", "p1")
+	press := pressOn("yes", "p1")
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "p0")}); said.Status != http.StatusConflict || len(k["caller/Perf"].Answer) != 0 {
+		t.Fatalf("a press on another proposal was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: json.RawMessage(`{"action":{"context":{"stands":{"option":"yes"}}}}`)}); said.Status != http.StatusBadRequest {
+		t.Fatalf("a press naming no proposal was answered %+v", said)
+	}
 	if said := s.hear(ctx, heard{Phone: "other", Activity: named, Action: press}); said.Status != http.StatusNotFound {
 		t.Fatalf("another phone's press was answered %+v", said)
 	}
@@ -485,17 +516,17 @@ func TestAPressIsTheAnswerTheCallerReads(t *testing.T) {
 	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: press}); said.Status != http.StatusOK {
 		t.Fatalf("the same press said again was answered %+v", said)
 	}
-	later := json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"yes"},"at":2}}}`)
+	later := json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"yes"},"proposal":"p1","at":2}}}`)
 	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: later}); said.Status != http.StatusOK || string(k["caller/Perf"].Answer) != string(press) {
 		t.Fatalf("the same option pressed again later was answered %+v, and the answer is %s", said, k["caller/Perf"].Answer)
 	}
-	other := json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"no"}}}}`)
+	other := pressOn("no", "p1")
 	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: other}); said.Status != http.StatusConflict || string(k["caller/Perf"].Answer) != string(press) {
 		t.Fatalf("another option pressed after the answer was answered %+v, and the answer is %s", said, k["caller/Perf"].Answer)
 	}
 	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventAnswer})
 	closes := now.Add(stays).Unix()
-	if said.Status != http.StatusOK || string(said.Answer) != string(press) || said.Closes != closes || k["caller/Perf"].Ended {
+	if said.Status != http.StatusOK || string(said.Answer) != string(press) || said.Closes != closes || said.Proposal != "p1" || k["caller/Perf"].Ended {
 		t.Fatalf("after the press the caller read %+v, and the start is %+v", said, k["caller/Perf"])
 	}
 	if said := s.ask(ctx, "other-caller", asked{Activity: "Perf", Event: eventAnswer}); said.Status != http.StatusNotFound {
@@ -533,14 +564,17 @@ func TestAnUpdateInFlightNeverWritesOverAPress(t *testing.T) {
 	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
 		t.Fatalf("the token was answered %+v", said)
 	}
-	press := json.RawMessage(`{"action":{"context":{"stands":{"option":"yes"}}}}`)
-	// 「[Opus 5.5] The press is kept while Apple is told the update.」
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":"proposes"}`), Priority: 5}); said.Status != http.StatusOK {
+		t.Fatalf("the feed was answered %+v", said)
+	}
+	press := pressOn("yes", "p1")
+	// 「[Opus 5.5] The press is kept while Apple is told the approval.」
 	a.seen = func() {
 		if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: press}); said.Status != http.StatusOK {
 			t.Fatalf("the press was answered %+v", said)
 		}
 	}
-	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":2}`), Priority: 5})
+	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, Proposal: "p1", State: []byte(`{"waits":2}`), Priority: 5})
 	if said.Status != http.StatusOK || said.APNsID == "" {
 		t.Fatalf("the update the press came during was answered %+v", said)
 	}
@@ -708,7 +742,8 @@ func TestAStartAfterAnAnsweredActivityClosedEndsItFirst(t *testing.T) {
 	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
 		t.Fatalf("the token was answered %+v", said)
 	}
-	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: []byte(`{"action":{"context":{"stands":{"option":"no"}}}}`)}); said.Status != http.StatusOK {
+	proposes(t, s, "Perf", "p1")
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("no", "p1")}); said.Status != http.StatusOK {
 		t.Fatalf("the press was answered %+v", said)
 	}
 	if said := s.ask(ctx, "caller", start); said.Status != http.StatusConflict {
@@ -739,10 +774,11 @@ func TestAProposalFollowingAnAnswerBreaksTheFiveMinutesSixTimesAtMost(t *testing
 	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
 		t.Fatalf("the token was answered %+v", said)
 	}
-	press := func(option string) answer {
-		return s.hear(ctx, heard{Phone: "phone", Activity: named, Action: []byte(`{"action":{"context":{"stands":{"option":"` + option + `"}}}}`)})
+	press := func(option, proposal string) answer {
+		return s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn(option, proposal)})
 	}
-	if said := press("no"); said.Status != http.StatusOK {
+	proposes(t, s, "Perf", "p0")
+	if said := press("no", "p0"); said.Status != http.StatusOK {
 		t.Fatalf("the press was answered %+v", said)
 	}
 	// 「[Opus 5.5] An update that asks nothing lets the answer stand.」
@@ -757,14 +793,18 @@ func TestAProposalFollowingAnAnswerBreaksTheFiveMinutesSixTimesAtMost(t *testing
 				t.Fatalf("the proposal before follow-up %d was answered %+v", n, said)
 			}
 		}
-		if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusOK {
+		proposal, before := "p"+string(rune('0'+n)), "p"+string(rune('0'+n-1))
+		if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, Proposal: proposal, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusOK {
 			t.Fatalf("follow-up %d was answered %+v", n, said)
 		}
-		if got := k["caller/Perf"]; len(got.Answer) != 0 || got.Stalls != n || got.Closes != closes {
-			t.Fatalf("follow-up %d did not let go of the answer, or moved its five minutes: %+v", n, got)
+		if got := k["caller/Perf"]; got.Proposal != proposal || got.Answered != before || got.Stalls != n || got.Closes != closes {
+			t.Fatalf("follow-up %d is not the one asked, or moved its five minutes: %+v", n, got)
+		}
+		if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventAnswer}); said.Proposal != before {
+			t.Fatalf("the answer read during follow-up %d is to %q", n, said.Proposal)
 		}
 		option := []string{"yes", "no"}[n%2]
-		if said := press(option); said.Status != http.StatusOK || k["caller/Perf"].Chose != option || k["caller/Perf"].Closes != now.Add(stays).Unix() {
+		if said := press(option, proposal); said.Status != http.StatusOK || k["caller/Perf"].Chose != option || k["caller/Perf"].Closes != now.Add(stays).Unix() {
 			t.Fatalf("the answer to follow-up %d was answered %+v, and the start is %+v", n, said, k["caller/Perf"])
 		}
 	}
@@ -772,7 +812,7 @@ func TestAProposalFollowingAnAnswerBreaksTheFiveMinutesSixTimesAtMost(t *testing
 	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":"proposes"}`), Priority: 5}); said.Status != http.StatusOK {
 		t.Fatalf("the proposal before a seventh follow-up was answered %+v", said)
 	}
-	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusTooManyRequests {
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, Proposal: "p7", State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusTooManyRequests {
 		t.Fatalf("a seventh follow-up was answered %+v", said)
 	}
 }
@@ -791,14 +831,15 @@ func TestAFollowUpUnansweredClosesWithTheFiveMinutesItWasAskedIn(t *testing.T) {
 	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
 		t.Fatalf("the token was answered %+v", said)
 	}
-	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: []byte(`{"action":{"context":{"stands":{"option":"no"}}}}`)}); said.Status != http.StatusOK {
+	proposes(t, s, "Perf", "p0")
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("no", "p0")}); said.Status != http.StatusOK {
 		t.Fatalf("the press was answered %+v", said)
 	}
 	now = now.Add(time.Minute)
 	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":"proposes"}`), Priority: 5}); said.Status != http.StatusOK {
 		t.Fatalf("the proposal was answered %+v", said)
 	}
-	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusOK {
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, Proposal: "p1", State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusOK {
 		t.Fatalf("the follow-up was answered %+v", said)
 	}
 	now = now.Add(4 * time.Minute)
@@ -855,7 +896,7 @@ func TestEveryPutWaitsSixSecondsAfterWhatWasDisplayed(t *testing.T) {
 		}
 	}
 	asks := update("garden")
-	asks.Asks = true
+	asks.Asks, asks.Proposal = true, "p1"
 	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusOK {
 		t.Fatalf("the approval was answered %+v", said)
 	}
@@ -888,7 +929,7 @@ func TestAnApprovalAsksOfAFeedDisplayed(t *testing.T) {
 	s, _, _, named := paced(t)
 	ctx := context.Background()
 	asks := update("garden")
-	asks.Asks = true
+	asks.Asks, asks.Proposal = true, "p1"
 	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusPreconditionFailed {
 		t.Fatalf("an approval with no feed before it was answered %+v", said)
 	}
@@ -901,9 +942,10 @@ func TestAnApprovalAsksOfAFeedDisplayed(t *testing.T) {
 	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusLocked {
 		t.Fatalf("a feed over the approval asked was answered %+v", said)
 	}
-	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: []byte(`{"action":{"context":{"stands":{"option":"no"}}}}`)}); said.Status != http.StatusOK {
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("no", "p1")}); said.Status != http.StatusOK {
 		t.Fatalf("the press was answered %+v", said)
 	}
+	asks.Proposal = "p2"
 	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusPreconditionFailed {
 		t.Fatalf("a follow-up with no feed after the answer was answered %+v", said)
 	}
@@ -913,13 +955,13 @@ func TestTheFeedAfterAnAnswerIsPutOnAtOnceThenSixSecondsApart(t *testing.T) {
 	s, _, clock, named := paced(t)
 	ctx := context.Background()
 	asks := update("garden")
-	asks.Asks = true
+	asks.Asks, asks.Proposal = true, "p1"
 	for _, a := range []asked{update("garden"), asks} {
 		if said := s.ask(ctx, "caller", a); said.Status != http.StatusOK {
 			t.Fatalf("answered %+v", said)
 		}
 	}
-	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: []byte(`{"action":{"context":{"stands":{"option":"yes"}}}}`)}); said.Status != http.StatusOK {
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "p1")}); said.Status != http.StatusOK {
 		t.Fatalf("the press was answered %+v", said)
 	}
 	pressed := clock.t
@@ -928,5 +970,266 @@ func TestTheFeedAfterAnAnswerIsPutOnAtOnceThenSixSecondsApart(t *testing.T) {
 	}
 	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK || clock.t.Sub(pressed) != between {
 		t.Fatalf("the next feed was answered %+v, %v after it", said, clock.t.Sub(pressed))
+	}
+}
+
+// 「[Opus 5.5] pressOn is A2UI's action of option pressed on proposal, as the island says it.」
+func pressOn(option, proposal string) json.RawMessage {
+	return json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"` + option + `"},"proposal":"` + proposal + `"}}}`)
+}
+
+// 「[Opus 5.5] proposes feeds name, then asks proposal of that feed.」
+func proposes(t *testing.T, s *service, name, proposal string) {
+	t.Helper()
+	ctx := context.Background()
+	if said := s.ask(ctx, "caller", asked{Activity: name, Event: eventUpdate, State: json.RawMessage(`{"waits":"proposes"}`), Priority: 5}); said.Status != http.StatusOK {
+		t.Fatalf("the feed before %s was answered %+v", proposal, said)
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: name, Event: eventUpdate, Asks: true, Proposal: proposal, State: json.RawMessage(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusOK {
+		t.Fatalf("%s was answered %+v", proposal, said)
+	}
+}
+
+// "like a deny can be followed up by a different proposal"
+func TestAPressOnAProposalBeforeIsNeverTheAnswerToTheOneAskedNow(t *testing.T) {
+	s, k, _, named := paced(t)
+	ctx := context.Background()
+	proposes(t, s, "garden", "A")
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("no", "A")}); said.Status != http.StatusOK {
+		t.Fatalf("the press on A was answered %+v", said)
+	}
+	proposes(t, s, "garden", "B")
+	// 「[Opus 5.5] A press on A said again, late, and another option on A: neither is B's answer.」
+	for _, late := range []json.RawMessage{pressOn("yes", "A"), pressOn("no", "A")} {
+		if s.hear(ctx, heard{Phone: "phone", Activity: named, Action: late}); k["caller/garden"].Answered != "A" || k["caller/garden"].Chose != "no" {
+			t.Fatalf("a late press on A was kept for B: %+v", k["caller/garden"])
+		}
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "garden", Event: eventAnswer}); said.Proposal != "A" {
+		t.Fatalf("the answer read while B is asked is to %q", said.Proposal)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "B")}); said.Status != http.StatusOK || k["caller/garden"].Answered != "B" {
+		t.Fatalf("the press on B was answered %+v: %+v", said, k["caller/garden"])
+	}
+}
+
+func TestAFollowUpAppleRefusedLeavesTheAnswerBeforeIt(t *testing.T) {
+	s, k, _, named := paced(t)
+	ctx := context.Background()
+	proposes(t, s, "garden", "A")
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("no", "A")}); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK {
+		t.Fatalf("the feed was answered %+v", said)
+	}
+	was := *k["caller/garden"]
+	s.apple.(*apple).no = &refused{Status: http.StatusBadRequest, Reason: "BadDeviceToken"}
+	if said := s.ask(ctx, "caller", asked{Activity: "garden", Event: eventUpdate, Asks: true, Proposal: "B", State: json.RawMessage(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusBadGateway {
+		t.Fatalf("the follow-up Apple refused was answered %+v", said)
+	}
+	got := k["caller/garden"]
+	if got.Proposal != "A" || got.Answered != "A" || got.Chose != "no" || got.Stalls != was.Stalls || !got.Fed || got.Put != was.Put {
+		t.Fatalf("the follow-up Apple refused changed what stood: %+v, was %+v", got, was)
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "garden", Event: eventAnswer}); said.Proposal != "A" || said.Answer == nil {
+		t.Fatalf("the answer before it was read as %+v", said)
+	}
+}
+
+func TestOneApprovalIsAskedAtATimeAndAskedOnce(t *testing.T) {
+	s, _, _, _ := paced(t)
+	a := s.apple.(*apple)
+	ctx := context.Background()
+	proposes(t, s, "garden", "A")
+	told := len(a.told)
+	again := asked{Activity: "garden", Event: eventUpdate, Asks: true, Proposal: "A", State: json.RawMessage(`{"waits":"asks"}`), Priority: 5}
+	if said := s.ask(ctx, "caller", again); said.Status != http.StatusOK || len(a.told) != told {
+		t.Fatalf("A asked again was answered %+v, and Apple told %d more times", said, len(a.told)-told)
+	}
+	other := again
+	other.Proposal = "B"
+	if said := s.ask(ctx, "caller", other); said.Status != http.StatusConflict || len(a.told) != told {
+		t.Fatalf("B asked while A is unanswered was answered %+v", said)
+	}
+}
+
+func TestAnEndSaidUnansweredNeverHidesAnAnswer(t *testing.T) {
+	s, k, _, named := paced(t)
+	ctx := context.Background()
+	proposes(t, s, "garden", "A")
+	end := asked{Activity: "garden", Event: eventEnd, Unanswered: true, Proposal: "A", State: json.RawMessage(`{"waits":"gone"}`), Priority: 10}
+	// 「[Opus 5.5] Pressed while Apple is told the end: the end is not kept, and the caller is told.」
+	s.apple.(*apple).seen = func() {
+		s.apple.(*apple).seen = nil
+		if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "A")}); said.Status != http.StatusOK {
+			t.Fatalf("the press was answered %+v", said)
+		}
+	}
+	if said := s.ask(ctx, "caller", end); said.Status != http.StatusConflict || k["caller/garden"].Ended {
+		t.Fatalf("the end said unanswered, pressed meanwhile, was answered %+v: %+v", said, k["caller/garden"])
+	}
+	// 「[Opus 5.5] Pressed before: nothing is ended, and the answer comes back with the refusal.」
+	if said := s.ask(ctx, "caller", end); said.Status != http.StatusConflict || said.Proposal != "A" || said.Answer == nil {
+		t.Fatalf("the end said unanswered of an answered proposal was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "garden", Event: eventEnd, Asks: true, Proposal: "A", State: json.RawMessage(`{"waits":"gone"}`), Priority: 10}); said.Status != http.StatusBadRequest {
+		t.Fatalf("an end that asks was answered %+v", said)
+	}
+}
+
+func TestAStartEndsWhenItsCallerSaid(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, _ := serviceAt(clock)
+	ctx := context.Background()
+	first := start("garden")
+	first.Ends = clock.t.Unix() - 1
+	if said := s.ask(ctx, "caller", first); said.Status != http.StatusBadRequest {
+		t.Fatalf("a start ending before now was answered %+v", said)
+	}
+	first.Ends = clock.t.Add(25 * time.Minute).Unix()
+	if said := s.ask(ctx, "caller", first); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/garden#" + k["caller/garden"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	proposes(t, s, "garden", "A")
+	clock.t = time.Unix(first.Ends, 0)
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "A")}); said.Status != http.StatusConflict || k["caller/garden"].Answered != "" {
+		t.Fatalf("a press past its time was answered %+v", said)
+	}
+	if err := s.endOverdue(ctx); err != nil || !k["caller/garden"].Ended {
+		t.Fatalf("it was not ended at the time its caller said: %v, %+v", err, k["caller/garden"])
+	}
+}
+
+func TestAnApprovalWaitingPastItsTimeIsNotAsked(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	ctx := context.Background()
+	first := start("garden")
+	first.Ends = clock.t.Add(10 * time.Second).Unix()
+	if said := s.ask(ctx, "caller", first); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden#" + k["caller/garden"].Start, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK {
+		t.Fatalf("the feed was answered %+v", said)
+	}
+	told := len(a.told)
+	asks := update("garden")
+	asks.Asks, asks.Proposal = true, "A"
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusConflict || len(a.told) != told {
+		t.Fatalf("an approval whose slot came past its time was answered %+v", said)
+	}
+}
+
+func TestAWaitingUpdateIsNeverPutOnAStartMadeWhileItWaited(t *testing.T) {
+	s, k, clock, _ := paced(t)
+	a := s.apple.(*apple)
+	ctx := context.Background()
+	s.sleep = func(d time.Duration) {
+		s.sleep = clock.sleep
+		// 「[Opus 5.5] A start written whole over it, as begin writes one: no place queued stays.」
+		k["caller/garden"].Start, k["caller/garden"].Token = "another0another0", "anothers-own"
+		k["caller/garden"].Queued, k["caller/garden"].QueuedAt = "", 0
+	}
+	told := len(a.told)
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusConflict || len(a.told) != told || k["caller/garden"].Queued != "" {
+		t.Fatalf("an update waiting while it was started anew was answered %+v: %+v", said, k["caller/garden"])
+	}
+}
+
+// 「[Opus 5.5] stale answers its first read with what was kept before.」
+type stale struct {
+	kept
+	was *activity
+}
+
+func (s *stale) get(ctx context.Context, id string) (*activity, error) {
+	if s.was != nil {
+		was := *s.was
+		s.was = nil
+		return &was, nil
+	}
+	return s.kept.get(ctx, id)
+}
+
+func TestAStartNeverWritesOverAStartMadeMeanwhile(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	k := kept{}
+	store := &stale{kept: k}
+	s := &service{rules: rules{MaxHours: 5, MaxActive: 3, MaxUrgentPerHour: 4}, store: store, apple: &apple{}, now: clock.now, sleep: clock.sleep}
+	ctx := context.Background()
+	if said := s.ask(ctx, "caller", start("garden")); said.Status != http.StatusOK {
+		t.Fatalf("the first start was answered %+v", said)
+	}
+	k["caller/garden"].Ended = true
+	before := *k["caller/garden"]
+	if said := s.ask(ctx, "caller", start("garden")); said.Status != http.StatusOK {
+		t.Fatalf("the second start was answered %+v", said)
+	}
+	second := k["caller/garden"].Start
+	store.was = &before
+	if said := s.ask(ctx, "caller", start("garden")); said.Status != http.StatusConflict || k["caller/garden"].Start != second {
+		t.Fatalf("a start that read the first, after the second, was answered %+v, and %s stands", said, k["caller/garden"].Start)
+	}
+}
+
+func TestTheWordIsReadByTheKeyTheIslandReads(t *testing.T) {
+	s, _, _ := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	asked := start("garden")
+	asked.Attributes = json.RawMessage(`{"Word":"build"}`)
+	if said := s.ask(context.Background(), "caller", asked); said.Status != http.StatusBadRequest {
+		t.Fatalf("a start with Word was answered %+v", said)
+	}
+}
+
+func TestAQueuedFeedRefusedLetsGoOfItsPlace(t *testing.T) {
+	s, k, clock, _ := paced(t)
+	ctx := context.Background()
+	s.sleep = func(d time.Duration) {
+		s.sleep = clock.sleep
+		k["caller/garden"].Ended = true
+	}
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusConflict || k["caller/garden"].Queued != "" {
+		t.Fatalf("a queued feed refused was answered %+v, and %q is queued", said, k["caller/garden"].Queued)
+	}
+}
+
+func TestAnApprovalIsNotHeldByAQueuedPlaceLeftBehind(t *testing.T) {
+	s, k, clock, _ := paced(t)
+	ctx := context.Background()
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK {
+		t.Fatalf("the feed was answered %+v", said)
+	}
+	k["caller/garden"].Queued, k["caller/garden"].QueuedAt = "left0behind00000", clock.t.Add(-queueLives).UnixMilli()
+	asks := update("garden")
+	asks.Asks, asks.Proposal = true, "A"
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusOK {
+		t.Fatalf("an approval after a place left behind was answered %+v", said)
+	}
+}
+
+func TestAnApprovalAsksOfTheFeedDisplayed(t *testing.T) {
+	s, _, _, _ := paced(t)
+	ctx := context.Background()
+	shown := update("garden")
+	shown.Feed = "second"
+	if said := s.ask(ctx, "caller", shown); said.Status != http.StatusOK {
+		t.Fatalf("the feed was answered %+v", said)
+	}
+	asks := update("garden")
+	asks.Asks, asks.Proposal, asks.Of = true, "A", "first"
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusConflict || said.Shown != "second" {
+		t.Fatalf("an approval of a feed no longer displayed was answered %+v", said)
+	}
+	asks.Of = "second"
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusOK {
+		t.Fatalf("an approval of the feed displayed was answered %+v", said)
 	}
 }
