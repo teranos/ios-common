@@ -157,18 +157,50 @@ func number(n int64) types.AttributeValue {
 }
 
 func (d dynamo) keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage, chose string, closes int64) (bool, error) {
+	key := map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}}
+	values := map[string]types.AttributeValue{
+		":phone": &types.AttributeValueMemberS{Value: phone}, ":start": &types.AttributeValueMemberS{Value: start},
+		":no": &types.AttributeValueMemberBOOL{Value: false}, ":chose": &types.AttributeValueMemberS{Value: chose},
+	}
+	// 「[Opus 5.5] The first press is the answer, and five minutes on it closes.」
+	first := map[string]types.AttributeValue{":answer": &types.AttributeValueMemberB{Value: action}, ":closes": number(closes)}
+	for k, v := range values {
+		first[k] = v
+	}
 	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName: aws.String(d.table),
-		Key:       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
-		// 「[Opus 5.5] The first press is the answer, and it goes on until it closes. The same option pressed again, its」
-		// 「[Opus 5.5] answer lost on the way back, is taken again and replaces nothing; another option is not taken.」
-		UpdateExpression:         aws.String("SET answer = if_not_exists(answer, :answer), chose = if_not_exists(chose, :chose), closes = if_not_exists(closes, :closes)"),
-		ConditionExpression:      aws.String("phone = :phone AND #start = :start AND ended = :no AND (attribute_not_exists(chose) OR chose = :chose)"),
+		TableName: aws.String(d.table), Key: key,
+		UpdateExpression:          aws.String("SET answer = :answer, chose = :chose, closes = :closes"),
+		ConditionExpression:       aws.String("phone = :phone AND #start = :start AND ended = :no AND attribute_not_exists(chose)"),
+		ExpressionAttributeNames:  map[string]string{"#start": "start"},
+		ExpressionAttributeValues: first,
+	})
+	var not *types.ConditionalCheckFailedException
+	if !errors.As(err, &not) {
+		return err == nil, err
+	}
+	// 「[Opus 5.5] The same option pressed again, its answer lost on the way back: taken, and nothing changed.」
+	_, err = d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(d.table), Key: key,
+		UpdateExpression:          aws.String("SET chose = :chose"),
+		ConditionExpression:       aws.String("phone = :phone AND #start = :start AND ended = :no AND chose = :chose"),
+		ExpressionAttributeNames:  map[string]string{"#start": "start"},
+		ExpressionAttributeValues: values,
+	})
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (d dynamo) reopen(ctx context.Context, id, start string, was int) (bool, error) {
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:         aws.String("REMOVE answer, chose SET stalls = :next"),
+		ConditionExpression:      aws.String("#start = :start AND ended = :no AND attribute_exists(chose) AND (attribute_not_exists(stalls) OR stalls = :was)"),
 		ExpressionAttributeNames: map[string]string{"#start": "start"},
 		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":answer": &types.AttributeValueMemberB{Value: action}, ":phone": &types.AttributeValueMemberS{Value: phone},
-			":start": &types.AttributeValueMemberS{Value: start}, ":closes": number(closes),
-			":no": &types.AttributeValueMemberBOOL{Value: false}, ":chose": &types.AttributeValueMemberS{Value: chose},
+			":start": &types.AttributeValueMemberS{Value: start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
+			":next": number(int64(was + 1)), ":was": number(int64(was)),
 		},
 	})
 	var not *types.ConditionalCheckFailedException

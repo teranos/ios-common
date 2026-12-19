@@ -43,7 +43,16 @@ type activity struct {
 	Chose string `dynamodbav:"chose,omitempty"`
 	// 「[Opus 5.5] Closes is when an answered activity is ended: it goes on until then, so what follows is seen.」
 	Closes int64 `dynamodbav:"closes,omitempty"`
+	// 「[Opus 5.5] Stalls counts the proposals that followed an answer, each asked within its five minutes.」
+	Stalls int `dynamodbav:"stalls,omitempty"`
 }
+
+// "during the 5m after, there is an opportunity to break the 5m timer each time you get an approve,"
+// "max 6x stall break"
+// "a deny can be followed up by a different proposal"
+// "no, follow up needs to be quick"
+// 「[Opus 5.5] A follow-up is asked within what is left of the five minutes; its answer starts five anew.」
+const followUps = 6
 
 // "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
 const stays = 5 * time.Minute
@@ -54,6 +63,9 @@ type store interface {
 	// 「[Opus 5.5] active counts the phone's activities going since since; one never sent and started before untold is not going.」
 	active(ctx context.Context, phone string, since, untold int64) (int, error)
 	overdue(ctx context.Context, before, now int64) ([]*activity, error)
+	// 「[Opus 5.5] reopen lets go of the answer of the activity id for a proposal that follows it, while it is start,」
+	// 「[Opus 5.5] going, answered and followed up was times: false where it is not.」
+	reopen(ctx context.Context, id, start string, was int) (bool, error)
 	// 「[Opus 5.5] spend keeps id until the moment given, and answers whether it was not kept already.」
 	spend(ctx context.Context, id string, until int64) (bool, error)
 	// 「[Opus 5.5] keepToken sets only the token of the activity id, and only while it is the start on phone named start:」
@@ -99,6 +111,8 @@ type asked struct {
 	Priority   int             `json:"priority"`
 	// 「[Opus 5.5] Dismissal is when an end leaves the Lock Screen, in seconds since 1970; none leaves it to the system.」
 	Dismissal int64 `json:"dismissal"`
+	// 「[Opus 5.5] Asks is an update that asks for an answer: after an answer, it is a proposal that follows it.」
+	Asks bool `json:"asks"`
 }
 
 // 「[Opus 5.5] answer is what the caller is told back: Apple's id for what was sent, or why it was not sent.」
@@ -221,6 +235,20 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 			return refuse(http.StatusTooEarly, "%s's phone has not said the activity's own token yet", a.Activity)
 		}
 		t.Token = kept.Token
+		// 「[Opus 5.5] A proposal that follows an answer: the answer is let go of before Apple is told, so what is」
+		// 「[Opus 5.5] pressed next is read as the answer to this one.」
+		if a.Asks && len(kept.Answer) > 0 {
+			if kept.Stalls >= followUps {
+				return refuse(http.StatusConflict, "%s was followed up %d times after its answers, and that is the most", a.Activity, followUps)
+			}
+			reopened, err := s.store.reopen(ctx, id, kept.Start, kept.Stalls)
+			switch {
+			case err != nil:
+				return refuse(http.StatusInternalServerError, "the answer was not let go of, and Apple was not told: %v", err)
+			case !reopened:
+				return refuse(http.StatusConflict, "%s was ended, started anew or followed up meanwhile", a.Activity)
+			}
+		}
 	}
 	if a.Priority == 10 {
 		hourAgo := now.Add(-time.Hour).Unix()

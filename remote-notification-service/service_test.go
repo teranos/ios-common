@@ -62,6 +62,15 @@ func (k kept) keepAnswer(_ context.Context, id, phone, start string, action json
 	return true, nil
 }
 
+func (k kept) reopen(_ context.Context, id, start string, was int) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || len(a.Answer) == 0 || a.Stalls != was {
+		return false, nil
+	}
+	a.Answer, a.Chose, a.Stalls = nil, "", was+1
+	return true, nil
+}
+
 func (k kept) settle(_ context.Context, a *activity, seen, token string) (bool, error) {
 	was, ok := k[a.ID]
 	if !ok || was.Start != a.Start || (!a.Ended && was.Ended) {
@@ -679,5 +688,76 @@ func TestAStartAfterAnAnsweredActivityClosedEndsItFirst(t *testing.T) {
 	}
 	if a.told[told].Event != eventEnd || a.told[told].Token != "its-own" {
 		t.Fatalf("the answered activity was not ended at Apple first: %+v", a.told[told:])
+	}
+}
+
+func TestAProposalFollowingAnAnswerBreaksTheFiveMinutesSixTimesAtMost(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/Perf#" + k["caller/Perf"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	press := func(option string) answer {
+		return s.hear(ctx, heard{Phone: "phone", Activity: named, Action: []byte(`{"action":{"context":{"stands":{"option":"` + option + `"}}}}`)})
+	}
+	if said := press("no"); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	// 「[Opus 5.5] An update that asks nothing lets the answer stand.」
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":"fed"}`), Priority: 5}); said.Status != http.StatusOK || k["caller/Perf"].Chose != "no" {
+		t.Fatalf("a feed after the answer was answered %+v, and the answer is %q", said, k["caller/Perf"].Chose)
+	}
+	for n := 1; n <= followUps; n++ {
+		now = now.Add(4 * time.Minute)
+		closes := k["caller/Perf"].Closes
+		if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusOK {
+			t.Fatalf("follow-up %d was answered %+v", n, said)
+		}
+		if got := k["caller/Perf"]; len(got.Answer) != 0 || got.Stalls != n || got.Closes != closes {
+			t.Fatalf("follow-up %d did not let go of the answer, or moved its five minutes: %+v", n, got)
+		}
+		option := []string{"yes", "no"}[n%2]
+		if said := press(option); said.Status != http.StatusOK || k["caller/Perf"].Chose != option || k["caller/Perf"].Closes != now.Add(stays).Unix() {
+			t.Fatalf("the answer to follow-up %d was answered %+v, and the start is %+v", n, said, k["caller/Perf"])
+		}
+	}
+	now = now.Add(time.Minute)
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusConflict {
+		t.Fatalf("a seventh follow-up was answered %+v", said)
+	}
+}
+
+func TestAFollowUpUnansweredClosesWithTheFiveMinutesItWasAskedIn(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/Perf#" + k["caller/Perf"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: []byte(`{"action":{"context":{"stands":{"option":"no"}}}}`)}); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	now = now.Add(time.Minute)
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusOK {
+		t.Fatalf("the follow-up was answered %+v", said)
+	}
+	now = now.Add(4 * time.Minute)
+	if err := s.endOverdue(ctx); err != nil || !k["caller/Perf"].Ended {
+		t.Fatalf("the unanswered follow-up was not closed with its five minutes: %v, %+v", err, k["caller/Perf"])
 	}
 }

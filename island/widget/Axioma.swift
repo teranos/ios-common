@@ -108,6 +108,8 @@ struct Slots {
   var surface: Surface?
   var lead: Waiting?
   var opens: URL?
+  // 「[Opus 5.5] The word it was started with, drawn in the smallest state in place of the mark: nil where none.」
+  var word: String?
 }
 
 // 「[Opus 5.5] IslandMark as it is drawn: the system's own symbol where it names one」
@@ -586,7 +588,12 @@ struct WaitsLiveActivity: Widget {
       } compactTrailing: {
         EmptyView()
       } minimal: {
-        markDrawn.font(.system(size: Law.minimalMark, design: .monospaced)).foregroundColor(slots.markColour)
+        if let word = slots.word {
+          Text(word).font(.system(size: Law.minimalMark, design: .monospaced)).foregroundColor(slots.markColour)
+            .lineLimit(1).minimumScaleFactor(Law.least)
+        } else {
+          markDrawn.font(.system(size: Law.minimalMark, design: .monospaced)).foregroundColor(slots.markColour)
+        }
       }
       .contentMargins(.all, 0, for: .expanded)
       .widgetURL(slots.opens)
