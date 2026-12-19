@@ -315,7 +315,7 @@ int approval(string session, string name)
     {
         if (const failed = send(ask(name, "answer"), said, status, min(last - endsIn, began + step)))
         {
-            if (Clock.currTime.toUnixTime >= asking)
+            if (reached(asking))
                 return expired(session, name, s, last);
             return failed;
         }
@@ -323,7 +323,7 @@ int approval(string session, string name)
             return answered(session, said);
     }
     // 「[Opus 5.5] Past its time nothing is asked: it is gone, and the agent decides.」
-    if (Clock.currTime.toUnixTime >= asking)
+    if (reached(asking))
         return expired(session, name, s, last);
     {
         // 「[Opus 5.5] Kept before it is sent: a run cut off after can tell its answer from any other.」
@@ -353,20 +353,20 @@ int approval(string session, string name)
         // 「[Opus 5.5] have been: it stays asked, and is read and asked again by its name.」
         if (status >= 400 && status < 500)
             unasked(session);
-        if (Clock.currTime.toUnixTime >= asking)
+        if (reached(asking))
             return expired(session, name, s, last);
         return failed;
     }
     // 「[Opus 5.5] Asked until it is answered, or its time ran out: then nothing was pressed, and the」
     // 「[Opus 5.5] agent decides, as with a question nobody answered.」
-    for (long left = asking - Clock.currTime.toUnixTime; left > 0; left = asking - Clock.currTime.toUnixTime)
+    while (!reached(asking))
     {
-        Thread.sleep(min(left, 3).seconds);
-        if (Clock.currTime.toUnixTime >= asking)
+        Thread.sleep(min(left(asking) - 1.seconds, 3.seconds));
+        if (reached(asking))
             break;
         if (const failed = send(ask(name, "answer"), said, status, asking))
         {
-            if (Clock.currTime.toUnixTime >= asking)
+            if (reached(asking))
                 break;
             return failed;
         }
@@ -592,6 +592,13 @@ int send(JSONValue asked, out JSONValue said, out int status, long until)
             return refused("the service answered no JSON: " ~ answered.idup);
         return 0;
     }
+}
+
+/// 「[Opus 5.5] Whether until has come, as a request to the service counts it: with less than a second left, no」
+/// 「[Opus 5.5] request is made by then, so the time is up.」
+bool reached(long until)
+{
+    return left(until) < 1.seconds;
 }
 
 /// 「[Opus 5.5] What is left until until, in unix seconds, to the hnsec.」
