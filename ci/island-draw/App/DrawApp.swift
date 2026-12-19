@@ -10,42 +10,6 @@ import os
 // Each step is said in the system log, where run.sh reads it.
 private let said = Logger(subsystem: "nl.sbvh.islanddraw", category: "draw")
 
-// "4a three unfilled / 4a two unfilled and 4d / 4a 4b+4c as one button and then 4d / 4a, 4b, 4c, 4d"
-// 「[Fable 5.2] The first Approval's options for each configuration of slot 4, by how many it has.」
-private func options(_ four: Int) -> String {
-  let yes = #"{"label": "send now", "means": "yes"}"#
-  let edit = #"{"label": "edit", "mark": "edit"}"#
-  let later = #"{"label": "delay", "mark": "later"}"#
-  let no = #"{"label": "cancel", "means": "no"}"#
-  switch four {
-  case 1: return "[\(yes)]"
-  case 2: return "[\(yes), \(no)]"
-  case 4: return "[\(yes), \(edit), \(later), \(no)]"
-  default: return "[\(yes), \(later), \(no)]"
-  }
-}
-
-private func waiting(due: Double, four: Int = 3) -> String {
-  """
-  [{"version": "1.0", "createSurface": {
-    "surfaceId": "laye/waits-on/birch",
-    "catalogId": "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json",
-    "metadata": {"due": \(Int(due))},
-    "dataModel": {"title": "2 wait"},
-    "components": [
-      {"id": "root", "component": "Pill", "title": {"@path": "/title"}, "child": "roll"},
-      {"id": "roll", "component": "Roll", "children": ["a", "b"]},
-      {"id": "a", "component": "Approval", "title": "Alder: pull request one is open", "says": "goes out next",
-       "options": \(options(four)),
-       "value": {"@path": "/a"},
-       "action": {"event": {"name": "decided", "context": {"collection": "a", "stands": {"@path": "/a"}}}}},
-      {"id": "b", "component": "Approval", "title": "Hazel: the pond is drained",
-       "options": [{"label": "send now", "means": "yes"}, {"label": "cancel", "means": "no"}],
-       "action": {"event": {"name": "decided", "context": {"collection": "b"}}}}
-    ]}}]
-  """
-}
-
 // 「[Opus 5.5] A press not done, whole, as laye answers one and the island passes it on.」
 private let failed = """
   {"id": "laye-2026-11-29T00:00:00Z-1", "severity": "warn", "context": {"surface": "collected"},
@@ -63,22 +27,6 @@ private let failed = """
 // 「[Opus 5.5] (teranos/QNTX#1974), byte for byte. Started as the node starts the island of Sentry, then moved」
 // 「[Opus 5.5] with what it says, the alert as Apple would hand it to ActivityKit. A push does not reach a」
 // 「[Opus 5.5] Live Activity in CI's Simulator (QNTX-App#31): everything after the push runs for real.」
-private struct Told: Decodable {
-  struct Alert: Decodable {
-    let title: String
-    let body: String
-  }
-  struct APS: Decodable {
-    let event: String
-    let contentState: WaitsAttributes.ContentState
-    let alert: Alert
-    enum CodingKeys: String, CodingKey {
-      case event, alert
-      case contentState = "content-state"
-    }
-  }
-  let aps: APS
-}
 
 // 「[Opus 5.5] How long after it is started the move alerts: run.sh and Lock.swift have it in the」
 // 「[Opus 5.5] background, or locked, by then.」
@@ -167,32 +115,14 @@ private func shadeAsTheNodeSaysIt() async {
       said.log("DRAW shade not told: shade-start.json is not in the app")
       return
     }
-    let told = try JSONDecoder().decode(Told.self, from: Data(contentsOf: url))
-    let content = ActivityContent(state: told.aps.contentState, staleDate: Date().addingTimeInterval(3600))
-    let started = try Activity.request(attributes: WaitsAttributes(waits: "sentry/errors", kind: "sentry", title: ""), content: content)
-    said.log("DRAW shade started id=\(started.id, privacy: .public) rows=\(told.aps.contentState.rows?.count ?? 0, privacy: .public) shows=\(told.aps.contentState.shows?.count ?? 0, privacy: .public)")
+    let shade = try shadeDrawn(url)
+    let content = ActivityContent(state: shade.state, staleDate: Date().addingTimeInterval(3600))
+    let started = try Activity.request(attributes: shade.attributes, content: content)
+    said.log("DRAW shade started id=\(started.id, privacy: .public) rows=\(shade.state.rows?.count ?? 0, privacy: .public) shows=\(shade.state.shows?.count ?? 0, privacy: .public)")
   } catch {
     said.log("DRAW shade not started: \(String(describing: error), privacy: .public)")
   }
 }
-
-// "ok, this one is _locked in_ as another possible configuration of the island."
-// 「[Opus 5.5] Just text, as laye says a session's question (https://claude.ai/artifact/99JgqcjhWHfVd7CfVnH8t2):」
-// 「[Opus 5.5] the question alone, laye in 1b, when it was asked and how many more wait in 1c, nothing to press.」
-private let question = "K's QNTX exited on its store watchdog twice today. Restart it now, or wait for the 18:00 k-stack deploy?"
-
-private let asked = """
-  [{"version": "1.0", "createSurface": {
-    "surfaceId": "laye/waits",
-    "catalogId": "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json",
-    "metadata": {"due": 0},
-    "dataModel": {"title": "\(question)"},
-    "components": [
-      {"id": "root", "component": "Pill", "title": {"@path": "/title"}, "child": "roll"},
-      {"id": "roll", "component": "Roll", "children": ["c0"]},
-      {"id": "c0", "component": "Approval", "title": "\(question)", "options": []}
-    ]}}]
-  """
 
 @MainActor
 private func askedAsLayeSaysIt() async {
@@ -200,46 +130,14 @@ private func askedAsLayeSaysIt() async {
     await standing.end(nil, dismissalPolicy: .immediate)
   }
   do {
-    let messages = try JSONDecoder().decode([JSON].self, from: Data(asked.utf8))
-    // 「[Opus 5.5] Asked at 16:02 where the Simulator is.」
-    var asked = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-    asked.hour = 16
-    asked.minute = 2
-    let at = Calendar.current.date(from: asked)?.timeIntervalSince1970
-    let state = WaitsAttributes.ContentState(
-      a2ui: messages, head: ["laye"], side: ["asked {at}", "1 more waiting"], at: at)
+    let text = try textDrawn()
     let started = try Activity.request(
-      attributes: WaitsAttributes(waits: "collected/asked", kind: "collected", title: ""),
-      content: ActivityContent(state: state, staleDate: nil))
+      attributes: text.attributes, content: ActivityContent(state: text.state, staleDate: nil))
     said.log("DRAW text started id=\(started.id, privacy: .public)")
   } catch {
     said.log("DRAW text not started: \(String(describing: error), privacy: .public)")
   }
 }
-
-// "slots 2+3 combined, icm the slot 4a slot 4d setup."
-// 「[Opus 5.5] A Choice as the picture locked in has it (https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm):」
-// 「[Opus 5.5] ios-common #33 and its diff, yes in 4a and no in 4d.」
-private let choosing = """
-  [{"version": "1.0", "createSurface": {
-    "surfaceId": "draw/choice",
-    "catalogId": "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json",
-    "metadata": {"due": 0},
-    "dataModel": {"title": "Merge #33 into main?"},
-    "components": [
-      {"id": "root", "component": "Pill", "title": {"@path": "/title"}, "child": "c0"},
-      {"id": "c0", "component": "Approval", "title": "Merge #33 into main?",
-       "options": [{"label": "merge", "means": "yes"}, {"label": "wait", "means": "no"}],
-       "value": {"@path": "/c0"},
-       "action": {"event": {"name": "decided", "context": {"stands": {"@path": "/c0"}}}}}
-    ]}}]
-  """
-
-private let chosen = """
-  {"2": "Merge #33 into main?",
-   "2+3": "Slots 2+3+4 combined, for just text. Merge #33 into main?",
-   "4b+4c": {"+": 175, "-": 5}}
-  """
 
 @MainActor
 private func choiceAsANodeSaysIt() async {
@@ -247,12 +145,9 @@ private func choiceAsANodeSaysIt() async {
     await standing.end(nil, dismissalPolicy: .immediate)
   }
   do {
-    let messages = try JSONDecoder().decode([JSON].self, from: Data(choosing.utf8))
-    let slots = try JSONDecoder().decode(JSON.self, from: Data(chosen.utf8))
-    let state = WaitsAttributes.ContentState(a2ui: messages, head: ["Fia"], side: ["12 min left"], slots: slots)
+    let choice = try choiceDrawn()
     let started = try Activity.request(
-      attributes: WaitsAttributes(waits: "draw/choice", kind: "choice", title: ""),
-      content: ActivityContent(state: state, staleDate: nil))
+      attributes: choice.attributes, content: ActivityContent(state: choice.state, staleDate: nil))
     said.log("DRAW choice started id=\(started.id, privacy: .public)")
   } catch {
     said.log("DRAW choice not started: \(String(describing: error), privacy: .public)")
@@ -283,11 +178,9 @@ struct DrawApp: App {
           await standing.end(nil, dismissalPolicy: .immediate)
         }
         do {
-          let messages = try JSONDecoder().decode(
-            [JSON].self, from: Data(waiting(due: Date().addingTimeInterval(6 * 3600).timeIntervalSince1970, four: four).utf8))
+          let drawn = try fourDrawn(four)
           let started = try Activity.request(
-            attributes: WaitsAttributes(waits: "collected/four", kind: "collected", title: "for Birch"),
-            content: ActivityContent(state: WaitsAttributes.ContentState(a2ui: messages), staleDate: nil))
+            attributes: drawn.attributes, content: ActivityContent(state: drawn.state, staleDate: nil))
           said.log("DRAW four=\(four, privacy: .public) started id=\(started.id, privacy: .public)")
         } catch {
           said.log("DRAW four=\(four, privacy: .public) not started: \(String(describing: error), privacy: .public)")
