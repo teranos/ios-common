@@ -31,7 +31,9 @@ const tokenLives = 40 * time.Minute
 const atMost = 4096
 
 const (
-	eventStart  = "start"
+	eventStart = "start"
+	// 「[Opus 5.5] answer is no push: the caller asks what was pressed on its activity.」
+	eventAnswer = "answer"
 	eventUpdate = "update"
 	eventEnd    = "end"
 )

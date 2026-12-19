@@ -37,19 +37,46 @@ type activity struct {
 	Ended   bool            `dynamodbav:"ended"`
 	Urgent  []int64         `dynamodbav:"urgent"`
 	Expires int64           `dynamodbav:"expires"`
+	// 「[Opus 5.5] Answer is the A2UI action of the press made on the phone, once one was made: the start is over then.」
+	Answer json.RawMessage `dynamodbav:"answer,omitempty"`
+	// 「[Opus 5.5] Chose is the option that press stands for: a press said again is the same answer only when it is.」
+	Chose string `dynamodbav:"chose,omitempty"`
+	// 「[Opus 5.5] Closes is when an answered activity is ended: it goes on until then, so what follows is seen.」
+	Closes int64 `dynamodbav:"closes,omitempty"`
+	// 「[Opus 5.5] Stalls counts the proposals that followed an answer, each asked within its five minutes.」
+	Stalls int `dynamodbav:"stalls,omitempty"`
 }
+
+// "during the 5m after, there is an opportunity to break the 5m timer each time you get an approve,"
+// "max 6x stall break"
+// "a deny can be followed up by a different proposal"
+// "no, follow up needs to be quick"
+// 「[Opus 5.5] A follow-up is asked within what is left of the five minutes; its answer starts five anew.」
+const followUps = 6
+
+// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
+const stays = 5 * time.Minute
 
 type store interface {
 	get(ctx context.Context, id string) (*activity, error)
 	put(ctx context.Context, a *activity) error
 	// 「[Opus 5.5] active counts the phone's activities going since since; one never sent and started before untold is not going.」
 	active(ctx context.Context, phone string, since, untold int64) (int, error)
-	overdue(ctx context.Context, before int64) ([]*activity, error)
+	overdue(ctx context.Context, before, now int64) ([]*activity, error)
+	// 「[Opus 5.5] reopen lets go of the answer of the activity id for a proposal that follows it, while it is start,」
+	// 「[Opus 5.5] going, answered and followed up was times: false where it is not.」
+	reopen(ctx context.Context, id, start string, was int) (bool, error)
 	// 「[Opus 5.5] spend keeps id until the moment given, and answers whether it was not kept already.」
 	spend(ctx context.Context, id string, until int64) (bool, error)
 	// 「[Opus 5.5] keepToken sets only the token of the activity id, and only while it is the start on phone named start:」
 	// 「[Opus 5.5] it answers whether it was that start. Nothing else of the activity is written.」
 	keepToken(ctx context.Context, id, phone, start, token string) (bool, error)
+	// 「[Opus 5.5] keepAnswer sets the answer of the activity id and ends it, only while it is the start on phone named」
+	// 「[Opus 5.5] start and is going: it answers whether it was.」
+	keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage, chose string, closes int64) (bool, error)
+	// 「[Opus 5.5] settle writes a whole activity only while no press was kept on it: what was pressed is never」
+	// 「[Opus 5.5] written over. It answers whether it was written.」
+	settle(ctx context.Context, a *activity, seen, token string) (bool, error)
 	// 「[Opus 5.5] markSent sets only Sent of the activity id, and only while it is the start named start.」
 	markSent(ctx context.Context, id, start string) error
 }
@@ -82,6 +109,10 @@ type asked struct {
 	Body       string          `json:"body"`
 	Stale      int64           `json:"stale"`
 	Priority   int             `json:"priority"`
+	// 「[Opus 5.5] Dismissal is when an end leaves the Lock Screen, in seconds since 1970; none leaves it to the system.」
+	Dismissal int64 `json:"dismissal"`
+	// 「[Opus 5.5] Asks is an update that asks for an answer: after an answer, it is a proposal that follows it.」
+	Asks bool `json:"asks"`
 }
 
 // 「[Opus 5.5] answer is what the caller is told back: Apple's id for what was sent, or why it was not sent.」
@@ -90,6 +121,10 @@ type answer struct {
 	APNsID string   `json:"apns_id,omitempty"`
 	Why    string   `json:"why,omitempty"`
 	Apple  *refused `json:"apple,omitempty"`
+	// 「[Opus 5.5] Answer is what was pressed on the phone, to the caller who asks for it; absent while nothing was.」
+	Answer json.RawMessage `json:"answer,omitempty"`
+	// 「[Opus 5.5] Closes is when the answered activity is ended, in unix seconds: until then it is fed.」
+	Closes int64 `json:"closes,omitempty"`
 }
 
 func refuse(status int, format string, args ...any) answer {
@@ -99,6 +134,9 @@ func refuse(status int, format string, args ...any) answer {
 func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if a.Priority == 0 {
 		a.Priority = 10
+	}
+	if a.Event == eventAnswer && a.Activity != "" {
+		return s.answered(ctx, a.Caller(caller))
 	}
 	switch {
 	case a.Activity == "":
@@ -127,7 +165,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		}
 		a.Attributes = named
 	}
-	t := told{Token: a.Token, Event: a.Event, Type: a.Type, Attributes: a.Attributes, State: a.State, Title: a.Title, Body: a.Body, Stale: a.Stale, Priority: a.Priority}
+	t := told{Token: a.Token, Event: a.Event, Type: a.Type, Attributes: a.Attributes, State: a.State, Title: a.Title, Body: a.Body, Stale: a.Stale, Priority: a.Priority, Dismissal: a.Dismissal}
 	if body, err := t.body(now.Unix()); err != nil {
 		return refuse(http.StatusBadRequest, "what Apple is to be told did not marshal: %v", err)
 	} else if len(body) > atMost {
@@ -137,10 +175,18 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if err != nil {
 		return refuse(http.StatusInternalServerError, "the activity was not read: %v", err)
 	}
+	// 「[Opus 5.5] seen is the token kept when this was read: a token the caller gives replaces only that one.」
+	var seen string
 	lasts := time.Duration(s.rules.MaxHours) * time.Hour
 	if a.Event == eventStart {
 		// 「[Opus 5.5] A start Apple never took, and no phone gave a token for, is not going once untold has」
 		// 「[Opus 5.5] passed: whatever cut it off, its name is free again.」
+		// 「[Opus 5.5] Answered and past its five minutes, not yet ended by the schedule: ended here, then started anew.」
+		if kept != nil && !kept.Ended && kept.Closes > 0 && kept.Closes <= now.Unix() {
+			if err := s.close(ctx, kept, now); err != nil {
+				return refuse(http.StatusBadGateway, "%s was answered and its five minutes are over, and it was not ended: %v", a.Activity, err)
+			}
+		}
 		if kept != nil && !kept.Ended && (kept.Sent || kept.Started > now.Add(-untold).Unix()) {
 			return refuse(http.StatusConflict, "%s is started already", a.Activity)
 		}
@@ -175,16 +221,34 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 			return refuse(http.StatusNotFound, "%s was never started here", a.Activity)
 		case kept.Ended:
 			return refuse(http.StatusConflict, "%s is over", a.Activity)
+		case kept.Closes > 0 && kept.Closes <= now.Unix():
+			return refuse(http.StatusConflict, "%s was answered, and its five minutes are over", a.Activity)
 		case now.Sub(time.Unix(kept.Started, 0)) >= lasts:
 			return refuse(http.StatusConflict, "%s is past its %d hours", a.Activity, s.rules.MaxHours)
 		}
+		seen = kept.Token
 		if a.Token != "" {
 			kept.Token = a.Token
 		}
 		if kept.Token == "" {
-			return refuse(http.StatusConflict, "%s's phone has not said the activity's own token yet", a.Activity)
+			// 「[Opus 5.5] Too early, not refused: the phone says it once the activity is up, and the caller asks again.」
+			return refuse(http.StatusTooEarly, "%s's phone has not said the activity's own token yet", a.Activity)
 		}
 		t.Token = kept.Token
+		// 「[Opus 5.5] A proposal that follows an answer: the answer is let go of before Apple is told, so what is」
+		// 「[Opus 5.5] pressed next is read as the answer to this one.」
+		if a.Asks && len(kept.Answer) > 0 {
+			if kept.Stalls >= followUps {
+				return refuse(http.StatusConflict, "%s was followed up %d times after its answers, and that is the most", a.Activity, followUps)
+			}
+			reopened, err := s.store.reopen(ctx, id, kept.Start, kept.Stalls)
+			switch {
+			case err != nil:
+				return refuse(http.StatusInternalServerError, "the answer was not let go of, and Apple was not told: %v", err)
+			case !reopened:
+				return refuse(http.StatusConflict, "%s was ended, started anew or followed up meanwhile", a.Activity)
+			}
+		}
 	}
 	if a.Priority == 10 {
 		hourAgo := now.Add(-time.Hour).Unix()
@@ -212,14 +276,14 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if errors.As(err, &no) {
 		if no.Gone || a.Event == eventStart {
 			kept.Ended = true
-			_ = s.store.put(ctx, kept)
+			_, _ = s.store.settle(ctx, kept, "", "")
 		}
 		return answer{Status: http.StatusBadGateway, Why: err.Error(), Apple: no}
 	}
 	if err != nil {
 		if a.Event == eventStart {
 			kept.Ended = true
-			_ = s.store.put(ctx, kept)
+			_, _ = s.store.settle(ctx, kept, "", "")
 		}
 		return refuse(http.StatusBadGateway, "%v", err)
 	}
@@ -231,36 +295,50 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	}
 	kept.State = a.State
 	kept.Ended = kept.Ended || a.Event == eventEnd
-	if err := s.store.put(ctx, kept); err != nil {
+	wrote, err := s.store.settle(ctx, kept, seen, a.Token)
+	switch {
+	case err != nil && wrote:
+		// 「[Opus 5.5] Kept, all but the caller's token: what Apple took stands, and asking again would tell it twice.」
+		return answer{Status: http.StatusOK, APNsID: sent, Why: fmt.Sprintf("Apple took it and it was kept; %v", err)}
+	case err != nil:
 		return answer{Status: http.StatusInternalServerError, APNsID: sent, Why: fmt.Sprintf("Apple took it, and the activity was not kept: %v", err)}
+	case !wrote:
+		return answer{Status: http.StatusConflict, APNsID: sent, Why: fmt.Sprintf("Apple took it, and %s was ended or started anew meanwhile, so this was not kept", a.Activity)}
 	}
 	return answer{Status: http.StatusOK, APNsID: sent}
 }
 
-// 「[Opus 5.5] endOverdue ends every Live Activity past its hours. An activity whose own token no caller has given yet」
-// 「[Opus 5.5] cannot be reached, and is only marked over.」
+// 「[Opus 5.5] endOverdue ends every Live Activity past its hours, and every answered one past its five minutes.」
 func (s *service) endOverdue(ctx context.Context) error {
 	now := s.now()
-	over, err := s.store.overdue(ctx, now.Add(-time.Duration(s.rules.MaxHours)*time.Hour).Unix())
+	over, err := s.store.overdue(ctx, now.Add(-time.Duration(s.rules.MaxHours)*time.Hour).Unix(), now.Unix())
 	if err != nil {
 		return err
 	}
 	var failed []error
 	for _, one := range over {
-		if one.Token != "" {
-			_, err := s.apple.send(ctx, told{Token: one.Token, Event: eventEnd, State: one.State, Dismissal: now.Unix(), Priority: 10})
-			var no *refused
-			if err != nil && !(errors.As(err, &no) && no.Gone) {
-				failed = append(failed, fmt.Errorf("%s was not ended: %w", one.ID, err))
-				continue
-			}
-		}
-		one.Ended = true
-		if err := s.store.put(ctx, one); err != nil {
-			failed = append(failed, fmt.Errorf("%s was ended and not kept so: %w", one.ID, err))
+		if err := s.close(ctx, one, now); err != nil {
+			failed = append(failed, err)
 		}
 	}
 	return errors.Join(failed...)
+}
+
+// 「[Opus 5.5] close ends one activity at Apple and keeps it ended. One whose own token no phone has given yet」
+// 「[Opus 5.5] cannot be reached, and is only marked over.」
+func (s *service) close(ctx context.Context, one *activity, now time.Time) error {
+	if one.Token != "" {
+		_, err := s.apple.send(ctx, told{Token: one.Token, Event: eventEnd, State: one.State, Dismissal: now.Unix(), Priority: 10})
+		var no *refused
+		if err != nil && !(errors.As(err, &no) && no.Gone) {
+			return fmt.Errorf("%s was not ended: %w", one.ID, err)
+		}
+	}
+	one.Ended = true
+	if _, err := s.store.settle(ctx, one, "", ""); err != nil {
+		return fmt.Errorf("%s was ended and not kept so: %w", one.ID, err)
+	}
+	return nil
 }
 
 // 「[Opus 5.5] Caller is the id an activity is kept under: whose it is, and the name its caller gave it.」
@@ -297,6 +375,20 @@ type heard struct {
 	Phone    string `json:"phone"`
 	Activity string `json:"activity"`
 	Token    string `json:"token"`
+	// 「[Opus 5.5] Action is a press on the activity, A2UI's action: said in place of a token.」
+	Action json.RawMessage `json:"action"`
+}
+
+// 「[Opus 5.5] answered is what was pressed on the caller's activity id: its answer, or none yet.」
+func (s *service) answered(ctx context.Context, id string) answer {
+	kept, err := s.store.get(ctx, id)
+	switch {
+	case err != nil:
+		return refuse(http.StatusInternalServerError, "the activity was not read: %v", err)
+	case kept == nil:
+		return refuse(http.StatusNotFound, "%s was never started here", id)
+	}
+	return answer{Status: http.StatusOK, Answer: kept.Answer, Closes: kept.Closes}
 }
 
 // 「[Opus 5.5] A phone's token is kept a year from the last time it said it.」
@@ -306,6 +398,9 @@ const phoneKept = 365 * 24 * time.Hour
 const untold = 30 * time.Second
 
 func (s *service) hear(ctx context.Context, h heard) answer {
+	if len(h.Action) > 0 {
+		return s.pressed(ctx, h)
+	}
 	if h.Phone == "" || h.Token == "" {
 		return refuse(http.StatusBadRequest, "a phone says which it is and its token, and this lacks one")
 	}
@@ -330,4 +425,46 @@ func (s *service) hear(ctx context.Context, h heard) answer {
 		return refuse(http.StatusNotFound, "%s is not the start going on %s here", h.Activity, h.Phone)
 	}
 	return answer{Status: http.StatusOK}
+}
+
+// 「[Opus 5.5] pressed keeps a press made on the phone as the answer of the start it names, and that start is over.」
+func (s *service) pressed(ctx context.Context, h heard) answer {
+	at := strings.LastIndex(h.Activity, "#")
+	switch {
+	case h.Phone == "":
+		return refuse(http.StatusBadRequest, "a phone says which it is, and this does not")
+	case at < 0 || at == len(h.Activity)-1:
+		return refuse(http.StatusBadRequest, "%q is no name the service gave a start", h.Activity)
+	case !json.Valid(h.Action):
+		return refuse(http.StatusBadRequest, "a press is A2UI's action, and this is no JSON")
+	}
+	var stands struct {
+		Action struct {
+			Context struct {
+				Stands struct {
+					Option string `json:"option"`
+				} `json:"stands"`
+			} `json:"context"`
+		} `json:"action"`
+	}
+	if err := json.Unmarshal(h.Action, &stands); err != nil {
+		return refuse(http.StatusBadRequest, "a press is A2UI's action, and this is none: %v", err)
+	}
+	id, start, chose := h.Activity[:at], h.Activity[at+1:], stands.Action.Context.Stands.Option
+	was, err := s.store.keepAnswer(ctx, id, h.Phone, start, h.Action, chose, s.now().Add(stays).Unix())
+	if err != nil {
+		return refuse(http.StatusInternalServerError, "the press was not kept: %v", err)
+	}
+	if was {
+		return answer{Status: http.StatusOK}
+	}
+	// 「[Opus 5.5] Another option pressed after the answer: never taken as if it were, the phone is told what was.」
+	if kept, err := s.store.get(ctx, id); err == nil && kept != nil && kept.Phone == h.Phone && kept.Start == start && len(kept.Answer) > 0 {
+		// 「[Opus 5.5] The same option said again once it is over is still the answer it gave.」
+		if kept.Chose == chose {
+			return answer{Status: http.StatusOK}
+		}
+		return refuse(http.StatusConflict, "%s was answered %q already; %q is not taken", h.Activity, kept.Chose, chose)
+	}
+	return refuse(http.StatusNotFound, "%s is not the start going on %s here", h.Activity, h.Phone)
 }

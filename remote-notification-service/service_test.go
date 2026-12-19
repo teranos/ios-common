@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -50,6 +51,41 @@ func (k kept) keepToken(_ context.Context, id, phone, start, token string) (bool
 	return true, nil
 }
 
+func (k kept) keepAnswer(_ context.Context, id, phone, start string, action json.RawMessage, chose string, closes int64) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Phone != phone || a.Start != start || a.Ended || (len(a.Answer) > 0 && a.Chose != chose) {
+		return false, nil
+	}
+	if len(a.Answer) == 0 {
+		a.Answer, a.Chose, a.Closes = action, chose, closes
+	}
+	return true, nil
+}
+
+func (k kept) reopen(_ context.Context, id, start string, was int) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || len(a.Answer) == 0 || a.Stalls != was {
+		return false, nil
+	}
+	a.Answer, a.Chose, a.Stalls = nil, "", was+1
+	return true, nil
+}
+
+func (k kept) settle(_ context.Context, a *activity, seen, token string) (bool, error) {
+	was, ok := k[a.ID]
+	if !ok || was.Start != a.Start || (!a.Ended && was.Ended) {
+		return false, nil
+	}
+	was.State, was.Ended, was.Urgent = a.State, a.Ended, a.Urgent
+	if token == "unkeepable" {
+		return true, errors.New("the token the caller gave was not kept: the table went away")
+	}
+	if token != "" && was.Token == seen {
+		was.Token = token
+	}
+	return true, nil
+}
+
 func (k kept) markSent(_ context.Context, id, start string) error {
 	if a, ok := k[id]; ok && a.Start == start {
 		a.Sent = true
@@ -67,10 +103,10 @@ func (k kept) active(_ context.Context, phone string, since, untold int64) (int,
 	return n, nil
 }
 
-func (k kept) overdue(_ context.Context, before int64) ([]*activity, error) {
+func (k kept) overdue(_ context.Context, before, now int64) ([]*activity, error) {
 	var over []*activity
 	for _, a := range k {
-		if !a.Ended && a.Started <= before {
+		if !a.Ended && (a.Started <= before || (a.Closes > 0 && a.Closes <= now)) {
 			copied := *a
 			over = append(over, &copied)
 		}
@@ -304,7 +340,7 @@ func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
 	}
 	quiet := update("garden")
 	quiet.Token = ""
-	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusConflict || len(a.told) != 1 {
+	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusTooEarly || len(a.told) != 1 {
 		t.Fatalf("before the phone said the activity's token: answered %+v", said)
 	}
 	if said := s.hear(ctx, heard{Phone: "other", Activity: "caller/garden#" + k["caller/garden"].Start, Token: "its-own"}); said.Status != http.StatusNotFound {
@@ -382,5 +418,346 @@ func TestAStartNeverSentFreesItsNameOnceUntoldHasPassed(t *testing.T) {
 	now = now.Add(untold)
 	if said := s.ask(ctx, "caller", asked{Activity: "orchard", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusTooManyRequests {
 		t.Fatalf("a start that was sent is not counted going: %+v", said)
+	}
+}
+
+func TestAPressIsTheAnswerTheCallerReads(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventAnswer}); said.Status != http.StatusNotFound {
+		t.Fatalf("the answer of a start never made was answered %+v", said)
+	}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventAnswer}); said.Status != http.StatusOK || said.Answer != nil {
+		t.Fatalf("before a press the caller read %+v", said)
+	}
+	named := "caller/Perf#" + k["caller/Perf"].Start
+	press := json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"yes"}}}}`)
+	if said := s.hear(ctx, heard{Phone: "other", Activity: named, Action: press}); said.Status != http.StatusNotFound {
+		t.Fatalf("another phone's press was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/Perf#0000000000000000", Action: press}); said.Status != http.StatusNotFound {
+		t.Fatalf("a press on an earlier start was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: press}); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: press}); said.Status != http.StatusOK {
+		t.Fatalf("the same press said again was answered %+v", said)
+	}
+	later := json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"yes"},"at":2}}}`)
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: later}); said.Status != http.StatusOK || string(k["caller/Perf"].Answer) != string(press) {
+		t.Fatalf("the same option pressed again later was answered %+v, and the answer is %s", said, k["caller/Perf"].Answer)
+	}
+	other := json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"no"}}}}`)
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: other}); said.Status != http.StatusConflict || string(k["caller/Perf"].Answer) != string(press) {
+		t.Fatalf("another option pressed after the answer was answered %+v, and the answer is %s", said, k["caller/Perf"].Answer)
+	}
+	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventAnswer})
+	closes := now.Add(stays).Unix()
+	if said.Status != http.StatusOK || string(said.Answer) != string(press) || said.Closes != closes || k["caller/Perf"].Ended {
+		t.Fatalf("after the press the caller read %+v, and the start is %+v", said, k["caller/Perf"])
+	}
+	if said := s.ask(ctx, "other-caller", asked{Activity: "Perf", Event: eventAnswer}); said.Status != http.StatusNotFound {
+		t.Fatalf("another caller read %+v", said)
+	}
+	// 「[Opus 5.5] Answered, it is fed on, so what follows is seen; five minutes on it is ended.」
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":"after"}`), Priority: 5}); said.Status != http.StatusOK {
+		t.Fatalf("a feed after the answer was answered %+v", said)
+	}
+	now = now.Add(stays)
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":"late"}`), Priority: 5}); said.Status != http.StatusConflict {
+		t.Fatalf("a feed past its five minutes was answered %+v", said)
+	}
+	if err := s.endOverdue(ctx); err != nil || !k["caller/Perf"].Ended || a.told[len(a.told)-1].Event != eventEnd {
+		t.Fatalf("five minutes on it was not ended: %v, %+v", err, k["caller/Perf"])
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: later}); said.Status != http.StatusOK {
+		t.Fatalf("the same option said again once over was answered %+v", said)
+	}
+}
+
+func TestAnUpdateInFlightNeverWritesOverAPress(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/Perf#" + k["caller/Perf"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	press := json.RawMessage(`{"action":{"context":{"stands":{"option":"yes"}}}}`)
+	// 「[Opus 5.5] The press is kept while Apple is told the update.」
+	a.seen = func() {
+		if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: press}); said.Status != http.StatusOK {
+			t.Fatalf("the press was answered %+v", said)
+		}
+	}
+	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":2}`), Priority: 5})
+	if said.Status != http.StatusOK || said.APNsID == "" {
+		t.Fatalf("the update the press came during was answered %+v", said)
+	}
+	if got := k["caller/Perf"]; string(got.Answer) != string(press) || got.Ended || string(got.State) != `{"waits":2}` {
+		t.Fatalf("the press or the update was lost: %+v", got)
+	}
+}
+
+func TestAnUpdateOfAnEarlierStartNeverWritesOverTheNext(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	first := "caller/Perf#" + k["caller/Perf"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: first, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	// 「[Opus 5.5] While Apple is told the update of the first start, it is ended and the next one made.」
+	var next string
+	a.seen = func() {
+		a.seen = nil
+		k["caller/Perf"].Ended = true
+		if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+			t.Fatalf("the next start was answered %+v", said)
+		}
+		next = k["caller/Perf"].Start
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":2}`), Priority: 5}); said.Status != http.StatusConflict {
+		t.Fatalf("the update of the earlier start was answered %+v", said)
+	}
+	if got := k["caller/Perf"]; got.Start != next || got.Ended {
+		t.Fatalf("the next start was written over: %+v", got)
+	}
+}
+
+func TestAnUpdateInFlightNeverUndoesAnEnd(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/Perf#" + k["caller/Perf"].Start, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	// 「[Opus 5.5] While Apple is told the update, the start is ended.」
+	a.seen = func() {
+		a.seen = nil
+		ended := *k["caller/Perf"]
+		ended.Ended = true
+		k["caller/Perf"] = &ended
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":2}`), Priority: 5}); said.Status != http.StatusConflict {
+		t.Fatalf("the update the end overtook was answered %+v", said)
+	}
+	if !k["caller/Perf"].Ended {
+		t.Fatalf("the end was undone: %+v", k["caller/Perf"])
+	}
+}
+
+func TestAnUpdateInFlightKeepsATokenThePhoneGaveMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/Perf#" + k["caller/Perf"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	// 「[Opus 5.5] While Apple is told the update, the phone gives a newer token.」
+	a.seen = func() {
+		a.seen = nil
+		if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "newer"}); said.Status != http.StatusOK {
+			t.Fatalf("the newer token was answered %+v", said)
+		}
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":2}`), Priority: 5}); said.Status != http.StatusOK {
+		t.Fatalf("the update was answered %+v", said)
+	}
+	if got := k["caller/Perf"]; got.Token != "newer" || string(got.State) != `{"waits":2}` {
+		t.Fatalf("the newer token or the update was lost: %+v", got)
+	}
+}
+
+func TestATokenTheCallerGivesNeverReplacesOneThePhoneGaveMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/Perf#" + k["caller/Perf"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	update := asked{Activity: "Perf", Event: eventUpdate, Token: "the-callers", State: []byte(`{"waits":2}`), Priority: 5}
+	if said := s.ask(ctx, "caller", update); said.Status != http.StatusOK || k["caller/Perf"].Token != "the-callers" {
+		t.Fatalf("the caller's token was answered %+v, and the token is %q", said, k["caller/Perf"].Token)
+	}
+	// 「[Opus 5.5] While Apple is told the next update with the caller's token, the phone gives a newer one.」
+	a.seen = func() {
+		a.seen = nil
+		if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "newer"}); said.Status != http.StatusOK {
+			t.Fatalf("the newer token was answered %+v", said)
+		}
+	}
+	update.Token, update.State = "the-callers-again", []byte(`{"waits":3}`)
+	if said := s.ask(ctx, "caller", update); said.Status != http.StatusOK {
+		t.Fatalf("the update was answered %+v", said)
+	}
+	if got := k["caller/Perf"]; got.Token != "newer" || string(got.State) != `{"waits":3}` {
+		t.Fatalf("the phone's newer token or the update was lost: %+v", got)
+	}
+}
+
+func TestAnUpdateKeptAllButTheCallersTokenIsTakenAndSaysWhy(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/Perf#" + k["caller/Perf"].Start, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Token: "unkeepable", State: []byte(`{"waits":2}`), Priority: 5})
+	if said.Status != http.StatusOK || said.APNsID == "" || !strings.Contains(said.Why, "was not kept") {
+		t.Fatalf("an update kept all but the caller's token was answered %+v", said)
+	}
+	if got := k["caller/Perf"]; string(got.State) != `{"waits":2}` || got.Token != "its-own" {
+		t.Fatalf("the update was not kept as it was: %+v", got)
+	}
+}
+
+func TestAStartAfterAnAnsweredActivityClosedEndsItFirst(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/Perf#" + k["caller/Perf"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: []byte(`{"action":{"context":{"stands":{"option":"no"}}}}`)}); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusConflict {
+		t.Fatalf("a start within the five minutes was answered %+v", said)
+	}
+	// 「[Opus 5.5] Past its five minutes, before the schedule came by.」
+	now = now.Add(stays)
+	told := len(a.told)
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK || k["caller/Perf"].Start == named[len("caller/Perf#"):] {
+		t.Fatalf("a start past the five minutes was answered %+v", said)
+	}
+	if a.told[told].Event != eventEnd || a.told[told].Token != "its-own" {
+		t.Fatalf("the answered activity was not ended at Apple first: %+v", a.told[told:])
+	}
+}
+
+func TestAProposalFollowingAnAnswerBreaksTheFiveMinutesSixTimesAtMost(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/Perf#" + k["caller/Perf"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	press := func(option string) answer {
+		return s.hear(ctx, heard{Phone: "phone", Activity: named, Action: []byte(`{"action":{"context":{"stands":{"option":"` + option + `"}}}}`)})
+	}
+	if said := press("no"); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	// 「[Opus 5.5] An update that asks nothing lets the answer stand.」
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":"fed"}`), Priority: 5}); said.Status != http.StatusOK || k["caller/Perf"].Chose != "no" {
+		t.Fatalf("a feed after the answer was answered %+v, and the answer is %q", said, k["caller/Perf"].Chose)
+	}
+	for n := 1; n <= followUps; n++ {
+		now = now.Add(4 * time.Minute)
+		closes := k["caller/Perf"].Closes
+		if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusOK {
+			t.Fatalf("follow-up %d was answered %+v", n, said)
+		}
+		if got := k["caller/Perf"]; len(got.Answer) != 0 || got.Stalls != n || got.Closes != closes {
+			t.Fatalf("follow-up %d did not let go of the answer, or moved its five minutes: %+v", n, got)
+		}
+		option := []string{"yes", "no"}[n%2]
+		if said := press(option); said.Status != http.StatusOK || k["caller/Perf"].Chose != option || k["caller/Perf"].Closes != now.Add(stays).Unix() {
+			t.Fatalf("the answer to follow-up %d was answered %+v, and the start is %+v", n, said, k["caller/Perf"])
+		}
+	}
+	now = now.Add(time.Minute)
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusConflict {
+		t.Fatalf("a seventh follow-up was answered %+v", said)
+	}
+}
+
+func TestAFollowUpUnansweredClosesWithTheFiveMinutesItWasAskedIn(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/Perf#" + k["caller/Perf"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: []byte(`{"action":{"context":{"stands":{"option":"no"}}}}`)}); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	now = now.Add(time.Minute)
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusOK {
+		t.Fatalf("the follow-up was answered %+v", said)
+	}
+	now = now.Add(4 * time.Minute)
+	if err := s.endOverdue(ctx); err != nil || !k["caller/Perf"].Ended {
+		t.Fatalf("the unanswered follow-up was not closed with its five minutes: %v, %+v", err, k["caller/Perf"])
 	}
 }

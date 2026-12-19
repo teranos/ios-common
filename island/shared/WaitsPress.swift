@@ -104,7 +104,13 @@ struct PressWaits: LiveActivityIntent {
     await stands.update(ActivityContent(state: asking, staleDate: stands.content.staleDate))
 
     do {
-      try await waitsNodeIsAsked(actionPath, action.foundation)
+      // "WY CANT THE SERVICE, THE LAMBDA OWN THIS"
+      // 「[Opus 5.5] What the service started is answered to the service, by the name it gave it; the rest to the node.」
+      if let named = stands.attributes.activity {
+        try await ServiceTokens.pressed(named, action.foundation)
+      } else {
+        try await waitsNodeIsAsked(actionPath, action.foundation)
+      }
       await waitsIsHeard("press-done \(pressed.label) of=\(stands.attributes.waits)")
       // 「[Opus 5.5] Done: it says what became of it and leaves. What was put later leaves at once, for it is」
       // 「[Opus 5.5] not over: the node starts it again before its new time. Anything else leaves in a minute,」

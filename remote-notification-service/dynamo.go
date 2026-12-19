@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -17,8 +18,10 @@ type dynamo struct {
 }
 
 func (d dynamo) get(ctx context.Context, id string) (*activity, error) {
+	// 「[Opus 5.5] Read as it stands now: a press just kept is never read as not made.」
 	got, err := d.db.GetItem(ctx, &dynamodb.GetItemInput{
 		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		ConsistentRead: aws.Bool(true),
 	})
 	if err != nil || got.Item == nil {
 		return nil, err
@@ -37,6 +40,63 @@ func (d dynamo) put(ctx context.Context, a *activity) error {
 	}
 	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(d.table), Item: item})
 	return err
+}
+
+// 「[Opus 5.5] settle writes what an update or an end settles: its state, whether it ended, and its urgent sends.」
+// 「[Opus 5.5] The token and sent the phone gave meanwhile stay. A token the caller gave is written after, and only」
+// 「[Opus 5.5] over seen, the one it was given over: a newer one the phone gave meanwhile stands.」
+func (d dynamo) settle(ctx context.Context, a *activity, seen, token string) (bool, error) {
+	state, err := attributevalue.Marshal(a.State)
+	if err != nil {
+		return false, err
+	}
+	urgent, err := attributevalue.Marshal(a.Urgent)
+	if err != nil {
+		return false, err
+	}
+	set := "SET #state = :state, ended = :ended, urgent = :urgent"
+	names := map[string]string{"#start": "start", "#state": "state"}
+	values := map[string]types.AttributeValue{
+		":state": state, ":ended": &types.AttributeValueMemberBOOL{Value: a.Ended}, ":urgent": urgent,
+		":start": &types.AttributeValueMemberS{Value: a.Start},
+	}
+	// 「[Opus 5.5] The same start: a start made since is never written over by one before it, and what is going never」
+	// 「[Opus 5.5] over an end made meanwhile. A press is never written over, for settle does not write it.」
+	condition := "#start = :start"
+	if !a.Ended {
+		condition += " AND ended = :no"
+		values[":no"] = &types.AttributeValueMemberBOOL{Value: false}
+	}
+	_, err = d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: a.ID}},
+		UpdateExpression: aws.String(set), ConditionExpression: aws.String(condition),
+		ExpressionAttributeNames: names, ExpressionAttributeValues: values,
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	if err != nil || token == "" || token == seen {
+		return err == nil, err
+	}
+	_, err = d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: a.ID}},
+		UpdateExpression:         aws.String("SET #token = :token"),
+		ConditionExpression:      aws.String("#start = :start AND #token = :seen"),
+		ExpressionAttributeNames: map[string]string{"#start": "start", "#token": "token"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":token": &types.AttributeValueMemberS{Value: token}, ":seen": &types.AttributeValueMemberS{Value: seen},
+			":start": &types.AttributeValueMemberS{Value: a.Start},
+		},
+	})
+	if errors.As(err, &not) {
+		return true, nil
+	}
+	if err != nil {
+		// 「[Opus 5.5] Written, all but the caller's token: settled, and why the token is not said with it.」
+		return true, fmt.Errorf("the token the caller gave was not kept: %w", err)
+	}
+	return true, nil
 }
 
 func (d dynamo) scan(ctx context.Context, filter string, values map[string]types.AttributeValue) ([]*activity, error) {
@@ -96,6 +156,60 @@ func number(n int64) types.AttributeValue {
 	return &types.AttributeValueMemberN{Value: fmt.Sprint(n)}
 }
 
+func (d dynamo) keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage, chose string, closes int64) (bool, error) {
+	key := map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}}
+	values := map[string]types.AttributeValue{
+		":phone": &types.AttributeValueMemberS{Value: phone}, ":start": &types.AttributeValueMemberS{Value: start},
+		":no": &types.AttributeValueMemberBOOL{Value: false}, ":chose": &types.AttributeValueMemberS{Value: chose},
+	}
+	// 「[Opus 5.5] The first press is the answer, and five minutes on it closes.」
+	first := map[string]types.AttributeValue{":answer": &types.AttributeValueMemberB{Value: action}, ":closes": number(closes)}
+	for k, v := range values {
+		first[k] = v
+	}
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(d.table), Key: key,
+		UpdateExpression:          aws.String("SET answer = :answer, chose = :chose, closes = :closes"),
+		ConditionExpression:       aws.String("phone = :phone AND #start = :start AND ended = :no AND attribute_not_exists(chose)"),
+		ExpressionAttributeNames:  map[string]string{"#start": "start"},
+		ExpressionAttributeValues: first,
+	})
+	var not *types.ConditionalCheckFailedException
+	if !errors.As(err, &not) {
+		return err == nil, err
+	}
+	// 「[Opus 5.5] The same option pressed again, its answer lost on the way back: taken, and nothing changed.」
+	_, err = d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(d.table), Key: key,
+		UpdateExpression:          aws.String("SET chose = :chose"),
+		ConditionExpression:       aws.String("phone = :phone AND #start = :start AND ended = :no AND chose = :chose"),
+		ExpressionAttributeNames:  map[string]string{"#start": "start"},
+		ExpressionAttributeValues: values,
+	})
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (d dynamo) reopen(ctx context.Context, id, start string, was int) (bool, error) {
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:         aws.String("REMOVE answer, chose SET stalls = :next"),
+		ConditionExpression:      aws.String("#start = :start AND ended = :no AND attribute_exists(chose) AND (attribute_not_exists(stalls) OR stalls = :was)"),
+		ExpressionAttributeNames: map[string]string{"#start": "start"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":start": &types.AttributeValueMemberS{Value: start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
+			":next": number(int64(was + 1)), ":was": number(int64(was)),
+		},
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (d dynamo) markSent(ctx context.Context, id, start string) error {
 	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:                 aws.String(d.table),
@@ -116,8 +230,8 @@ func (d dynamo) active(ctx context.Context, phone string, since, untold int64) (
 	return len(found), err
 }
 
-func (d dynamo) overdue(ctx context.Context, before int64) ([]*activity, error) {
-	return d.scan(ctx, "ended = :no AND started <= :before", map[string]types.AttributeValue{
-		":no": &types.AttributeValueMemberBOOL{Value: false}, ":before": number(before),
+func (d dynamo) overdue(ctx context.Context, before, now int64) ([]*activity, error) {
+	return d.scan(ctx, "ended = :no AND (started <= :before OR closes <= :now)", map[string]types.AttributeValue{
+		":no": &types.AttributeValueMemberBOOL{Value: false}, ":before": number(before), ":now": number(now),
 	})
 }

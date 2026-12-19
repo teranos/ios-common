@@ -1,0 +1,17 @@
+{
+    "name": "activity",
+    "description": "Live Activities started, fed and stopped by an agent, through remote-notification-service",
+    "license": "MIT",
+    "targetType": "executable",
+    "targetPath": "bin",
+    "targetName": "activity",
+    "libs": [
+        "curl"
+    ],
+    "dependencies": {
+        "dq": {
+            "repository": "git+https://github.com/teranos/dq.git",
+            "version": "3db490330fe8b5b1daddffe218ae096cd2652700"
+        }
+    }
+}

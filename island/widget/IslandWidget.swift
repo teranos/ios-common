@@ -283,7 +283,7 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
     locked: thingsOf(state, read, slotOneSaid: false),
     four: four, choice: choiceOf(state, four),
     activity: activity, surface: read.surface, lead: read.shown.lead,
-    opens: tapURL(state))
+    opens: tapURL(state), word: attributes.word.flatMap { $0.isEmpty ? nil : $0 })
 }
 
 @main

@@ -58,9 +58,11 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 		default:
 			said = s.hear(ctx, h)
 		}
-		if said.Status != http.StatusOK {
-			log.Printf("refused the phone %s %s: %d %s", h.Phone, h.Activity, said.Status, said.Why)
+		what := "token"
+		if len(h.Action) > 0 {
+			what = "press"
 		}
+		heardAt(heardLine{Phone: h.Phone, Activity: h.Activity, What: what, Status: said.Status, Why: said.Why})
 		return reply(said), nil
 	}
 	var a asked
@@ -73,10 +75,28 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 	default:
 		said = s.ask(ctx, caller, a)
 	}
-	if said.Status != http.StatusOK {
-		log.Printf("refused %s %s %s: %d %s", caller, a.Activity, a.Event, said.Status, said.Why)
-	}
+	heardAt(heardLine{Caller: caller, Activity: a.Activity, What: a.Event, Status: said.Status, APNsID: said.APNsID, Why: said.Why})
 	return reply(said), nil
+}
+
+// "at what timestamps did each of the individual activity commands occur?"
+// 「[Opus 5.5] heardLine is one line of the log for every request answered, taken or refused: when, from whom, of」
+// 「[Opus 5.5] which activity, what it was, and what it was answered. Never a token, a secret or what was fed.」
+type heardLine struct {
+	At       string `json:"at"`
+	Caller   string `json:"caller,omitempty"`
+	Phone    string `json:"phone,omitempty"`
+	Activity string `json:"activity"`
+	What     string `json:"what"`
+	Status   int    `json:"status"`
+	APNsID   string `json:"apns_id,omitempty"`
+	Why      string `json:"why,omitempty"`
+}
+
+func heardAt(line heardLine) {
+	line.At = time.Now().UTC().Format(time.RFC3339Nano)
+	said, _ := json.Marshal(line)
+	log.Print(string(said))
 }
 
 func reply(said answer) events.LambdaFunctionURLResponse {
