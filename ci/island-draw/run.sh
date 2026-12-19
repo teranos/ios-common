@@ -216,6 +216,7 @@ done
 # "have it not display data from slots other than 1 on lock"
 # "accepted"
 # 「[Opus 5.5] Slot 1 alone: the one card, lit, at the same place for each.」
+# 「[Opus 5.5] agreed/lock-sentry.png is run 50494801262's.」
 swift same.swift agreed/lock-sentry.png seen/shade.png 90 2052 16 || differs=1
 # "ok, this version is _locked in_"
 # 「[Opus 5.5] A Choice: agreed/expanded-choice.png is run 50323646760's, held to the picture locked in」
