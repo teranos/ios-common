@@ -280,7 +280,8 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
     left: head.isEmpty ? [attributes.kind, read.shown.title].filter { !$0.isEmpty } : timed(head, state),
     right: side.isEmpty ? [attributes.title].filter { !$0.isEmpty } : timed(side, state),
     rows: thingsOf(state, read, slotOneSaid: !head.isEmpty),
-    locked: thingsOf(state, read, slotOneSaid: false),
+    // 「[Opus 5.5] Where the node names no head, 1b is the title of what waits: on the lock screen it is not said.」
+    locked: head.isEmpty ? [attributes.kind].filter { !$0.isEmpty } : timed(head, state),
     four: four, choice: choiceOf(state, four),
     activity: activity, surface: read.surface, lead: read.shown.lead,
     opens: tapURL(state), word: attributes.word.flatMap { $0.isEmpty ? nil : $0 })

@@ -81,5 +81,10 @@ Keychain for when the system runs the app with no page. No token is made.
 - `ci/island-tests`: what the island decides on its own, in the Simulator.
 - `ci/island-draw`: the island's Live Activity started and drawn, in the Simulator.
 
+"the fast loop fox pixel matching?"
+
+「[Opus 5.5] `ci/island-fast/draw.sh` draws the slots on a Mac with no Simulator, in seconds, and says how much」
+「[Opus 5.5] of each picture is the one agreed to and how many pixels it moved since main.」
+
 What it asks of a real node is tested by the app whose node it is: QNTX-App's
 `ci/island-tests`, against a QNTX node on the runner.
