@@ -39,6 +39,8 @@ type activity struct {
 	Expires int64           `dynamodbav:"expires"`
 	// 「[Opus 5.5] Answer is the A2UI action of the press made on the phone, once one was made: the start is over then.」
 	Answer json.RawMessage `dynamodbav:"answer,omitempty"`
+	// 「[Opus 5.5] Chose is the option that press stands for: a press said again is the same answer only when it is.」
+	Chose string `dynamodbav:"chose,omitempty"`
 }
 
 type store interface {
@@ -54,7 +56,7 @@ type store interface {
 	keepToken(ctx context.Context, id, phone, start, token string) (bool, error)
 	// 「[Opus 5.5] keepAnswer sets the answer of the activity id and ends it, only while it is the start on phone named」
 	// 「[Opus 5.5] start and is going: it answers whether it was.」
-	keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage) (bool, error)
+	keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage, chose string) (bool, error)
 	// 「[Opus 5.5] settle writes a whole activity only while no press was kept on it: what was pressed is never」
 	// 「[Opus 5.5] written over. It answers whether it was written.」
 	settle(ctx context.Context, a *activity) (bool, error)
@@ -380,12 +382,29 @@ func (s *service) pressed(ctx context.Context, h heard) answer {
 	case !json.Valid(h.Action):
 		return refuse(http.StatusBadRequest, "a press is A2UI's action, and this is no JSON")
 	}
-	was, err := s.store.keepAnswer(ctx, h.Activity[:at], h.Phone, h.Activity[at+1:], h.Action)
-	switch {
-	case err != nil:
-		return refuse(http.StatusInternalServerError, "the press was not kept: %v", err)
-	case !was:
-		return refuse(http.StatusNotFound, "%s is not the start going on %s here", h.Activity, h.Phone)
+	var stands struct {
+		Action struct {
+			Context struct {
+				Stands struct {
+					Option string `json:"option"`
+				} `json:"stands"`
+			} `json:"context"`
+		} `json:"action"`
 	}
-	return answer{Status: http.StatusOK}
+	if err := json.Unmarshal(h.Action, &stands); err != nil {
+		return refuse(http.StatusBadRequest, "a press is A2UI's action, and this is none: %v", err)
+	}
+	id, start, chose := h.Activity[:at], h.Activity[at+1:], stands.Action.Context.Stands.Option
+	was, err := s.store.keepAnswer(ctx, id, h.Phone, start, h.Action, chose)
+	if err != nil {
+		return refuse(http.StatusInternalServerError, "the press was not kept: %v", err)
+	}
+	if was {
+		return answer{Status: http.StatusOK}
+	}
+	// 「[Opus 5.5] Another option pressed after the answer: never taken as if it were, the phone is told what was.」
+	if kept, err := s.store.get(ctx, id); err == nil && kept != nil && kept.Phone == h.Phone && kept.Start == start && len(kept.Answer) > 0 {
+		return refuse(http.StatusConflict, "%s was answered %q already; %q is not taken", h.Activity, kept.Chose, chose)
+	}
+	return refuse(http.StatusNotFound, "%s is not the start going on %s here", h.Activity, h.Phone)
 }

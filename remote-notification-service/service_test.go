@@ -50,20 +50,20 @@ func (k kept) keepToken(_ context.Context, id, phone, start, token string) (bool
 	return true, nil
 }
 
-func (k kept) keepAnswer(_ context.Context, id, phone, start string, action json.RawMessage) (bool, error) {
+func (k kept) keepAnswer(_ context.Context, id, phone, start string, action json.RawMessage, chose string) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Phone != phone || a.Start != start || (a.Ended && len(a.Answer) == 0) {
+	if !ok || a.Phone != phone || a.Start != start || (a.Ended && (len(a.Answer) == 0 || a.Chose != chose)) {
 		return false, nil
 	}
 	if len(a.Answer) == 0 {
-		a.Answer = action
+		a.Answer, a.Chose = action, chose
 	}
 	a.Ended = true
 	return true, nil
 }
 
 func (k kept) settle(_ context.Context, a *activity) (bool, error) {
-	if was, ok := k[a.ID]; !ok || was.Start != a.Start || len(was.Answer) > 0 {
+	if was, ok := k[a.ID]; !ok || was.Start != a.Start || len(was.Answer) > 0 || (!a.Ended && was.Ended) {
 		return false, nil
 	}
 	copied := *a
@@ -435,9 +435,13 @@ func TestAPressIsTheAnswerTheCallerReads(t *testing.T) {
 	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: press}); said.Status != http.StatusOK {
 		t.Fatalf("the same press said again was answered %+v", said)
 	}
+	later := json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"yes"},"at":2}}}`)
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: later}); said.Status != http.StatusOK || string(k["caller/Perf"].Answer) != string(press) {
+		t.Fatalf("the same option pressed again later was answered %+v, and the answer is %s", said, k["caller/Perf"].Answer)
+	}
 	other := json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"no"}}}}`)
-	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: other}); said.Status != http.StatusOK || string(k["caller/Perf"].Answer) != string(press) {
-		t.Fatalf("a press said again with another time was answered %+v, and the answer is %s", said, k["caller/Perf"].Answer)
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: other}); said.Status != http.StatusConflict || string(k["caller/Perf"].Answer) != string(press) {
+		t.Fatalf("another option pressed after the answer was answered %+v, and the answer is %s", said, k["caller/Perf"].Answer)
 	}
 	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventAnswer})
 	if said.Status != http.StatusOK || string(said.Answer) != string(press) || !k["caller/Perf"].Ended {
@@ -506,5 +510,33 @@ func TestAnUpdateOfAnEarlierStartNeverWritesOverTheNext(t *testing.T) {
 	}
 	if got := k["caller/Perf"]; got.Start != next || got.Ended {
 		t.Fatalf("the next start was written over: %+v", got)
+	}
+}
+
+func TestAnUpdateInFlightNeverUndoesAnEnd(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/Perf#" + k["caller/Perf"].Start, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	// 「[Opus 5.5] While Apple is told the update, the start is ended.」
+	a.seen = func() {
+		a.seen = nil
+		ended := *k["caller/Perf"]
+		ended.Ended = true
+		k["caller/Perf"] = &ended
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":2}`), Priority: 5}); said.Status != http.StatusConflict {
+		t.Fatalf("the update the end overtook was answered %+v", said)
+	}
+	if !k["caller/Perf"].Ended {
+		t.Fatalf("the end was undone: %+v", k["caller/Perf"])
 	}
 }
