@@ -41,7 +41,7 @@ final class Lock: XCTestCase {
 
   // "How am I supposed to believe your proposal is what im getting?"
   // 「[Fable 5.2] Locked while the island of Sentry's month stands as the node starts it (DrawApp.swift,」
-  // 「[Fable 5.2] shade-start.json): run.sh keeps a screenshot of it while it is held locked.」
+  // 「[Fable 5.2, Opus 5.5] shade-start.json), kept lit.」
   func testTheShadeIsDrawnLocked() throws {
     let app = XCUIApplication()
     app.launchArguments = ["shade"]
@@ -56,7 +56,7 @@ final class Lock: XCTestCase {
       break
     }
     print("LOCKED FOR THE SHADE")
-    sleep(60)
+    try keepLit("shade")
   }
 
   // "ok, this one is _locked in_ as another possible configuration of the island."
@@ -78,7 +78,6 @@ final class Lock: XCTestCase {
     try keepLit("lock-text")
   }
 
-  // "SO 4 WITH THE BUTTONS"
   // 「[Opus 5.5] Locked while a Choice stands (DrawApp.swift, choosing).」
   func testTheChoiceIsDrawnLocked() throws {
     let app = XCUIApplication()

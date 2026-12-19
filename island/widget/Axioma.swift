@@ -33,7 +33,6 @@ private enum Law {
   // Slots.
   static let slot: CGFloat = 30
   static let slotOne: CGFloat = 44
-  static let lockSlot: CGFloat = 32
   static let under: CGFloat = slot * 3 + inset
   static let beside: CGFloat = high - kept - under
   static let rule: CGFloat = 0.5
@@ -69,7 +68,7 @@ private enum Law {
   // 「[Opus 5.5] The line under a diff's + and -.」
   static let diffGap: CGFloat = 3
   static let diffLine: CGFloat = 2
-  // Slots 2+3+4 as one, 2+3 as one, and the lock screen's three as one.
+  // Slots 2+3+4 as one, and 2+3 as one.
   static let aloneSize: CGFloat = 14
   static let aloneLine: CGFloat = 18
   static let text = Font.system(size: textSize, design: .monospaced)
@@ -93,7 +92,7 @@ struct Four {
 }
 
 // 「[Fable 5.2] All an island draws. left is 1b and right is 1c. rows are slots 2, 3 and 4 of the expanded island;」
-// 「[Fable 5.2] locked are the lock screen's slots. four is what is pressed in slot 4, of the lead.」
+// 「[Opus 5.5] locked is 1b on the lock screen.」 「[Fable 5.2] four is what is pressed in slot 4, of the lead.」
 struct Slots {
   var markColour: Color
   var tint: Color
@@ -101,7 +100,7 @@ struct Slots {
   var left: [String]
   var right: [String]
   var rows: [Said]
-  var locked: [Said]
+  var locked: [String]
   var four: Four?
   var choice: Choice?
   var activity: String
@@ -324,9 +323,6 @@ private struct SlotRow: View {
 private struct SlotFour: View {
   let slots: Slots
   let said: Said?
-  // 「[Opus 5.5] How high it is and what the system cuts beside it: the expanded island's, unless said.」
-  var high: CGFloat = Law.slot
-  var cut: CGFloat = Law.inset
 
   private func press(_ at: Int, wide: CGFloat) -> some View {
     Group {
@@ -337,13 +333,13 @@ private struct SlotFour: View {
           Image(systemName: markOf(option))
             .font(.system(size: Law.pressSize, weight: .semibold))
             .foregroundColor(option.means == "no" ? armedRed : .white)
-            .frame(width: wide, height: high)
+            .frame(width: wide, height: Law.slot)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(option.label)
       } else {
-        Color.clear.frame(width: wide, height: high)
+        Color.clear.frame(width: wide, height: Law.slot)
       }
     }
   }
@@ -351,11 +347,11 @@ private struct SlotFour: View {
   private func unfilled(wide: CGFloat, leading: CGFloat, trailing: CGFloat) -> some View {
     SaidDrawn(said: said, slots: slots)
       .padding(.leading, leading).padding(.trailing, trailing)
-      .frame(width: wide, height: high)
+      .frame(width: wide, height: Law.slot)
   }
 
   private var edge: some View {
-    Rectangle().fill(onDarkTertiary.opacity(Law.ruleInk)).frame(width: Law.rule, height: high)
+    Rectangle().fill(onDarkTertiary.opacity(Law.ruleInk)).frame(width: Law.rule, height: Law.slot)
   }
 
   var body: some View {
@@ -381,8 +377,8 @@ private struct SlotFour: View {
       }
     }
     .font(Law.text)
-    .padding(.horizontal, cut)
-    .frame(maxWidth: .infinity).frame(height: high)
+    .padding(.horizontal, Law.inset)
+    .frame(maxWidth: .infinity).frame(height: Law.slot)
     .overlay(alignment: .top) { SlotRule() }
   }
 }
@@ -492,8 +488,11 @@ private struct SlotOneRight: View {
 }
 
 // "have it not display data from slots other than 1 on lock"
-// 「[Opus 5.5] Slot 1 on the lock screen: 1a and 1b at the left, 1c at the right.」
-private struct LockSlotOne: View {
+// 「[Opus 5.5] The lock screen of every island: slot 1 alone, 1a and 1b at the left and 1c at the right. What waits,」
+// 「[Opus 5.5] and its presses, are the expanded island's. The system does not say whether the phone is locked, and did」
+// 「[Opus 5.5] not hide what was marked private on a locked iPhone 16 (activitykit-rs, docs/testing.md).」
+@available(iOS 17.2, *)
+private struct LockSlots: View {
   let slots: Slots
 
   var body: some View {
@@ -501,7 +500,7 @@ private struct LockSlotOne: View {
       markDrawn.font(.system(size: Law.markSize, design: .monospaced)).foregroundColor(slots.markColour)
         .lineLimit(1).minimumScaleFactor(Law.least).frame(width: Law.markWide)
       VStack(alignment: .leading, spacing: Law.between) {
-        SlotOneLines(lines: Array(slots.left.prefix(2)))
+        SlotOneLines(lines: Array(slots.locked.prefix(2)))
       }
       Spacer(minLength: 0)
       VStack(alignment: .trailing, spacing: Law.between) {
@@ -511,50 +510,6 @@ private struct LockSlotOne: View {
     .font(Law.small)
     .padding(.horizontal, Law.lockAt)
     .frame(maxWidth: .infinity).frame(height: Law.slotOne)
-  }
-}
-
-// "Up to three slots on lock screen."
-// 「[Fable 5.2] The lock screen: three slots at most and nothing around them, a thin line between them from edge」
-// 「[Fable 5.2] to edge.」 「[Opus 5.5] Nothing is pressed here but a Choice, which is slot 2 and slot 4.」
-// "I JUST WANT TO SEE SLOT 2 AND 4 ON LOCKSCREEN,"
-// "SO 4 WITH THE BUTTONS"
-// "have it not display data from slots other than 1 on lock"
-// 「[Opus 5.5] Where the system says what is private is to be hidden, slot 1 stands alone.」
-@available(iOS 17.2, *)
-private struct LockSlots: View {
-  let slots: Slots
-  @Environment(\.redactionReasons) private var hidden
-
-  var body: some View {
-    if hidden.contains(.privacy) {
-      LockSlotOne(slots: slots).unredacted()
-    } else if let choice = slots.choice {
-      VStack(spacing: 0) {
-        TextAlone(text: choice.two)
-          .padding(.horizontal, Law.lockAt)
-          .frame(maxWidth: .infinity).frame(height: Law.lockSlot)
-        SlotFour(slots: slots, said: .diff(plus: choice.plus, minus: choice.minus), high: Law.lockSlot, cut: 0)
-      }
-    } else if let text = justText(slots.locked, four: nil) {
-      TextAlone(text: text)
-        .padding(.horizontal, Law.lockAt)
-        .frame(maxWidth: .infinity).frame(height: Law.lockSlot * 3)
-    } else {
-      slotted
-    }
-  }
-
-  private var slotted: some View {
-    VStack(spacing: 0) {
-      ForEach(Array(slots.locked.prefix(3).enumerated()), id: \.offset) { at, said in
-        SaidDrawn(said: said, slots: slots)
-          .font(Law.text)
-          .padding(.horizontal, Law.lockAt)
-          .frame(maxWidth: .infinity).frame(height: Law.lockSlot)
-          .overlay(alignment: .top) { if at > 0 { SlotRule() } }
-      }
-    }
   }
 }
 

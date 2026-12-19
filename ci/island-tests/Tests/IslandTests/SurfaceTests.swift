@@ -44,17 +44,17 @@ final class AChoiceIsItsSlotsByNumber: XCTestCase {
   }
 
   func testEachSlotIsReadUnderItsNumber() throws {
-    let said = try choice(#"{"2": "Merge?", "2+3": "It is whole. Merge?", "4b+4c": {"+": 175, "-": 0}}"#).get()
-    XCTAssertEqual(said, Choice(two: "Merge?", twoThree: "It is whole. Merge?", plus: 175, minus: 0))
+    let said = try choice(#"{"2+3": "It is whole. Merge?", "4b+4c": {"+": 175, "-": 0}}"#).get()
+    XCTAssertEqual(said, Choice(twoThree: "It is whole. Merge?", plus: 175, minus: 0))
   }
 
   func testASlotNotSaidIsNamed() throws {
     for (text, why) in [
-      (#"{"2+3": "a", "4b+4c": {"+": 1, "-": 1}}"#, "slots says no text in 2"),
-      (#"{"2": "a", "2+3": "", "4b+4c": {"+": 1, "-": 1}}"#, "slots says no text in 2+3"),
-      (#"{"2": "a", "2+3": "b"}"#, "slots says no + and - of a diff in 4b+4c"),
-      (#"{"2": "a", "2+3": "b", "4b+4c": {"+": 1.5, "-": 1}}"#, "slots says no + and - of a diff in 4b+4c"),
-      (#"{"2": "a", "2+3": "b", "4b+4c": {"+": 1, "-": -1}}"#, "slots says no + and - of a diff in 4b+4c"),
+      (#"{"4b+4c": {"+": 1, "-": 1}}"#, "slots says no text in 2+3"),
+      (#"{"2+3": "", "4b+4c": {"+": 1, "-": 1}}"#, "slots says no text in 2+3"),
+      (#"{"2+3": "b"}"#, "slots says no + and - of a diff in 4b+4c"),
+      (#"{"2+3": "b", "4b+4c": {"+": 1.5, "-": 1}}"#, "slots says no + and - of a diff in 4b+4c"),
+      (#"{"2+3": "b", "4b+4c": {"+": 1, "-": -1}}"#, "slots says no + and - of a diff in 4b+4c"),
     ] {
       guard case .failure(let refused) = try choice(text) else { return XCTFail("\(text) was read as a Choice") }
       XCTAssertEqual(refused.why, why)
