@@ -247,6 +247,9 @@ int approval(string session, string name)
         return failed;
     if ("answer" in said)
         return answered(session, said["answer"]);
+    // 「[Opus 5.5] Past its time nothing is asked: it is gone, and the agent decides.」
+    if (Clock.currTime.toUnixTime >= s.due)
+        return expired(session, name, s);
     JSONValue asked = ask(name, "update");
     asked["state"] = surface(name, s.text, s.due, true);
     asked["stale"] = s.due;
@@ -276,12 +279,30 @@ int approval(string session, string name)
             continue;
         return answered(session, said["answer"]);
     }
-    // "When the time expires, it's gone"
+    return expired(session, name, s);
+}
+
+// "When the time expires, it's gone"
+/// 「[Opus 5.5] Its time ran out unanswered: it is ended, off the Lock Screen at once, and nothing was approved.」
+int expired(string session, string name, Standing s)
+{
+    import std.datetime.systime : Clock;
+
+    JSONValue said;
+    if (const failed = send(ask(name, "answer"), said))
+        return failed;
+    if ("answer" in said)
+        return answered(session, said["answer"]);
     JSONValue over = ask(name, "end");
     over["state"] = surface(name, s.text, s.due, false);
     over["dismissal"] = Clock.currTime.toUnixTime;
-    if (const failed = send(over, said))
+    int status;
+    if (const failed = send(over, said, status))
+    {
+        if (status == 404 || status == 409)
+            dropStanding(session);
         return failed;
+    }
     dropStanding(session);
     writeln(`{"approved":null}`);
     return 0;

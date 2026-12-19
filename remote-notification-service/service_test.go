@@ -52,16 +52,18 @@ func (k kept) keepToken(_ context.Context, id, phone, start, token string) (bool
 
 func (k kept) keepAnswer(_ context.Context, id, phone, start string, action json.RawMessage) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Phone != phone || a.Start != start || (a.Ended && string(a.Answer) != string(action)) {
+	if !ok || a.Phone != phone || a.Start != start || (a.Ended && len(a.Answer) == 0) {
 		return false, nil
 	}
-	a.Answer = action
+	if len(a.Answer) == 0 {
+		a.Answer = action
+	}
 	a.Ended = true
 	return true, nil
 }
 
 func (k kept) settle(_ context.Context, a *activity) (bool, error) {
-	if was, ok := k[a.ID]; ok && len(was.Answer) > 0 {
+	if was, ok := k[a.ID]; !ok || was.Start != a.Start || len(was.Answer) > 0 {
 		return false, nil
 	}
 	copied := *a
@@ -434,8 +436,8 @@ func TestAPressIsTheAnswerTheCallerReads(t *testing.T) {
 		t.Fatalf("the same press said again was answered %+v", said)
 	}
 	other := json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"no"}}}}`)
-	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: other}); said.Status != http.StatusNotFound {
-		t.Fatalf("another press on an answered start was answered %+v", said)
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: other}); said.Status != http.StatusOK || string(k["caller/Perf"].Answer) != string(press) {
+		t.Fatalf("a press said again with another time was answered %+v, and the answer is %s", said, k["caller/Perf"].Answer)
 	}
 	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventAnswer})
 	if said.Status != http.StatusOK || string(said.Answer) != string(press) || !k["caller/Perf"].Ended {
@@ -472,5 +474,37 @@ func TestAnUpdateInFlightNeverWritesOverAPress(t *testing.T) {
 	}
 	if got := k["caller/Perf"]; string(got.Answer) != string(press) || !got.Ended {
 		t.Fatalf("the press was written over: %+v", got)
+	}
+}
+
+func TestAnUpdateOfAnEarlierStartNeverWritesOverTheNext(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	first := "caller/Perf#" + k["caller/Perf"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: first, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	// 「[Opus 5.5] While Apple is told the update of the first start, it is ended and the next one made.」
+	var next string
+	a.seen = func() {
+		a.seen = nil
+		k["caller/Perf"].Ended = true
+		if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+			t.Fatalf("the next start was answered %+v", said)
+		}
+		next = k["caller/Perf"].Start
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":2}`), Priority: 5}); said.Status != http.StatusConflict {
+		t.Fatalf("the update of the earlier start was answered %+v", said)
+	}
+	if got := k["caller/Perf"]; got.Start != next || got.Ended {
+		t.Fatalf("the next start was written over: %+v", got)
 	}
 }

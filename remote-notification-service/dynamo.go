@@ -18,8 +18,10 @@ type dynamo struct {
 }
 
 func (d dynamo) get(ctx context.Context, id string) (*activity, error) {
+	// 「[Opus 5.5] Read as it stands now: a press just kept is never read as not made.」
 	got, err := d.db.GetItem(ctx, &dynamodb.GetItemInput{
 		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		ConsistentRead: aws.Bool(true),
 	})
 	if err != nil || got.Item == nil {
 		return nil, err
@@ -46,9 +48,13 @@ func (d dynamo) settle(ctx context.Context, a *activity) (bool, error) {
 		return false, err
 	}
 	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(d.table), Item: item,
-		// 「[Opus 5.5] No press kept: no answer, or the NULL one rows written before answer was omitempty carry.」
-		ConditionExpression:       aws.String("attribute_not_exists(answer) OR attribute_type(answer, :null)"),
-		ExpressionAttributeValues: map[string]types.AttributeValue{":null": &types.AttributeValueMemberS{Value: "NULL"}}})
+		// 「[Opus 5.5] The same start, with no press kept: no answer, or the NULL one rows written before answer was」
+		// 「[Opus 5.5] omitempty carry. A start made since is never written over by one before it.」
+		ConditionExpression:      aws.String("#start = :start AND (attribute_not_exists(answer) OR attribute_type(answer, :null))"),
+		ExpressionAttributeNames: map[string]string{"#start": "start"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":null": &types.AttributeValueMemberS{Value: "NULL"}, ":start": &types.AttributeValueMemberS{Value: a.Start},
+		}})
 	var not *types.ConditionalCheckFailedException
 	if errors.As(err, &not) {
 		return false, nil
@@ -115,16 +121,18 @@ func number(n int64) types.AttributeValue {
 
 func (d dynamo) keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage) (bool, error) {
 	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:        aws.String(d.table),
-		Key:              map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
-		UpdateExpression: aws.String("SET answer = :answer, ended = :yes"),
+		TableName: aws.String(d.table),
+		Key:       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		// 「[Opus 5.5] The first press is the answer: a press said again, its answer lost on the way back, is」
+		// 「[Opus 5.5] taken, and what it says does not replace the first.」
+		UpdateExpression: aws.String("SET answer = if_not_exists(answer, :answer), ended = :yes"),
 		// 「[Opus 5.5] The same press said again, its answer lost on the way back, is taken again.」
-		ConditionExpression:      aws.String("phone = :phone AND #start = :start AND (ended = :no OR answer = :answer)"),
+		ConditionExpression:      aws.String("phone = :phone AND #start = :start AND (ended = :no OR (attribute_exists(answer) AND NOT attribute_type(answer, :null)))"),
 		ExpressionAttributeNames: map[string]string{"#start": "start"},
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":answer": &types.AttributeValueMemberB{Value: action}, ":phone": &types.AttributeValueMemberS{Value: phone},
 			":start": &types.AttributeValueMemberS{Value: start}, ":yes": &types.AttributeValueMemberBOOL{Value: true},
-			":no": &types.AttributeValueMemberBOOL{Value: false},
+			":no": &types.AttributeValueMemberBOOL{Value: false}, ":null": &types.AttributeValueMemberS{Value: "NULL"},
 		},
 	})
 	var not *types.ConditionalCheckFailedException

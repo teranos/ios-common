@@ -252,7 +252,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	case err != nil:
 		return answer{Status: http.StatusInternalServerError, APNsID: sent, Why: fmt.Sprintf("Apple took it, and the activity was not kept: %v", err)}
 	case !wrote:
-		return answer{Status: http.StatusConflict, APNsID: sent, Why: fmt.Sprintf("%s was answered on the phone meanwhile, and is over", a.Activity)}
+		return answer{Status: http.StatusConflict, APNsID: sent, Why: fmt.Sprintf("Apple took it, and %s was answered on the phone or started anew meanwhile, so this was not kept", a.Activity)}
 	}
 	return answer{Status: http.StatusOK, APNsID: sent}
 }
