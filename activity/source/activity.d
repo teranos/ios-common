@@ -30,6 +30,19 @@ struct Standing
     string text;
     /// 「[Opus 5.5] An approval is asked: a run that did not live to read its press left it so.」
     bool asking;
+    /// 「[Opus 5.5] The name of the feed displayed, which text is: an approval asks of it.」
+    string feed;
+    /// 「[Opus 5.5] The name of the proposal asked: an answer is read as its answer only where it says it.」
+    string proposal;
+}
+
+/// 「[Opus 5.5] A new name, for a feed or a proposal: 16 hex characters of chance.」
+string named()
+{
+    import std.format : format;
+    import std.random : uniform;
+
+    return format("%016x", uniform!ulong());
 }
 
 /// 「[Opus 5.5] The command line, as main is given it.」
@@ -126,6 +139,8 @@ bool readStanding(string session, out Standing s)
     s.due = j["due"].integer;
     s.text = j["text"].str;
     s.asking = "asking" in j && j["asking"].boolean;
+    s.feed = "feed" in j ? j["feed"].str : "";
+    s.proposal = "proposal" in j ? j["proposal"].str : "";
     return true;
 }
 
@@ -133,7 +148,7 @@ void keepStanding(string session, Standing s)
 {
     import std.file : write;
 
-    JSONValue j = ["text": s.text];
+    JSONValue j = ["text": s.text, "feed": s.feed, "proposal": s.proposal];
     j["due"] = s.due;
     j["asking"] = s.asking;
     write(standingAt(session), j.toString);
@@ -163,7 +178,7 @@ void dropStanding(string session)
 /// 「[Opus 5.5] The island's A2UI surface. What the island draws of it (island/widget/IslandWidget.swift, Read)」
 /// 「[Opus 5.5] is the Pill's title and the lead Approval's says: the Pill's title is what it was fed, the」
 /// 「[Opus 5.5] agent's name until then, and slot 1b the agent's name. Asking, the Approval holds yes and no.」
-JSONValue surface(string name, string text, long due, bool asking)
+JSONValue surface(string name, string text, long due, bool asking, string proposal = "")
 {
     JSONValue options = JSONValue(JSONValue[].init);
     if (asking)
@@ -178,6 +193,10 @@ JSONValue surface(string name, string text, long due, bool asking)
     approval["options"] = options;
     approval["action"] = parseJSON(`{"event":{"name":"decided","context":{"stands":{"@path":"/stands"}}}}`);
     approval["action"]["event"]["context"]["waits"] = "activity/" ~ name;
+    // 「[Opus 5.5] Said back with the press, as it is (island/shared/Shown.swift, action): the service takes the」
+    // 「[Opus 5.5] press for this proposal alone.」
+    if (asking)
+        approval["action"]["event"]["context"]["proposal"] = proposal;
 
     JSONValue create = parseJSON(`{"components":[{"id":"root","component":"Pill","child":"waits","title":{"@path":"/title"}}]}`);
     create["surfaceId"] = "activity/" ~ name;
@@ -216,6 +235,8 @@ int start(string session, string name, string word)
     asked["title"] = name;
     asked["body"] = name ~ " started";
     asked["stale"] = s.due;
+    // "When the time expires, it's gone"
+    asked["ends"] = s.due;
     JSONValue said;
     if (const failed = send(asked, said))
         return failed;
@@ -225,8 +246,8 @@ int start(string session, string name, string word)
 }
 
 // "can only start if an activity already started"
-/// 「[Opus 5.5] The service puts it on in its slot, or answers why not. Its text is kept here before it is sent:」
-/// 「[Opus 5.5] an approval asked while it waits in the service's queue shows it.」
+/// 「[Opus 5.5] The service puts it on in its slot, or answers why not. Displayed, its text and name are kept here:」
+/// 「[Opus 5.5] an approval shows that text, and asks of the feed by that name.」
 int feed(string session, string name, string fed)
 {
     Standing s;
@@ -240,17 +261,12 @@ int feed(string session, string name, string fed)
     if (j.type != JSONType.object || "text" !in j || j["text"].type != JSONType.string || j["text"].str.length == 0)
         return refused("activity feed takes {\"text\": ...}, with text");
     const text = j["text"].str;
-    {
-        auto hold = held(session);
-        if (!readStanding(session, s))
-            return refused(name ~ " has no activity started; activity start starts one");
-        s.text = text;
-        keepStanding(session, s);
-    }
+    const mine = named();
     JSONValue asked = ask(name, "update");
     asked["state"] = surface(name, text, s.due, false);
     asked["stale"] = s.due;
     asked["priority"] = 5;
+    asked["feed"] = mine;
     JSONValue said;
     int status;
     if (const failed = send(asked, said, status))
@@ -259,6 +275,15 @@ int feed(string session, string name, string fed)
         if (status == 404 || status == 409)
             dropStanding(session);
         return failed;
+    }
+    {
+        auto hold = held(session);
+        if (readStanding(session, s))
+        {
+            s.text = text;
+            s.feed = mine;
+            keepStanding(session, s);
+        }
     }
     writeln(said.toString);
     return 0;
@@ -269,19 +294,6 @@ int feed(string session, string name, string fed)
 // "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
 // "same rule for approval, but for an approval a feed needs to have been displayed first."
 int approval(string session, string name)
-{
-    const done = asks(session, name);
-    auto hold = held(session);
-    Standing s;
-    if (readStanding(session, s) && s.asking)
-    {
-        s.asking = false;
-        keepStanding(session, s);
-    }
-    return done;
-}
-
-int asks(string session, string name)
 {
     import core.thread : Thread;
     import std.algorithm.comparison : min;
@@ -297,9 +309,9 @@ int asks(string session, string name)
     const asking = last - ending;
     JSONValue said;
     int status;
-    // 「[Opus 5.5] Left asked by a run before this, which did not live to read its press: a press kept is that answer.」
-    // 「[Opus 5.5] Never otherwise: what is kept then answers the proposal before, read already.」
-    if (s.asking)
+    // 「[Opus 5.5] Left asked by a run before this, which did not live to read its press: its answer, where the service」
+    // 「[Opus 5.5] keeps one to that proposal, is the answer. Otherwise it is asked again by the same name.」
+    if (s.asking && s.proposal.length)
     {
         if (const failed = send(ask(name, "answer"), said, status, min(last - endsIn, began + step)))
         {
@@ -307,32 +319,40 @@ int asks(string session, string name)
                 return expired(session, name, s, last);
             return failed;
         }
-        if ("answer" in said)
+        if (answersTo(said, s.proposal))
             return answered(session, said);
     }
     // 「[Opus 5.5] Past its time nothing is asked: it is gone, and the agent decides.」
     if (Clock.currTime.toUnixTime >= asking)
         return expired(session, name, s, last);
     {
+        // 「[Opus 5.5] Kept before it is sent: a run cut off after can tell its answer from any other.」
         auto hold = held(session);
         if (!readStanding(session, s))
             return refused(name ~ " has no activity started; activity start starts one");
+        if (!s.asking || !s.proposal.length)
+            s.proposal = named();
         s.asking = true;
         keepStanding(session, s);
     }
     JSONValue asked = ask(name, "update");
     asked["asks"] = true;
-    asked["state"] = surface(name, s.text, s.due, true);
+    asked["proposal"] = s.proposal;
+    asked["of"] = s.feed;
+    asked["state"] = surface(name, s.text, s.due, true, s.proposal);
     asked["stale"] = s.due;
     asked["title"] = name ~ " asks";
     asked["body"] = s.text;
-    // 「[Opus 5.5] The service asks it in its slot, after a feed it still holds queued is displayed.」
-    const sent = send(asked, said, status, asking);
-    if (const failed = sent)
+    // 「[Opus 5.5] The service asks it in its slot, of the feed displayed, after a feed it holds queued is.」
+    if (const failed = send(asked, said, status, asking))
     {
         // 「[Opus 5.5] Over: answered on the phone meanwhile is the answer; over otherwise is what the service said.」
-        if (status == 409)
-            return over(session, name, failed, last);
+        if (status == 409 && !(said.type == JSONType.object && "shown" in said))
+            return over(session, name, s, failed, last);
+        // 「[Opus 5.5] Refused, it was not asked: nothing of it stands. Not reached, or failing there, it may」
+        // 「[Opus 5.5] have been: it stays asked, and is read and asked again by its name.」
+        if (status >= 400 && status < 500)
+            unasked(session);
         if (Clock.currTime.toUnixTime >= asking)
             return expired(session, name, s, last);
         return failed;
@@ -350,10 +370,30 @@ int asks(string session, string name)
                 break;
             return failed;
         }
-        if ("answer" in said)
+        if (answersTo(said, s.proposal))
             return answered(session, said);
     }
     return expired(session, name, s, last);
+}
+
+/// 「[Opus 5.5] Whether what the service said is an answer to proposal.」
+bool answersTo(JSONValue said, string proposal)
+{
+    return said.type == JSONType.object && "answer" in said && "proposal" in said
+        && said["proposal"].type == JSONType.string && said["proposal"].str == proposal;
+}
+
+/// 「[Opus 5.5] Nothing is asked: what was kept of the proposal is let go of.」
+void unasked(string session)
+{
+    auto hold = held(session);
+    Standing s;
+    if (readStanding(session, s))
+    {
+        s.asking = false;
+        s.proposal = "";
+        keepStanding(session, s);
+    }
 }
 
 /// 「[Opus 5.5] The seconds kept at the end of an approval's time for ending it; what a read of its answer may」
@@ -374,15 +414,22 @@ int expired(string session, string name, Standing s, long last)
     int status;
     // 「[Opus 5.5] A read that ran out of its time never keeps the end from being sent: an end the service takes」
     // 「[Opus 5.5] says no press was kept, and one it holds over is read after.」
-    if (send(ask(name, "answer"), said, status, min(last - endsIn, Clock.currTime.toUnixTime + step)) == 0 && "answer" in said)
+    if (s.asking && s.proposal.length && send(ask(name, "answer"), said, status, min(last - endsIn, Clock.currTime.toUnixTime + step)) == 0
+            && answersTo(said, s.proposal))
         return answered(session, said);
     JSONValue end = ask(name, "end");
     end["state"] = surface(name, s.text, s.due, false);
     end["dismissal"] = Clock.currTime.toUnixTime;
+    // 「[Opus 5.5] Ended only while its proposal has no answer: one pressed meanwhile is read, not lost.」
+    if (s.asking && s.proposal.length)
+    {
+        end["unanswered"] = true;
+        end["proposal"] = s.proposal;
+    }
     if (const failed = send(end, said, status, last))
     {
         if (status == 409)
-            return over(session, name, failed, last);
+            return over(session, name, s, failed, last);
         if (status == 404)
             dropStanding(session);
         return failed;
@@ -394,13 +441,13 @@ int expired(string session, string name, Standing s, long last)
 
 /// 「[Opus 5.5] The service holds it over: a press kept meanwhile is the answer. Let go of here only once」
 /// 「[Opus 5.5] the service said there is none; unread, it is kept, so asking again reads it. By last.」
-int over(string session, string name, int failed, long last)
+int over(string session, string name, Standing s, int failed, long last)
 {
     JSONValue said;
     int status;
     if (const unread = send(ask(name, "answer"), said, status, last))
         return unread;
-    if ("answer" in said)
+    if (s.asking && s.proposal.length && answersTo(said, s.proposal))
         return answered(session, said);
     dropStanding(session);
     return failed;
@@ -415,6 +462,7 @@ int answered(string session, JSONValue said)
     {
         s.due = said["closes"].integer;
         s.asking = false;
+        s.proposal = "";
         keepStanding(session, s);
     }
     else
@@ -528,6 +576,11 @@ int send(JSONValue asked, out JSONValue said, out int status, long until)
         if (status != 200)
         {
             stderr.writeln(answered.length ? answered.idup : `{"why":"the service answered ` ~ status.to!string ~ `"}`);
+            // 「[Opus 5.5] Printed as it came; read as well, where it is JSON, for what the refusal says.」
+            try
+                said = parseJSON(answered.length ? answered : "{}");
+            catch (JSONException e)
+                said = JSONValue.init;
             return 1;
         }
         try
