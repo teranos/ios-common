@@ -57,7 +57,7 @@ func (k kept) keepAnswer(_ context.Context, id, phone, start string, action json
 		return false, nil
 	}
 	if len(a.Answer) == 0 {
-		a.Answer, a.Chose, a.Closes = action, chose, closes
+		a.Answer, a.Chose, a.Closes, a.Asking = action, chose, closes, false
 	}
 	return true, nil
 }
@@ -76,7 +76,7 @@ func (k kept) settle(_ context.Context, a *activity, seen, token string) (bool, 
 	if !ok || was.Start != a.Start || (!a.Ended && was.Ended) {
 		return false, nil
 	}
-	was.State, was.Ended, was.Urgent = a.State, a.Ended, a.Urgent
+	was.State, was.Ended, was.Urgent, was.Put = a.State, a.Ended, a.Urgent, a.Put
 	if token == "unkeepable" {
 		return true, errors.New("the token the caller gave was not kept: the table went away")
 	}
@@ -86,9 +86,41 @@ func (k kept) settle(_ context.Context, a *activity, seen, token string) (bool, 
 	return true, nil
 }
 
-func (k kept) markSent(_ context.Context, id, start string) error {
+func (k kept) markSent(_ context.Context, id, start string, at int64) error {
 	if a, ok := k[id]; ok && a.Start == start {
-		a.Sent = true
+		a.Sent, a.Put = true, at
+	}
+	return nil
+}
+
+func (k kept) queue(_ context.Context, id, start, mine string) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended {
+		return false, nil
+	}
+	a.Queued = mine
+	return true, nil
+}
+
+func (k kept) reserve(_ context.Context, id, start string, seen, at int64, asks bool, mine string) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || a.Put != seen || (mine != "" && a.Queued != mine) {
+		return false, nil
+	}
+	a.Put, a.Fed, a.Queued = at, !asks, ""
+	if asks {
+		a.Asking = true
+	}
+	return true, nil
+}
+
+func (k kept) unput(_ context.Context, id, start string, asks bool) error {
+	if a, ok := k[id]; ok && a.Start == start {
+		if asks {
+			a.Asking = false
+		} else {
+			a.Fed = false
+		}
 	}
 	return nil
 }
@@ -136,14 +168,16 @@ type at struct{ t time.Time }
 
 func (c *at) now() time.Time { return c.t }
 
+func (c *at) sleep(d time.Duration) { c.t = c.t.Add(d) }
+
 func serviceAt(clock *at) (*service, kept, *apple) {
 	k, a := kept{}, &apple{}
-	return &service{rules: rules{MaxHours: 5, MaxActive: 3, MaxUrgentPerHour: 4}, store: k, apple: a, now: clock.now}, k, a
+	return &service{rules: rules{MaxHours: 5, MaxActive: 3, MaxUrgentPerHour: 4}, store: k, apple: a, now: clock.now, sleep: clock.sleep}, k, a
 }
 
 func start(name string) asked {
 	return asked{Activity: name, Phone: "phone", Event: eventStart, Token: "push-to-start", Type: "Usage",
-		Attributes: json.RawMessage(`{}`), State: json.RawMessage(`{"repo":"garden"}`), Title: "garden hit its ceiling"}
+		Attributes: json.RawMessage(`{"word":"garden"}`), State: json.RawMessage(`{"repo":"garden"}`), Title: "garden hit its ceiling"}
 }
 
 func update(name string) asked {
@@ -335,7 +369,7 @@ func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
 	if said := s.ask(ctx, "caller", asked); said.Status != http.StatusOK {
 		t.Fatalf("answered %+v", said)
 	}
-	if len(a.told) != 1 || a.told[0].Token != "push-to-start" || string(a.told[0].Attributes) != `{"activity":"caller/garden#`+k["caller/garden"].Start+`"}` || len(k["caller/garden"].Start) != 16 {
+	if len(a.told) != 1 || a.told[0].Token != "push-to-start" || string(a.told[0].Attributes) != `{"activity":"caller/garden#`+k["caller/garden"].Start+`","word":"garden"}` || len(k["caller/garden"].Start) != 16 {
 		t.Fatalf("Apple was told %+v", a.told)
 	}
 	quiet := update("garden")
@@ -371,7 +405,7 @@ func TestAStartIsKeptBeforeAppleIsTold(t *testing.T) {
 	k := kept{}
 	a := &apple{}
 	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return time.Unix(1800000000, 0) }}
-	start := asked{Activity: "garden", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	start := asked{Activity: "garden", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
 	a.seen = func() {
 		got := k["caller/garden"]
 		if got == nil || got.Ended || got.Start == "" || got.Phone != "phone" {
@@ -389,7 +423,7 @@ func TestAStartIsKeptBeforeAppleIsTold(t *testing.T) {
 	}
 	a.seen = nil
 	a.no = &refused{Status: 400, Reason: "BadDeviceToken"}
-	if said := s.ask(ctx, "caller", asked{Activity: "orchard", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusBadGateway {
+	if said := s.ask(ctx, "caller", asked{Activity: "orchard", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusBadGateway {
 		t.Fatalf("a start Apple refused was answered %+v", said)
 	}
 	if !k["caller/orchard"].Ended {
@@ -401,8 +435,8 @@ func TestAStartNeverSentFreesItsNameOnceUntoldHasPassed(t *testing.T) {
 	ctx := context.Background()
 	k := kept{}
 	now := time.Unix(1800000000, 0)
-	s := &service{store: k, apple: &apple{}, rules: rules{MaxHours: 8, MaxActive: 1, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
-	start := asked{Activity: "garden", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	s := &service{store: k, apple: &apple{}, rules: rules{MaxHours: 8, MaxActive: 1, MaxUrgentPerHour: 3}, now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}
+	start := asked{Activity: "garden", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
 	// 「[Opus 5.5] As a run cut off between keeping the start and Apple's answer leaves it.」
 	k["caller/garden"] = &activity{ID: "caller/garden", Caller: "caller", Phone: "phone", Started: now.Unix(), Start: "cut0ff00cut0ff00", Expires: now.Add(24 * time.Hour).Unix()}
 	if said := s.ask(ctx, "caller", start); said.Status != http.StatusConflict {
@@ -416,7 +450,7 @@ func TestAStartNeverSentFreesItsNameOnceUntoldHasPassed(t *testing.T) {
 		t.Fatalf("the new start is kept as %+v", got)
 	}
 	now = now.Add(untold)
-	if said := s.ask(ctx, "caller", asked{Activity: "orchard", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusTooManyRequests {
+	if said := s.ask(ctx, "caller", asked{Activity: "orchard", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusTooManyRequests {
 		t.Fatalf("a start that was sent is not counted going: %+v", said)
 	}
 }
@@ -426,11 +460,11 @@ func TestAPressIsTheAnswerTheCallerReads(t *testing.T) {
 	k := kept{}
 	a := &apple{}
 	now := time.Unix(1800000000, 0)
-	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}
 	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventAnswer}); said.Status != http.StatusNotFound {
 		t.Fatalf("the answer of a start never made was answered %+v", said)
 	}
-	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
 	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
 		t.Fatalf("the start was answered %+v", said)
 	}
@@ -491,8 +525,8 @@ func TestAnUpdateInFlightNeverWritesOverAPress(t *testing.T) {
 	k := kept{}
 	a := &apple{}
 	now := time.Unix(1800000000, 0)
-	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
-	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusOK {
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusOK {
 		t.Fatalf("the start was answered %+v", said)
 	}
 	named := "caller/Perf#" + k["caller/Perf"].Start
@@ -520,8 +554,8 @@ func TestAnUpdateOfAnEarlierStartNeverWritesOverTheNext(t *testing.T) {
 	k := kept{}
 	a := &apple{}
 	now := time.Unix(1800000000, 0)
-	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
-	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
 	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
 		t.Fatalf("the start was answered %+v", said)
 	}
@@ -552,8 +586,8 @@ func TestAnUpdateInFlightNeverUndoesAnEnd(t *testing.T) {
 	k := kept{}
 	a := &apple{}
 	now := time.Unix(1800000000, 0)
-	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
-	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
 	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
 		t.Fatalf("the start was answered %+v", said)
 	}
@@ -580,8 +614,8 @@ func TestAnUpdateInFlightKeepsATokenThePhoneGaveMeanwhile(t *testing.T) {
 	k := kept{}
 	a := &apple{}
 	now := time.Unix(1800000000, 0)
-	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
-	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
 	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
 		t.Fatalf("the start was answered %+v", said)
 	}
@@ -609,8 +643,8 @@ func TestATokenTheCallerGivesNeverReplacesOneThePhoneGaveMeanwhile(t *testing.T)
 	k := kept{}
 	a := &apple{}
 	now := time.Unix(1800000000, 0)
-	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
-	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
 	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
 		t.Fatalf("the start was answered %+v", said)
 	}
@@ -643,8 +677,8 @@ func TestAnUpdateKeptAllButTheCallersTokenIsTakenAndSaysWhy(t *testing.T) {
 	k := kept{}
 	a := &apple{}
 	now := time.Unix(1800000000, 0)
-	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
-	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
 	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
 		t.Fatalf("the start was answered %+v", said)
 	}
@@ -665,8 +699,8 @@ func TestAStartAfterAnAnsweredActivityClosedEndsItFirst(t *testing.T) {
 	k := kept{}
 	a := &apple{}
 	now := time.Unix(1800000000, 0)
-	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
-	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
 	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
 		t.Fatalf("the start was answered %+v", said)
 	}
@@ -696,8 +730,8 @@ func TestAProposalFollowingAnAnswerBreaksTheFiveMinutesSixTimesAtMost(t *testing
 	k := kept{}
 	a := &apple{}
 	now := time.Unix(1800000000, 0)
-	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
-	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
 	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
 		t.Fatalf("the start was answered %+v", said)
 	}
@@ -718,6 +752,11 @@ func TestAProposalFollowingAnAnswerBreaksTheFiveMinutesSixTimesAtMost(t *testing
 	for n := 1; n <= followUps; n++ {
 		now = now.Add(4 * time.Minute)
 		closes := k["caller/Perf"].Closes
+		if n > 1 {
+			if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":"proposes"}`), Priority: 5}); said.Status != http.StatusOK {
+				t.Fatalf("the proposal before follow-up %d was answered %+v", n, said)
+			}
+		}
 		if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusOK {
 			t.Fatalf("follow-up %d was answered %+v", n, said)
 		}
@@ -730,7 +769,10 @@ func TestAProposalFollowingAnAnswerBreaksTheFiveMinutesSixTimesAtMost(t *testing
 		}
 	}
 	now = now.Add(time.Minute)
-	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusConflict {
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":"proposes"}`), Priority: 5}); said.Status != http.StatusOK {
+		t.Fatalf("the proposal before a seventh follow-up was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusTooManyRequests {
 		t.Fatalf("a seventh follow-up was answered %+v", said)
 	}
 }
@@ -740,8 +782,8 @@ func TestAFollowUpUnansweredClosesWithTheFiveMinutesItWasAskedIn(t *testing.T) {
 	k := kept{}
 	a := &apple{}
 	now := time.Unix(1800000000, 0)
-	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
-	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	s := &service{store: k, apple: a, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }, sleep: func(d time.Duration) { now = now.Add(d) }}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
 	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
 		t.Fatalf("the start was answered %+v", said)
 	}
@@ -753,11 +795,138 @@ func TestAFollowUpUnansweredClosesWithTheFiveMinutesItWasAskedIn(t *testing.T) {
 		t.Fatalf("the press was answered %+v", said)
 	}
 	now = now.Add(time.Minute)
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, State: []byte(`{"waits":"proposes"}`), Priority: 5}); said.Status != http.StatusOK {
+		t.Fatalf("the proposal was answered %+v", said)
+	}
 	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Asks: true, State: []byte(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusOK {
 		t.Fatalf("the follow-up was answered %+v", said)
 	}
 	now = now.Add(4 * time.Minute)
 	if err := s.endOverdue(ctx); err != nil || !k["caller/Perf"].Ended {
 		t.Fatalf("the unanswered follow-up was not closed with its five minutes: %v, %+v", err, k["caller/Perf"])
+	}
+}
+
+// "but in reality the service should own this"
+func TestAStartIsGivenOneWordOfLessThanEightCharacters(t *testing.T) {
+	ctx := context.Background()
+	for _, attributes := range []string{`{}`, `{"word":""}`, `{"word":"two words"}`, `{"word":"eightchr"}`} {
+		s, _, a := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+		asked := start("garden")
+		asked.Attributes = json.RawMessage(attributes)
+		if said := s.ask(ctx, "caller", asked); said.Status != http.StatusBadRequest || len(a.told) != 0 {
+			t.Fatalf("a start with %s was answered %+v, Apple told %d times", attributes, said, len(a.told))
+		}
+	}
+	s, _, _ := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	asked := start("garden")
+	asked.Attributes = json.RawMessage(`{"word":"bouwen"}`)
+	if said := s.ask(ctx, "caller", asked); said.Status != http.StatusOK {
+		t.Fatalf("a start with a word was answered %+v", said)
+	}
+}
+
+// 「[Opus 5.5] A started activity with its phone's token, at a clock the requests' waits move.」
+func paced(t *testing.T) (*service, kept, *at, string) {
+	t.Helper()
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, _ := serviceAt(clock)
+	ctx := context.Background()
+	if said := s.ask(ctx, "caller", start("garden")); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	named := "caller/garden#" + k["caller/garden"].Start
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the token was answered %+v", said)
+	}
+	return s, k, clock, named
+}
+
+func TestEveryPutWaitsSixSecondsAfterWhatWasDisplayed(t *testing.T) {
+	s, _, clock, _ := paced(t)
+	ctx := context.Background()
+	began := clock.t
+	for n := 1; n <= 2; n++ {
+		if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK {
+			t.Fatalf("feed %d was answered %+v", n, said)
+		}
+		if waited := clock.t.Sub(began); waited != between*time.Duration(n) {
+			t.Fatalf("feed %d was put on %v after the start", n, waited)
+		}
+	}
+	asks := update("garden")
+	asks.Asks = true
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusOK {
+		t.Fatalf("the approval was answered %+v", said)
+	}
+	if waited := clock.t.Sub(began); waited != 3*between {
+		t.Fatalf("the approval was asked %v after the start", waited)
+	}
+}
+
+func TestAFeedHasAQueueOfOne(t *testing.T) {
+	s, k, clock, _ := paced(t)
+	ctx := context.Background()
+	var newer answer
+	once := false
+	// 「[Opus 5.5] While the first feed waits its 6 seconds, a newer one comes, and waits in its place.」
+	s.sleep = func(d time.Duration) {
+		if !once {
+			once = true
+			newer = s.ask(ctx, "caller", update("garden"))
+			return
+		}
+		clock.sleep(d)
+	}
+	older := s.ask(ctx, "caller", update("garden"))
+	if older.Status != http.StatusTooManyRequests || newer.Status != http.StatusOK || k["caller/garden"].Queued != "" {
+		t.Fatalf("the older feed was answered %+v, the newer %+v", older, newer)
+	}
+}
+
+func TestAnApprovalAsksOfAFeedDisplayed(t *testing.T) {
+	s, _, _, named := paced(t)
+	ctx := context.Background()
+	asks := update("garden")
+	asks.Asks = true
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusPreconditionFailed {
+		t.Fatalf("an approval with no feed before it was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK {
+		t.Fatalf("the feed was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusOK {
+		t.Fatalf("the approval was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusLocked {
+		t.Fatalf("a feed over the approval asked was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: []byte(`{"action":{"context":{"stands":{"option":"no"}}}}`)}); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusPreconditionFailed {
+		t.Fatalf("a follow-up with no feed after the answer was answered %+v", said)
+	}
+}
+
+func TestTheFeedAfterAnAnswerIsPutOnAtOnceThenSixSecondsApart(t *testing.T) {
+	s, _, clock, named := paced(t)
+	ctx := context.Background()
+	asks := update("garden")
+	asks.Asks = true
+	for _, a := range []asked{update("garden"), asks} {
+		if said := s.ask(ctx, "caller", a); said.Status != http.StatusOK {
+			t.Fatalf("answered %+v", said)
+		}
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: []byte(`{"action":{"context":{"stands":{"option":"yes"}}}}`)}); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	pressed := clock.t
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK || clock.t != pressed {
+		t.Fatalf("the feed after the answer was answered %+v, %v after it", said, clock.t.Sub(pressed))
+	}
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK || clock.t.Sub(pressed) != between {
+		t.Fatalf("the next feed was answered %+v, %v after it", said, clock.t.Sub(pressed))
 	}
 }

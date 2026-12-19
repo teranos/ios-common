@@ -116,7 +116,8 @@ resource "aws_lambda_function" "service" {
   filename         = local.zip
   source_code_hash = terraform_data.build.output
   memory_size      = 128
-  timeout          = 10
+  # 「[Opus 5.5] A request may wait out its 6 seconds, then Apple's 3, and the table's.」
+  timeout = 20
 
   environment {
     variables = {

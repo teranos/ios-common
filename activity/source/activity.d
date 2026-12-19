@@ -21,57 +21,15 @@ enum lastsSeconds = 25 * 60;
 
 enum catalog = "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json";
 
-/// 「[Opus 5.5] What the activity stands as between commands, beside the session's name.」
+/// 「[Opus 5.5] What the activity stands as between commands, beside the session's name. The service owns」
+/// 「[Opus 5.5] its rules: the word, the 6 seconds, the queue of 1, and what an approval asks of.」
+// "but in reality the service should own this"
 struct Standing
 {
     long due;
     string text;
-    /// 「[Opus 5.5] When the last thing was put on it, in unix milliseconds.」
-    long put;
-    /// 「[Opus 5.5] A feed was displayed since the last approval.」
-    bool fed;
-    /// 「[Opus 5.5] An approval was answered and no feed came since: the next feed goes at once.」
-    bool answered;
-    /// 「[Opus 5.5] An approval is asked: nothing is fed over it.」
+    /// 「[Opus 5.5] An approval is asked: a run that did not live to read its press left it so.」
     bool asking;
-    /// 「[Opus 5.5] The feed waiting for its turn, by the name it gave itself: empty where none waits.」
-    string queued;
-}
-
-// "you need to give it at least 6 seconds, before you decide to start the 1st feed"
-// "and another 6 sec before you put something else on it,"
-enum between = 6000;
-
-/// 「[Opus 5.5] When the next thing may be put on it, in unix milliseconds.」
-// "feed after approval is allowed to happen immediately after. and continues with 6s cadence"
-long slotOf(Standing s)
-{
-    return s.answered ? 0 : s.put + between;
-}
-
-/// 「[Opus 5.5] Now, in unix milliseconds.」
-long nowMs()
-{
-    import std.datetime.systime : Clock, SysTime;
-
-    return (Clock.currTime - SysTime.fromUnixTime(0)).total!"msecs";
-}
-
-/// 「[Opus 5.5] Whether word is what a start is given, and why not.」
-// "one single word, less than 8 characters,"
-bool wordFits(string word, out string why)
-{
-    import std.algorithm.searching : any;
-    import std.uni : isWhite;
-    import std.utf : count;
-
-    if (word.length == 0)
-        return fail(why, "activity start takes one word, which the island shows in its smallest state");
-    if (word.any!isWhite)
-        return fail(why, "activity start takes one single word, and " ~ word ~ " is more");
-    if (count(word) >= 8)
-        return fail(why, "activity start takes a word of less than 8 characters, and " ~ word ~ " is longer");
-    return true;
 }
 
 /// 「[Opus 5.5] The command line, as main is given it.」
@@ -167,11 +125,7 @@ bool readStanding(string session, out Standing s)
     auto j = parseJSON(readText(at));
     s.due = j["due"].integer;
     s.text = j["text"].str;
-    s.put = "put" in j ? j["put"].integer : 0;
-    s.fed = "fed" in j ? j["fed"].boolean : s.text.length > 0;
-    s.answered = "answered" in j && j["answered"].boolean;
     s.asking = "asking" in j && j["asking"].boolean;
-    s.queued = "queued" in j ? j["queued"].str : "";
     return true;
 }
 
@@ -179,11 +133,8 @@ void keepStanding(string session, Standing s)
 {
     import std.file : write;
 
-    JSONValue j = ["text": s.text, "queued": s.queued];
+    JSONValue j = ["text": s.text];
     j["due"] = s.due;
-    j["put"] = s.put;
-    j["fed"] = s.fed;
-    j["answered"] = s.answered;
     j["asking"] = s.asking;
     write(standingAt(session), j.toString);
 }
@@ -250,9 +201,6 @@ int start(string session, string name, string word)
 {
     import std.datetime.systime : Clock;
 
-    string why;
-    if (!wordFits(word, why))
-        return refused(why);
     Standing was;
     // "only one activity at a time per agent session"
     // 「[Opus 5.5] One past its time is gone: the service ends it, and a start ends it first where it has not yet.」
@@ -271,21 +219,16 @@ int start(string session, string name, string word)
     JSONValue said;
     if (const failed = send(asked, said))
         return failed;
-    s.put = nowMs();
     keepStanding(session, s);
     writeln(said.toString);
     return 0;
 }
 
 // "can only start if an activity already started"
-// "and a feed has a queue of 1"
-/// 「[Opus 5.5] A feed waits for its slot. While it waits it is the one queued; a newer feed takes its place, and」
-/// 「[Opus 5.5] it is not put on at all, which it says.」
+/// 「[Opus 5.5] The service puts it on in its slot, or answers why not. Its text is kept here before it is sent:」
+/// 「[Opus 5.5] an approval asked while it waits in the service's queue shows it.」
 int feed(string session, string name, string fed)
 {
-    import core.thread : Thread;
-    import std.random : uniform;
-
     Standing s;
     if (!readStanding(session, s))
         return refused(name ~ " has no activity started; activity start starts one");
@@ -297,36 +240,15 @@ int feed(string session, string name, string fed)
     if (j.type != JSONType.object || "text" !in j || j["text"].type != JSONType.string || j["text"].str.length == 0)
         return refused("activity feed takes {\"text\": ...}, with text");
     const text = j["text"].str;
-    const mine = to!string(uniform!ulong(), 16);
-    for (bool first = true;; first = false)
     {
-        long wait;
-        {
-            auto hold = held(session);
-            if (!readStanding(session, s))
-                return refused(name ~ " has no activity started; activity start starts one");
-            if (s.asking)
-                return refused(name ~ " is asked to approve; a feed follows its answer");
-            if (!first && s.queued != mine)
-                return refused("a newer feed took this one's place, so it was not put on: a feed has a queue of 1");
-            const at = nowMs();
-            if (at >= slotOf(s))
-            {
-                s.put = at;
-                s.queued = "";
-                s.answered = false;
-                keepStanding(session, s);
-                break;
-            }
-            s.queued = mine;
-            keepStanding(session, s);
-            wait = slotOf(s) - at;
-        }
-        Thread.sleep(wait.msecs);
+        auto hold = held(session);
+        if (!readStanding(session, s))
+            return refused(name ~ " has no activity started; activity start starts one");
+        s.text = text;
+        keepStanding(session, s);
     }
-    s.text = text;
     JSONValue asked = ask(name, "update");
-    asked["state"] = surface(name, s.text, s.due, false);
+    asked["state"] = surface(name, text, s.due, false);
     asked["stale"] = s.due;
     asked["priority"] = 5;
     JSONValue said;
@@ -337,17 +259,6 @@ int feed(string session, string name, string fed)
         if (status == 404 || status == 409)
             dropStanding(session);
         return failed;
-    }
-    {
-        // 「[Opus 5.5] What is next counts its 6 seconds from when this was displayed: when the service answered.」
-        auto hold = held(session);
-        if (readStanding(session, s))
-        {
-            s.text = text;
-            s.fed = true;
-            s.put = nowMs();
-            keepStanding(session, s);
-        }
     }
     writeln(said.toString);
     return 0;
@@ -379,8 +290,6 @@ int asks(string session, string name)
     Standing s;
     if (!readStanding(session, s))
         return refused(name ~ " has no activity started; activity start starts one");
-    if (!s.fed && s.queued.length == 0)
-        return refused(name ~ "'s activity shows no feed since it was last asked; activity feed says what is approved");
     // 「[Opus 5.5] last is when this run is over, ending included: its time, or, past it already, the ending alone.」
     // 「[Opus 5.5] No sleep, request or retry of it waits past last; asking stops early enough to end by then.」
     const began = Clock.currTime.toUnixTime;
@@ -404,35 +313,12 @@ int asks(string session, string name)
     // 「[Opus 5.5] Past its time nothing is asked: it is gone, and the agent decides.」
     if (Clock.currTime.toUnixTime >= asking)
         return expired(session, name, s, last);
-    // 「[Opus 5.5] A feed queued is displayed first, and what is asked is asked of it, in its slot.」
-    while (true)
     {
-        long wait;
-        {
-            auto hold = held(session);
-            if (!readStanding(session, s))
-                return refused(name ~ " has no activity started; activity start starts one");
-            const at = nowMs();
-            if (s.queued.length)
-                wait = 200;
-            else if (!s.fed)
-                return refused(name ~ "'s feed was not displayed, so nothing is asked of it");
-            else if (at >= slotOf(s))
-            {
-                s.put = at;
-                s.fed = false;
-                s.answered = false;
-                s.asking = true;
-                keepStanding(session, s);
-                break;
-            }
-            else
-                wait = slotOf(s) - at;
-        }
-        const left = (asking - Clock.currTime.toUnixTime) * 1000;
-        if (left <= 0)
-            return expired(session, name, s, last);
-        Thread.sleep(min(wait, left).msecs);
+        auto hold = held(session);
+        if (!readStanding(session, s))
+            return refused(name ~ " has no activity started; activity start starts one");
+        s.asking = true;
+        keepStanding(session, s);
     }
     JSONValue asked = ask(name, "update");
     asked["asks"] = true;
@@ -440,17 +326,8 @@ int asks(string session, string name)
     asked["stale"] = s.due;
     asked["title"] = name ~ " asks";
     asked["body"] = s.text;
+    // 「[Opus 5.5] The service asks it in its slot, after a feed it still holds queued is displayed.」
     const sent = send(asked, said, status, asking);
-    {
-        // 「[Opus 5.5] What is next counts its 6 seconds from when this was displayed: when the service answered.」
-        auto hold = held(session);
-        Standing now;
-        if (readStanding(session, now))
-        {
-            now.put = nowMs();
-            keepStanding(session, now);
-        }
-    }
     if (const failed = sent)
     {
         // 「[Opus 5.5] Over: answered on the phone meanwhile is the answer; over otherwise is what the service said.」
@@ -538,7 +415,6 @@ int answered(string session, JSONValue said)
     {
         s.due = said["closes"].integer;
         s.asking = false;
-        s.answered = true;
         keepStanding(session, s);
     }
     else
@@ -711,22 +587,6 @@ int sendOnce(string url, ref const Key key, JSONValue asked, out int status, out
 import std.conv : to;
 import core.time : Duration, msecs, seconds;
 
-unittest
-{
-    string why;
-    assert(wordFits("build", why));
-    assert(wordFits("ünïcod", why), "characters, not bytes");
-    assert(!wordFits("", why));
-    assert(!wordFits("two words", why) && why == "activity start takes one single word, and two words is more");
-    assert(!wordFits("eightchr", why), "8 is not less than 8");
-    assert(wordFits("sevench", why));
-}
-
-unittest
-{
-    assert(slotOf(Standing(0, "", 1000)) == 7000, "6 seconds after what was put");
-    assert(slotOf(Standing(0, "", 1000, true, true)) == 0, "a feed after an answer goes at once");
-}
 import dq.sign : defaultKeyPath, Key, readKey;
 import sacred_error : SacredError;
 

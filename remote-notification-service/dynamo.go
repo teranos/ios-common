@@ -54,11 +54,11 @@ func (d dynamo) settle(ctx context.Context, a *activity, seen, token string) (bo
 	if err != nil {
 		return false, err
 	}
-	set := "SET #state = :state, ended = :ended, urgent = :urgent"
-	names := map[string]string{"#start": "start", "#state": "state"}
+	set := "SET #state = :state, ended = :ended, urgent = :urgent, #put = :put"
+	names := map[string]string{"#start": "start", "#state": "state", "#put": "put"}
 	values := map[string]types.AttributeValue{
 		":state": state, ":ended": &types.AttributeValueMemberBOOL{Value: a.Ended}, ":urgent": urgent,
-		":start": &types.AttributeValueMemberS{Value: a.Start},
+		":start": &types.AttributeValueMemberS{Value: a.Start}, ":put": number(a.Put),
 	}
 	// 「[Opus 5.5] The same start: a start made since is never written over by one before it, and what is going never」
 	// 「[Opus 5.5] over an end made meanwhile. A press is never written over, for settle does not write it.」
@@ -169,7 +169,7 @@ func (d dynamo) keepAnswer(ctx context.Context, id, phone, start string, action 
 	}
 	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName: aws.String(d.table), Key: key,
-		UpdateExpression:          aws.String("SET answer = :answer, chose = :chose, closes = :closes"),
+		UpdateExpression:          aws.String("SET answer = :answer, chose = :chose, closes = :closes, asking = :no"),
 		ConditionExpression:       aws.String("phone = :phone AND #start = :start AND ended = :no AND attribute_not_exists(chose)"),
 		ExpressionAttributeNames:  map[string]string{"#start": "start"},
 		ExpressionAttributeValues: first,
@@ -210,15 +210,88 @@ func (d dynamo) reopen(ctx context.Context, id, start string, was int) (bool, er
 	return err == nil, err
 }
 
-func (d dynamo) markSent(ctx context.Context, id, start string) error {
+func (d dynamo) markSent(ctx context.Context, id, start string, at int64) error {
 	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:                 aws.String(d.table),
-		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
-		UpdateExpression:          aws.String("SET sent = :sent"),
-		ConditionExpression:       aws.String("#start = :start"),
-		ExpressionAttributeNames:  map[string]string{"#start": "start"},
-		ExpressionAttributeValues: map[string]types.AttributeValue{":sent": &types.AttributeValueMemberBOOL{Value: true}, ":start": &types.AttributeValueMemberS{Value: start}},
+		TableName:                aws.String(d.table),
+		Key:                      map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:         aws.String("SET sent = :sent, #put = :at"),
+		ConditionExpression:      aws.String("#start = :start"),
+		ExpressionAttributeNames: map[string]string{"#start": "start", "#put": "put"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":sent": &types.AttributeValueMemberBOOL{Value: true}, ":start": &types.AttributeValueMemberS{Value: start}, ":at": number(at),
+		},
 	})
+	return err
+}
+
+func (d dynamo) queue(ctx context.Context, id, start, mine string) (bool, error) {
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:         aws.String("SET #queued = :mine"),
+		ConditionExpression:      aws.String("#start = :start AND ended = :no"),
+		ExpressionAttributeNames: map[string]string{"#start": "start", "#queued": "queued"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":mine": &types.AttributeValueMemberS{Value: mine}, ":start": &types.AttributeValueMemberS{Value: start},
+			":no": &types.AttributeValueMemberBOOL{Value: false},
+		},
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (d dynamo) reserve(ctx context.Context, id, start string, seen, at int64, asks bool, mine string) (bool, error) {
+	set := "SET #put = :at, fed = :fed"
+	values := map[string]types.AttributeValue{
+		":at": number(at), ":fed": &types.AttributeValueMemberBOOL{Value: !asks},
+		":start": &types.AttributeValueMemberS{Value: start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
+	}
+	if asks {
+		set += ", asking = :yes"
+		values[":yes"] = &types.AttributeValueMemberBOOL{Value: true}
+	}
+	condition := "#start = :start AND ended = :no AND "
+	if seen == 0 {
+		condition += "attribute_not_exists(#put)"
+	} else {
+		condition += "#put = :seen"
+		values[":seen"] = number(seen)
+	}
+	if mine != "" {
+		condition += " AND #queued = :mine"
+		values[":mine"] = &types.AttributeValueMemberS{Value: mine}
+	}
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression: aws.String(set + " REMOVE #queued"), ConditionExpression: aws.String(condition),
+		ExpressionAttributeNames: map[string]string{"#start": "start", "#put": "put", "#queued": "queued"}, ExpressionAttributeValues: values,
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (d dynamo) unput(ctx context.Context, id, start string, asks bool) error {
+	set := "SET fed = :no"
+	if asks {
+		set = "SET asking = :no"
+	}
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression: aws.String(set), ConditionExpression: aws.String("#start = :start"),
+		ExpressionAttributeNames: map[string]string{"#start": "start"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":no": &types.AttributeValueMemberBOOL{Value: false}, ":start": &types.AttributeValueMemberS{Value: start},
+		},
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return nil
+	}
 	return err
 }
 
