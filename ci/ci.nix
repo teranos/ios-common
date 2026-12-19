@@ -52,5 +52,37 @@
         }
       ];
     };
+    # "super well and dependable and repeatable"
+    service = {
+      runs-on = "ubuntu-latest";
+      steps = [
+        { uses = "actions/checkout@v5"; }
+        {
+          uses = "actions/setup-go@v6";
+          "with".go-version-file = "remote-notification-service/go.mod";
+        }
+        {
+          name = "remote-notification-service is vetted and its tests pass";
+          working-directory = "remote-notification-service";
+          run = ''
+            test -z "$(gofmt -l .)"
+            go vet ./...
+            go test ./...
+          '';
+        }
+      ];
+    };
+    activity = {
+      runs-on = "ubuntu-latest";
+      steps = [
+        { uses = "actions/checkout@v5"; }
+        { uses = "cachix/install-nix-action@v31"; }
+        {
+          name = "activity's tests pass and it builds, on its pinned compiler";
+          working-directory = "activity";
+          run = "nix develop -c sh -c 'dub test && dub build'";
+        }
+      ];
+    };
   };
 }
