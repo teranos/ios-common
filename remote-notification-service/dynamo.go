@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -94,6 +95,26 @@ func (d dynamo) keepToken(ctx context.Context, id, phone, start, token string) (
 
 func number(n int64) types.AttributeValue {
 	return &types.AttributeValueMemberN{Value: fmt.Sprint(n)}
+}
+
+func (d dynamo) keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage) (bool, error) {
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                aws.String(d.table),
+		Key:                      map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:         aws.String("SET answer = :answer, ended = :yes"),
+		ConditionExpression:      aws.String("phone = :phone AND #start = :start AND ended = :no"),
+		ExpressionAttributeNames: map[string]string{"#start": "start"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":answer": &types.AttributeValueMemberB{Value: action}, ":phone": &types.AttributeValueMemberS{Value: phone},
+			":start": &types.AttributeValueMemberS{Value: start}, ":yes": &types.AttributeValueMemberBOOL{Value: true},
+			":no": &types.AttributeValueMemberBOOL{Value: false},
+		},
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (d dynamo) markSent(ctx context.Context, id, start string) error {

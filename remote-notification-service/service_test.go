@@ -50,6 +50,16 @@ func (k kept) keepToken(_ context.Context, id, phone, start, token string) (bool
 	return true, nil
 }
 
+func (k kept) keepAnswer(_ context.Context, id, phone, start string, action json.RawMessage) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Phone != phone || a.Start != start || a.Ended {
+		return false, nil
+	}
+	a.Answer = action
+	a.Ended = true
+	return true, nil
+}
+
 func (k kept) markSent(_ context.Context, id, start string) error {
 	if a, ok := k[id]; ok && a.Start == start {
 		a.Sent = true
@@ -382,5 +392,43 @@ func TestAStartNeverSentFreesItsNameOnceUntoldHasPassed(t *testing.T) {
 	now = now.Add(untold)
 	if said := s.ask(ctx, "caller", asked{Activity: "orchard", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusTooManyRequests {
 		t.Fatalf("a start that was sent is not counted going: %+v", said)
+	}
+}
+
+func TestAPressIsTheAnswerTheCallerReads(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	now := time.Unix(1800000000, 0)
+	s := &service{store: k, apple: &apple{}, rules: rules{MaxHours: 8, MaxActive: 5, MaxUrgentPerHour: 3}, now: func() time.Time { return now }}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventAnswer}); said.Status != http.StatusNotFound {
+		t.Fatalf("the answer of a start never made was answered %+v", said)
+	}
+	start := asked{Activity: "Perf", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	if said := s.ask(ctx, "caller", start); said.Status != http.StatusOK {
+		t.Fatalf("the start was answered %+v", said)
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventAnswer}); said.Status != http.StatusOK || said.Answer != nil {
+		t.Fatalf("before a press the caller read %+v", said)
+	}
+	named := "caller/Perf#" + k["caller/Perf"].Start
+	press := json.RawMessage(`{"version":"1.0","action":{"name":"decided","context":{"stands":{"option":"yes"}}}}`)
+	if said := s.hear(ctx, heard{Phone: "other", Activity: named, Action: press}); said.Status != http.StatusNotFound {
+		t.Fatalf("another phone's press was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/Perf#0000000000000000", Action: press}); said.Status != http.StatusNotFound {
+		t.Fatalf("a press on an earlier start was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: press}); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: press}); said.Status != http.StatusNotFound {
+		t.Fatalf("a second press on an answered start was answered %+v", said)
+	}
+	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventAnswer})
+	if said.Status != http.StatusOK || string(said.Answer) != string(press) || !k["caller/Perf"].Ended {
+		t.Fatalf("after the press the caller read %+v, and the start is %+v", said, k["caller/Perf"])
+	}
+	if said := s.ask(ctx, "other-caller", asked{Activity: "Perf", Event: eventAnswer}); said.Status != http.StatusNotFound {
+		t.Fatalf("another caller read %+v", said)
 	}
 }

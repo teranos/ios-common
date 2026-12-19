@@ -37,6 +37,8 @@ type activity struct {
 	Ended   bool            `dynamodbav:"ended"`
 	Urgent  []int64         `dynamodbav:"urgent"`
 	Expires int64           `dynamodbav:"expires"`
+	// 「[Opus 5.5] Answer is the A2UI action of the press made on the phone, once one was made: the start is over then.」
+	Answer json.RawMessage `dynamodbav:"answer"`
 }
 
 type store interface {
@@ -50,6 +52,9 @@ type store interface {
 	// 「[Opus 5.5] keepToken sets only the token of the activity id, and only while it is the start on phone named start:」
 	// 「[Opus 5.5] it answers whether it was that start. Nothing else of the activity is written.」
 	keepToken(ctx context.Context, id, phone, start, token string) (bool, error)
+	// 「[Opus 5.5] keepAnswer sets the answer of the activity id and ends it, only while it is the start on phone named」
+	// 「[Opus 5.5] start and is going: it answers whether it was.」
+	keepAnswer(ctx context.Context, id, phone, start string, action json.RawMessage) (bool, error)
 	// 「[Opus 5.5] markSent sets only Sent of the activity id, and only while it is the start named start.」
 	markSent(ctx context.Context, id, start string) error
 }
@@ -90,6 +95,8 @@ type answer struct {
 	APNsID string   `json:"apns_id,omitempty"`
 	Why    string   `json:"why,omitempty"`
 	Apple  *refused `json:"apple,omitempty"`
+	// 「[Opus 5.5] Answer is what was pressed on the phone, to the caller who asks for it; absent while nothing was.」
+	Answer json.RawMessage `json:"answer,omitempty"`
 }
 
 func refuse(status int, format string, args ...any) answer {
@@ -99,6 +106,9 @@ func refuse(status int, format string, args ...any) answer {
 func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if a.Priority == 0 {
 		a.Priority = 10
+	}
+	if a.Event == eventAnswer && a.Activity != "" {
+		return s.answered(ctx, a.Caller(caller))
 	}
 	switch {
 	case a.Activity == "":
@@ -297,6 +307,20 @@ type heard struct {
 	Phone    string `json:"phone"`
 	Activity string `json:"activity"`
 	Token    string `json:"token"`
+	// 「[Opus 5.5] Action is a press on the activity, A2UI's action: said in place of a token.」
+	Action json.RawMessage `json:"action"`
+}
+
+// 「[Opus 5.5] answered is what was pressed on the caller's activity id: its answer, or none yet.」
+func (s *service) answered(ctx context.Context, id string) answer {
+	kept, err := s.store.get(ctx, id)
+	switch {
+	case err != nil:
+		return refuse(http.StatusInternalServerError, "the activity was not read: %v", err)
+	case kept == nil:
+		return refuse(http.StatusNotFound, "%s was never started here", id)
+	}
+	return answer{Status: http.StatusOK, Answer: kept.Answer}
 }
 
 // 「[Opus 5.5] A phone's token is kept a year from the last time it said it.」
@@ -306,6 +330,9 @@ const phoneKept = 365 * 24 * time.Hour
 const untold = 30 * time.Second
 
 func (s *service) hear(ctx context.Context, h heard) answer {
+	if len(h.Action) > 0 {
+		return s.pressed(ctx, h)
+	}
 	if h.Phone == "" || h.Token == "" {
 		return refuse(http.StatusBadRequest, "a phone says which it is and its token, and this lacks one")
 	}
@@ -326,6 +353,27 @@ func (s *service) hear(ctx context.Context, h heard) answer {
 	switch {
 	case err != nil:
 		return refuse(http.StatusInternalServerError, "the activity's token was not kept: %v", err)
+	case !was:
+		return refuse(http.StatusNotFound, "%s is not the start going on %s here", h.Activity, h.Phone)
+	}
+	return answer{Status: http.StatusOK}
+}
+
+// 「[Opus 5.5] pressed keeps a press made on the phone as the answer of the start it names, and that start is over.」
+func (s *service) pressed(ctx context.Context, h heard) answer {
+	at := strings.LastIndex(h.Activity, "#")
+	switch {
+	case h.Phone == "":
+		return refuse(http.StatusBadRequest, "a phone says which it is, and this does not")
+	case at < 0 || at == len(h.Activity)-1:
+		return refuse(http.StatusBadRequest, "%q is no name the service gave a start", h.Activity)
+	case !json.Valid(h.Action):
+		return refuse(http.StatusBadRequest, "a press is A2UI's action, and this is no JSON")
+	}
+	was, err := s.store.keepAnswer(ctx, h.Activity[:at], h.Phone, h.Activity[at+1:], h.Action)
+	switch {
+	case err != nil:
+		return refuse(http.StatusInternalServerError, "the press was not kept: %v", err)
 	case !was:
 		return refuse(http.StatusNotFound, "%s is not the start going on %s here", h.Activity, h.Phone)
 	}
