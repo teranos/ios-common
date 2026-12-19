@@ -125,8 +125,7 @@ private let choosing = """
   """
 
 private let chosen = """
-  {"2": "Merge #33 into main?",
-   "2+3": "Slots 2+3+4 combined, for just text. Merge #33 into main?",
+  {"2+3": "Slots 2+3+4 combined, for just text. Merge #33 into main?",
    "4b+4c": {"+": 175, "-": 5}}
   """
 

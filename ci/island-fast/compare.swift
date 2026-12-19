@@ -41,15 +41,9 @@ struct Picture {
 }
 
 // 「[Opus 5.5] Where the agreed picture's corner is in the one drawn here, in pixels: run.sh's cut of the screen, less」
-// 「[Opus 5.5] where the system put the island. None for Sentry's lock screen: its agreed picture is of a screen」
-// 「[Opus 5.5] asleep, where the system draws the card 3% smaller.」
-func corner(_ name: String) -> (Int, Int)? {
-  switch name {
-  case "lock-choice": return (48, 7)
-  case "lock-text": return (48, 8)
-  case "lock-sentry": return nil
-  default: return (54, 52)
-  }
+// 「[Opus 5.5] where the system put the island.」
+func corner(_ name: String) -> (Int, Int) {
+  name.hasPrefix("lock-") ? (48, 7) : (54, 52)
 }
 
 let said = CommandLine.arguments
@@ -66,12 +60,9 @@ for file in names {
   }
   var line = name.padding(toLength: 17, withPad: " ", startingAt: 0)
   if let agreed = Picture(said[1] + "/" + file) {
-    if let (x, y) = corner(name) {
-      let share = 100 * Double(agreed.same(as: drawn, x: x, y: y, within: 40)) / Double(agreed.wide * agreed.high)
-      line += String(format: "%5.1f%% the agreed one", share)
-    } else {
-      line += "   agreed one asleep "
-    }
+    let (x, y) = corner(name)
+    let share = 100 * Double(agreed.same(as: drawn, x: x, y: y, within: 40)) / Double(agreed.wide * agreed.high)
+    line += String(format: "%5.1f%% the agreed one", share)
   } else {
     line += "       no agreed one  "
   }

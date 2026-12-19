@@ -4,8 +4,6 @@
 
 > 「[Fable 5.2] Every pixel is at least member of one of the slots.」
 
-> 「[Fable 5.2] Up to three slots on lock screen.」
-
 > 「[Fable 5.2] Up to four slots when expanded.」
 
 > 「[Fable 5.2] Slots 2, 3, 4 have equal row height.」
@@ -56,9 +54,6 @@
 > 「[Opus 5.5] instead you could show +- diff, that tell's me more than how many checks passed.」
 > 「[Opus 5.5] because checks must always pass before actually presenting it to a user.」
 
-> 「[Opus 5.5] I JUST WANT TO SEE SLOT 2 AND 4 ON LOCKSCREEN,」
-> 「[Opus 5.5] SO 4 WITH THE BUTTONS」
-
 > 「[Opus 5.5] ok, this version is _locked in_」
 
 「[Opus 5.5] The picture locked in: https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm」
@@ -69,7 +64,13 @@
 > 「[Opus 5.5] they are composite of the raw slot number specifications.」
 
 「[Opus 5.5] Text: 2+3+4」
-「[Opus 5.5] Choice: 2+3, 4a, 4b+4c, 4d; on the lock screen 2, 4a, 4b+4c, 4d」
+「[Opus 5.5] Choice: 2+3, 4a, 4b+4c, 4d」
+
+## 「[Opus 5.5] Lock screen」
+
+> 「[Opus 5.5] have it not display data from slots other than 1 on lock」
+
+「[Opus 5.5] Every island: 1a, 1b and 1c, and nothing else.」
 
 ## 「[Fable 5.2] Text」
 

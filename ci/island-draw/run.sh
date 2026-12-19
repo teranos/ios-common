@@ -135,9 +135,8 @@ for i in $(seq 1 90); do
   sleep 5
 done
 grep -q -F "testTheShadeIsDrawnLocked]' started" seen/shade.txt
-sleep 35
-xcrun simctl io "$UDID" screenshot seen/shade.png
 wait "$TESTING"
+cp /tmp/island-locked/shade.png seen/
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/shade-log.txt
 cat seen/shade-log.txt
 grep -q -F "DRAW shade started" seen/shade-log.txt
@@ -159,7 +158,6 @@ cp /tmp/island-locked/lock-text.png seen/
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/text-log.txt
 grep -q -F "DRAW text started" seen/text-log.txt
 
-# "SO 4 WITH THE BUTTONS"
 # 「[Opus 5.5] A Choice, locked, kept in seen/lock-choice.png beside the picture locked in.」
 xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
   -only-testing:IslandDrawLock/Lock/testTheChoiceIsDrawnLocked \
@@ -215,11 +213,15 @@ done
 # 「[Fable 5.2] five expanded pictures were the same to the pixel in all three. So the island is held to the」
 # 「[Fable 5.2] pixel, and the card to within 16 steps: the faintest thing drawn on it, a line on the hour, is」
 # 「[Fable 5.2] about 50 from its ground, so nothing drawn can move or go unseen. 16 is chosen, not measured.」
-swift same.swift agreed/lock-sentry.png seen/shade.png 90 1947 16 || differs=1
+# "have it not display data from slots other than 1 on lock"
+# "accepted"
+# 「[Opus 5.5] Slot 1 alone: the one card, lit, at the same place for each.」
+swift same.swift agreed/lock-sentry.png seen/shade.png 90 2052 16 || differs=1
 # "ok, this version is _locked in_"
-# 「[Opus 5.5] A Choice, lit: agreed/lock-choice.png is run 50335053278's, agreed/expanded-choice.png run」
-# 「[Opus 5.5] 50323646760's, each held to the picture locked in (https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm).」
+# 「[Opus 5.5] A Choice: agreed/expanded-choice.png is run 50323646760's, held to the picture locked in」
+# 「[Opus 5.5] (https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm), agreed/lock-choice.png run 50467219329's.」
 swift same.swift agreed/lock-choice.png seen/lock-choice.png 90 2052 16 || differs=1
-# 「[Opus 5.5] And Text, of run 50342619399 (https://claude.ai/artifact/99JgqcjhWHfVd7CfVnH8t2).」
-swift same.swift agreed/lock-text.png seen/lock-text.png 90 1956 16 || differs=1
+# 「[Opus 5.5] And Text (https://claude.ai/artifact/99JgqcjhWHfVd7CfVnH8t2):」
+# 「[Opus 5.5] expanded of run 50342619399, locked of run 50467219329.」
+swift same.swift agreed/lock-text.png seen/lock-text.png 90 2052 16 || differs=1
 test "$differs" -eq 0
