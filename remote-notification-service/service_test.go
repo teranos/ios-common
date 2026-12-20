@@ -66,6 +66,52 @@ func (k kept) markSent(_ context.Context, id, start string) error {
 	return nil
 }
 
+func (k kept) over(_ context.Context, id, start string, token *string, state json.RawMessage) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || (token != nil && a.Token != *token) {
+		return false, nil
+	}
+	a.Ended = true
+	if state != nil {
+		a.State = state
+	}
+	return true, nil
+}
+
+func (k kept) keep(_ context.Context, a *activity, read string, sends int64) (bool, error) {
+	if was, ok := k[a.ID]; !ok || was.Start != a.Start || was.Ended || was.Token != read || was.Sends != sends {
+		return false, nil
+	}
+	copied := *a
+	k[a.ID] = &copied
+	return true, nil
+}
+
+func (k kept) urgent(_ context.Context, id, start string, had int, sends, at int64) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || a.Sends != sends {
+		return false, nil
+	}
+	a.Urgent = append(a.Urgent, at)
+	a.Sends++
+	return true, nil
+}
+
+func (k kept) unurgent(_ context.Context, id, start string, at int64) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start {
+		return false, nil
+	}
+	for i := len(a.Urgent) - 1; i >= 0; i-- {
+		if a.Urgent[i] == at {
+			a.Urgent = append(a.Urgent[:i:i], a.Urgent[i+1:]...)
+			a.Sends++
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (k kept) active(_ context.Context, phone string, since, untold int64) (int, error) {
 	n := 0
 	for _, a := range k {

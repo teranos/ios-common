@@ -18,7 +18,7 @@
 | | PR | After it | Where it stands |
 |---|---|---|---|
 | 1 | The contract | The boundary is written once, as Connect. buf generates the service's interface and its client, and refuses a change that breaks a caller. | #43, merged |
-| 2 | Start | `activity start` starts an activity through the contract, with its one word. What the service refuses a caller, or fails at, is in CloudWatch before the caller is answered: so it is for every call after. An email comes when the service is outside CloudWatch's recommended bounds. | #44 |
+| 2 | Start | `activity start` starts an activity through the contract, with its one word. What the service refuses a caller, or fails at, is in CloudWatch before the caller is answered: so it is for every call after. An email comes when the service is outside CloudWatch's recommended bounds. | #44, merged |
 | 3 | End | `activity end` ends it. | |
 | 4 | Feed | `activity feed` feeds it. The service keeps the 6 seconds and the queue of 1. | |
 | 5 | Ask | `activity ask` asks a proposal of the feed displayed, one at a time. | |
