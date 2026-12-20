@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -12,8 +13,10 @@ import (
 	"github.com/aws/aws-lambda-go/events"
 	sacred "github.com/teranos/sacred-error"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -1757,5 +1760,124 @@ func TestAnUnnamedFeedStandsOverTheNamedOneBeforeIt(t *testing.T) {
 	asks.Asks, asks.Proposal, asks.Of = true, "A", "first"
 	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusConflict || said.Shown != "" {
 		t.Fatalf("an approval of the feed an unnamed one stood over was answered %+v", said)
+	}
+}
+
+// 「[Opus 5.5] An end read again after another ended the start and started anew ends nothing: it was of the start before.」
+func TestAnEndNeverEndsTheStartThatReplacedTheOneItRead(t *testing.T) {
+	s, k, _, _ := paced(t)
+	ctx := context.Background()
+	end := asked{Activity: "garden", Event: eventEnd, State: json.RawMessage(`{"waits":"gone"}`), Priority: 5}
+	var meanwhile, again answer
+	race := &racing{kept: k, when: func(a *activity) bool { return a.Closing == "end" }}
+	race.before = func() {
+		meanwhile = s.ask(ctx, "caller", end)
+		again = s.ask(ctx, "caller", start("garden"))
+	}
+	s.store = race
+	said := s.ask(ctx, "caller", end)
+	if meanwhile.Status != http.StatusOK || again.Status != http.StatusOK {
+		t.Fatalf("meanwhile the end was answered %+v and the start anew %+v", meanwhile, again)
+	}
+	if said.Status != http.StatusConflict || k["caller/garden"].Ended || k["caller/garden"].Closing != "" {
+		t.Fatalf("the end read before was answered %+v: %+v", said, k["caller/garden"])
+	}
+}
+
+// 「[Opus 5.5] A token an update gave that Apple refused is not the one the next update is sent by.」
+func TestATokenAppleRefusedIsNotKept(t *testing.T) {
+	s, k, clock, _ := paced(t)
+	a := s.apple.(*apple)
+	ctx := context.Background()
+	kept := k["caller/garden"].Token
+	bad := update("garden")
+	bad.Token = "refused"
+	a.no = &refused{Status: 400, Reason: "BadDeviceToken"}
+	if said := s.ask(ctx, "caller", bad); said.Status != http.StatusBadGateway {
+		t.Fatalf("the update Apple refused was answered %+v", said)
+	}
+	a.no = nil
+	clock.sleep(between)
+	next := update("garden")
+	next.Token = ""
+	if said := s.ask(ctx, "caller", next); said.Status != http.StatusOK || a.told[len(a.told)-1].Token != kept {
+		t.Fatalf("the next update was answered %+v, sent by %q and not %q", said, a.told[len(a.told)-1].Token, kept)
+	}
+}
+
+// 「[Opus 5.5] Starts by a token alone, each a phone's own, are each counted on their own phone.」
+func TestStartsByTokensAloneAreCountedPerPhone(t *testing.T) {
+	s, _, _ := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	ctx := context.Background()
+	for i, name := range []string{"one", "two", "three", "four"} {
+		alone := start(name)
+		alone.Phone, alone.Token = "", "token-of-phone-"+name
+		if said := s.ask(ctx, "caller", alone); said.Status != http.StatusOK {
+			t.Fatalf("start %d, by a token alone, was answered %+v", i+1, said)
+		}
+	}
+}
+
+// 「[Opus 5.5] A feed Apple took is what is displayed, though one put on after it, before it was kept, was given back.」
+func TestAFeedTakenIsKeptThoughOnePutOnAfterItWasGivenBack(t *testing.T) {
+	s, k, clock, _ := paced(t)
+	a := s.apple.(*apple)
+	ctx := context.Background()
+	var after answer
+	b := update("garden")
+	b.Feed = "B"
+	a.seen = func() {
+		a.seen = nil
+		clock.sleep(between)
+		a.no = &refused{Status: 500, Reason: "InternalServerError"}
+		c := update("garden")
+		c.Feed = "C"
+		after = s.ask(ctx, "caller", c)
+		a.no = nil
+	}
+	said := s.ask(ctx, "caller", b)
+	if after.Status != http.StatusBadGateway || said.Status != http.StatusOK {
+		t.Fatalf("the feed put on after was answered %+v, the one before %+v", after, said)
+	}
+	if kept := k["caller/garden"]; kept.Shown != "B" || !kept.Fed || kept.Sending != 0 || kept.Put != clock.t.UnixMilli() {
+		t.Fatalf("Apple took B and gave back C: %+v", kept)
+	}
+}
+
+// 「[Opus 5.5] An Error that went bad and did not leave is written whole to the log; one that left, and a refusal, are not.」
+func TestAnErrorThatDidNotLeaveIsWrittenWholeToTheLog(t *testing.T) {
+	var written bytes.Buffer
+	log.SetOutput(&written)
+	defer log.SetOutput(os.Stderr)
+	defer func() { show, flush = sacred.Shown, sacred.Flush }()
+	shows, flushes := true, false
+	show = func(sacred.Error, error) bool { return shows }
+	flush = func(time.Duration) bool { return flushes }
+	unleftOf := func() unleft {
+		var line unleft
+		said := written.String()
+		written.Reset()
+		if at := strings.Index(said, "{"); at >= 0 {
+			if err := json.Unmarshal([]byte(said[at:]), &line); err != nil {
+				t.Fatalf("the line is not one Error: %v: %s", err, said)
+			}
+		}
+		return line
+	}
+	made := failed("schedule", "the schedule failed", "the table was not read", nil)
+	if line := unleftOf(); line.Error.ID() != made.ID() || !strings.Contains(line.Why, "ERRORS_FLUSH") {
+		t.Fatalf("an Error that had not left was written %+v", line)
+	}
+	shows = false
+	said := shownAs("call", "a call was not done", answer{Status: http.StatusBadGateway, Why: "Apple was not reached"})
+	if line := unleftOf(); line.Error.ID() != said.Error.ID() || !strings.Contains(line.Why, "not reported") {
+		t.Fatalf("an Error not reported was written %+v", line)
+	}
+	shows, flushes = true, true
+	failed("schedule", "the schedule failed", "the table was not read", nil)
+	shows = false
+	shownAs("call", "a call was refused", answer{Status: http.StatusBadRequest, Why: "no activity named"})
+	if left := written.String(); left != "" {
+		t.Fatalf("an Error that left, or a refusal, was written: %s", left)
 	}
 }

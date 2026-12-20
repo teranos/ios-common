@@ -479,10 +479,23 @@ int over(string session, string name, Standing s, int failed, long last, bool un
     }
     if (unanswered)
     {
+        // 「[Opus 5.5] The answer kept is of a proposal asked since: whether this one was pressed is not known, and」
+        // 「[Opus 5.5] nothing is said of it.」
+        if (const other = answeredOther(said, s.proposal))
+            return .failed("answer", "whether it was pressed is not known",
+                    "the end of " ~ s.proposal ~ " was refused, and the answer kept is of " ~ other ~ ", asked since");
         writeln(`{"approved":null}`);
         return 0;
     }
     return failed;
+}
+
+/// 「[Opus 5.5] The proposal said answered, where it is another than proposal; none where none is kept.」
+string answeredOther(JSONValue said, string proposal)
+{
+    if (said.type != JSONType.object || "answer" !in said || "proposal" !in said || said["proposal"].type != JSONType.string)
+        return null;
+    return said["proposal"].str == proposal ? null : said["proposal"].str;
 }
 
 /// 「[Opus 5.5] The press is the answer, printed. The activity goes on until the service closes it, fed meanwhile.」
@@ -716,6 +729,14 @@ unittest
     assert(asking["options"].array.length == 2 && asking["options"][0]["means"].str == "yes");
     assert(asking["says"].str == "Perf asks");
     assert(surface("Perf", "", 100, false)["a2ui"][0]["createSurface"]["dataModel"]["title"].str == "Perf");
+}
+
+unittest
+{
+    assert(answeredOther(parseJSON(`{"answer":{"action":{}},"proposal":"P2"}`), "P1") == "P2");
+    assert(answeredOther(parseJSON(`{"answer":{"action":{}},"proposal":"P1"}`), "P1") is null, "its own answer");
+    assert(answeredOther(parseJSON(`{}`), "P1") is null, "no answer kept");
+    assert(answeredOther(parseJSON(`{"closes":5}`), "P1") is null, "closed, no answer kept");
 }
 
 unittest

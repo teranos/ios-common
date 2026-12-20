@@ -105,6 +105,8 @@ type activity struct {
 	// 「[Opus 5.5] Sending is the put of an update on its way to Apple, in unix milliseconds; none once Apple took it」
 	// 「[Opus 5.5] or it was given back: nothing is asked of a feed still on its way.」
 	Sending int64 `dynamodbav:"sending,omitempty"`
+	// 「[Opus 5.5] Took is the put of the last update Apple took: one taken before it never stands over what it displays.」
+	Took int64 `dynamodbav:"took,omitempty"`
 	// 「[Opus 5.5] Closing is the activity being ended, by an end or the schedule: no press is taken from then on.」
 	Closing string `dynamodbav:"closing,omitempty"`
 }
@@ -370,7 +372,11 @@ func (s *service) started(ctx context.Context, caller, id, start string, a asked
 	if no := startedAlready(kept, a, now, s.rules.Untold); no != nil {
 		return *no
 	}
+	// 「[Opus 5.5] A start by a token alone is on the phone that token is of: counted apart from every other phone's.」
 	phone := a.Phone
+	if phone == "" {
+		phone = a.Token
+	}
 	if a.Token == "" {
 		if a.Phone == "" {
 			return refuse(http.StatusBadRequest, "a Live Activity starts on a phone, and this names none and gives no token")
@@ -445,6 +451,8 @@ func (s *service) ending(ctx context.Context, id string, a asked, t told) answer
 	start := ""
 	began := s.now()
 	var kept *activity
+	// 「[Opus 5.5] of is the start this end read first: read again, it ends that one or nothing.」
+	of := ""
 	for held := true; held; {
 		var no *answer
 		kept, no = s.change(ctx, id, func(k *activity) (*activity, *answer) {
@@ -452,6 +460,12 @@ func (s *service) ending(ctx context.Context, id string, a asked, t told) answer
 			held = false
 			if no := s.going(k, a, now); no != nil {
 				return nil, no
+			}
+			if of == "" {
+				of = k.Start
+			} else if k.Start != of {
+				no := refuse(http.StatusConflict, "%s was ended and started anew meanwhile; this end was of the start before, and nothing was ended", a.Activity)
+				return nil, &no
 			}
 			// 「[Opus 5.5] An update on its way: the end follows it, never overtakes it.」
 			if k.displaying(now, s.rules.QueueLives) {
@@ -680,14 +694,18 @@ func (s *service) updated(ctx context.Context, id string, a asked, t told) answe
 			no := refuse(http.StatusConflict, "Apple took it, and %s was ended or started anew meanwhile, so this was not kept", a.Activity)
 			return nil, &no
 		}
-		// 「[Opus 5.5] Another put on since: what is displayed now is that one's.」
-		if k.Sending != took {
+		// 「[Opus 5.5] One put on after this and taken already: what is displayed now is that one's.」
+		if k.Took > took {
 			return nil, nil
 		}
-		// 「[Opus 5.5] What is next counts its 6 seconds from when this was displayed: when Apple took it.」
-		k.Sending, k.Put, k.State = 0, s.now().UnixMilli(), a.State
+		k.Took, k.State = took, a.State
 		if !a.Asks {
 			k.Fed, k.Shown = true, a.Feed
+		}
+		// 「[Opus 5.5] What is next counts its 6 seconds from when this was displayed: when Apple took it. One put on」
+		// 「[Opus 5.5] after this and still on its way keeps its own slot; one given back left none.」
+		if k.Sending == took || k.Sending == 0 {
+			k.Sending, k.Put = 0, s.now().UnixMilli()
 		}
 		put = k.Put
 		return k, nil
@@ -706,6 +724,10 @@ func (s *service) giveBack(ctx context.Context, id, start string, took int64, be
 			return nil, nil
 		}
 		k.Sending = 0
+		// 「[Opus 5.5] A token the caller gave that Apple refused is not kept; one the phone said meanwhile is.」
+		if a.Token != "" && k.Token == a.Token {
+			k.Token = before.Token
+		}
 		if a.Asks && k.Answered == a.Proposal {
 			return k, nil
 		}

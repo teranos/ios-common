@@ -34,10 +34,39 @@ var flushed time.Duration
 // 「[Opus 5.5] leaves: once this returns, the Lambda may be frozen.」
 func failed(surface, title, why string, cause error) sacred.Error {
 	made := origin.Make(sacred.What{Severity: sacred.Err, Context: sacred.Context{Surface: surface}, Title: title, Why: why})
-	if sacred.Shown(made, cause) {
-		sacred.Flush(flushed)
-	}
+	reported(made, cause)
 	return made
+}
+
+// 「[Opus 5.5] show and flush are sacred-error's, swapped only by a test.」
+var show, flush = sacred.Shown, sacred.Flush
+
+// 「[Opus 5.5] unleft is the line an Error that went bad is written whole in, to this Lambda's log, when its report」
+// 「[Opus 5.5] did not leave: never dropped, and read where the requests are.」
+type unleft struct {
+	At    string       `json:"at"`
+	Error sacred.Error `json:"unleft"`
+	Why   string       `json:"why"`
+}
+
+// 「[Opus 5.5] reported hands an Error that went bad to the node and Sentry before the answer leaves, and writes it」
+// 「[Opus 5.5] whole to the log where it did not leave.」
+func reported(made sacred.Error, cause error) {
+	why := ""
+	switch {
+	case !show(made, cause):
+		why = "it was not reported: no reporting was started, one under its id was already, or today's budget was spent"
+	case !flush(flushed):
+		why = "it had not left within " + flushed.String() + " (ERRORS_FLUSH)"
+	default:
+		return
+	}
+	line, err := json.Marshal(unleft{At: time.Now().UTC().Format(time.RFC3339Nano), Error: made, Why: why})
+	if err != nil {
+		log.Print("the Error ", made.ID(), " was not written whole, and ", why, ": ", err)
+		return
+	}
+	log.Print(string(line))
 }
 
 // 「[Opus 5.5] shownAs makes an answer that refused or failed into the Error it is: a refusal is what the caller」
@@ -53,8 +82,8 @@ func shownAs(surface, title string, said answer) answer {
 	}
 	made := origin.Make(sacred.What{Severity: severity, Context: sacred.Context{Surface: surface}, Title: title, Why: said.Why,
 		Code: sacred.Code{Domain: "remote-notification-service", Reason: strconv.Itoa(said.Status)}})
-	if sacred.Shown(made, said.cause) {
-		sacred.Flush(flushed)
+	if severity == sacred.Err {
+		reported(made, said.cause)
 	}
 	said.Error = &made
 	return said
