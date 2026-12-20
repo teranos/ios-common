@@ -22,10 +22,14 @@ rec {
   boot = {
     name = "Boot the ${iphone}";
     run = ''
-      RUNTIME=$(xcrun simctl list runtimes available -j | jq -r --arg v "${version}" '[.runtimes[] | select(.platform == "iOS" and .version == $v)] | first | .identifier // empty')
-      [ -n "$RUNTIME" ] || { echo "this Xcode carries no iOS ${version} Simulator"; xcrun simctl list runtimes; exit 1; }
-      UDID=$(xcrun simctl list devices available -j | jq -r --arg rt "$RUNTIME" --arg phone "${iphone}" '[.devices[$rt][] | select(.name == $phone)] | first | .udid // empty')
-      [ -n "$UDID" ] || { echo "$RUNTIME has no ${iphone}"; xcrun simctl list devices available; exit 1; }
+      # 「[Opus 5.5] An iOS can come as more than one runtime (the image's iPhone Duo has one of its own): the one that」
+      # 「[Opus 5.5] holds the named iPhone.」
+      RUNTIMES=$(xcrun simctl list runtimes available -j | jq -c --arg v "${version}" '[.runtimes[] | select(.platform == "iOS" and .version == $v) | .identifier]')
+      [ "$RUNTIMES" != "[]" ] || { echo "this Xcode carries no iOS ${version} Simulator"; xcrun simctl list runtimes; exit 1; }
+      FOUND=$(xcrun simctl list devices available -j | jq -r --argjson rts "$RUNTIMES" --arg phone "${iphone}" '[.devices | to_entries[] | select(.key as $k | $rts | index($k)) | .key as $rt | .value[] | select(.name == $phone) | "\($rt) \(.udid)"] | first // empty')
+      [ -n "$FOUND" ] || { echo "no iOS ${version} runtime has an ${iphone}"; xcrun simctl list devices available; exit 1; }
+      RUNTIME=''${FOUND% *}
+      UDID=''${FOUND#* }
       echo "UDID=$UDID" >> "$GITHUB_ENV"
       echo "runtime: $RUNTIME, ${iphone}: $UDID"
       xcrun simctl boot "$UDID"
