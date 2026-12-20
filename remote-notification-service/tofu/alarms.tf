@@ -58,7 +58,8 @@ resource "aws_cloudwatch_metric_alarm" "throttles" {
   ok_actions          = [aws_sns_topic.alarms.arn]
 }
 
-# 「[Opus 5.5] Its bound is the one second a run has (main.tf), well under the timeout, as the page asks.」
+# 「[Opus 5.5] Its bound is a feed's or an ask's: held its 6 seconds, then 3 more for Apple and the table, well」
+# 「[Opus 5.5] under the timeout, as the page asks.」
 resource "aws_cloudwatch_metric_alarm" "duration" {
   alarm_name          = "${aws_lambda_function.service.function_name}-duration"
   alarm_description   = "This alarm can detect a long running duration of a Lambda function."
@@ -70,7 +71,7 @@ resource "aws_cloudwatch_metric_alarm" "duration" {
   datapoints_to_alarm = 15
   evaluation_periods  = 15
   comparison_operator = "GreaterThanThreshold"
-  threshold           = 1000
+  threshold           = (var.feed_seconds + 3) * 1000
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alarms.arn]
   ok_actions          = [aws_sns_topic.alarms.arn]

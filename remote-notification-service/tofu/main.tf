@@ -116,7 +116,8 @@ resource "aws_lambda_function" "service" {
   filename         = local.zip
   source_code_hash = terraform_data.build.output
   memory_size      = 128
-  timeout          = 10
+  # 「[Opus 5.5] A feed or an ask is held its 6 seconds, then Apple's 3, and the table's.」
+  timeout = 20
 
   environment {
     variables = {
@@ -129,6 +130,8 @@ resource "aws_lambda_function" "service" {
       MAX_HOURS           = var.max_hours
       MAX_ACTIVE          = var.max_active
       MAX_URGENT_PER_HOUR = var.max_urgent_per_hour
+      FEED_SECONDS        = var.feed_seconds
+      MAX_FOLLOW_UPS      = var.max_follow_ups
       CALLERS             = join(",", var.callers)
     }
   }

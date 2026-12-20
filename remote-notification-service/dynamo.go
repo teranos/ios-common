@@ -168,8 +168,14 @@ func (d dynamo) over(ctx context.Context, id, start string, token *string, state
 	return err == nil, err
 }
 
+// 「[Opus 5.5] keep sets what an update or an end changes, and nothing else: a feed's queue and its way are」
+// 「[Opus 5.5] written by the feed alone.」
 func (d dynamo) keep(ctx context.Context, a *activity, read string, sends int64) (bool, error) {
-	item, err := attributevalue.MarshalMap(a)
+	state, err := attributevalue.Marshal(a.State)
+	if err != nil {
+		return false, err
+	}
+	urgent, err := attributevalue.Marshal(a.Urgent)
 	if err != nil {
 		return false, err
 	}
@@ -179,13 +185,17 @@ func (d dynamo) keep(ctx context.Context, a *activity, read string, sends int64)
 	}
 	values := map[string]types.AttributeValue{
 		":start": &types.AttributeValueMemberS{Value: a.Start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
-		":read": &types.AttributeValueMemberS{Value: read},
+		":read":  &types.AttributeValueMemberS{Value: read},
+		":state": state, ":ended": &types.AttributeValueMemberBOOL{Value: a.Ended}, ":token": &types.AttributeValueMemberS{Value: a.Token},
+		":urgent": urgent, ":next": number(a.Sends),
 	}
 	condition += " AND " + sendsAre(sends, values)
-	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{
-		TableName: aws.String(d.table), Item: item,
+	_, err = d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 aws.String(d.table),
+		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: a.ID}},
+		UpdateExpression:          aws.String("SET #state = :state, ended = :ended, #token = :token, urgent = :urgent, sends = :next"),
 		ConditionExpression:       aws.String(condition),
-		ExpressionAttributeNames:  map[string]string{"#start": "start", "#token": "token"},
+		ExpressionAttributeNames:  map[string]string{"#start": "start", "#token": "token", "#state": "state"},
 		ExpressionAttributeValues: values,
 	})
 	var not *types.ConditionalCheckFailedException
@@ -278,4 +288,149 @@ func (d dynamo) unurgent(ctx context.Context, id, start string, at int64) (bool,
 		return err == nil, err
 	}
 	return false, fmt.Errorf("its sends at 10 changed each of the 3 times it was found")
+}
+
+func (d dynamo) current(ctx context.Context, id string) (*activity, error) {
+	return d.read(ctx, id, true)
+}
+
+// 「[Opus 5.5] update makes one conditional change to the activity id: false where its condition did not hold.」
+func (d dynamo) update(ctx context.Context, id, set, condition string, names map[string]string, values map[string]types.AttributeValue) (bool, error) {
+	in := &dynamodb.UpdateItemInput{
+		TableName:                 aws.String(d.table),
+		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:          aws.String(set),
+		ConditionExpression:       aws.String(condition),
+		ExpressionAttributeValues: values,
+	}
+	if len(names) > 0 {
+		in.ExpressionAttributeNames = names
+	}
+	_, err := d.db.UpdateItem(ctx, in)
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (d dynamo) queue(ctx context.Context, id, start, ticket string) (bool, error) {
+	return d.update(ctx, id, "SET queued = :ticket", "#start = :start AND ended = :no", map[string]string{"#start": "start"},
+		map[string]types.AttributeValue{
+			":ticket": &types.AttributeValueMemberS{Value: ticket}, ":start": &types.AttributeValueMemberS{Value: start},
+			":no": &types.AttributeValueMemberBOOL{Value: false},
+		})
+}
+
+func (d dynamo) unqueue(ctx context.Context, id, ticket string) error {
+	_, err := d.update(ctx, id, "REMOVE queued", "queued = :ticket", nil,
+		map[string]types.AttributeValue{":ticket": &types.AttributeValueMemberS{Value: ticket}})
+	return err
+}
+
+func (d dynamo) reserve(ctx context.Context, id, start, ticket string, latest, stale, now int64) (*activity, error) {
+	got, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:        aws.String(d.table),
+		Key:              map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression: aws.String("REMOVE queued SET sending = :ticket, sending_at = :now"),
+		ConditionExpression: aws.String("#start = :start AND ended = :no AND queued = :ticket" +
+			" AND (attribute_not_exists(sending) OR sending = :none OR sending_at <= :stale)" +
+			" AND (attribute_not_exists(#put) OR #put <= :latest) AND started <= :started" +
+			" AND (attribute_not_exists(asked) OR asked = :none OR (attribute_exists(answered) AND answered <> :none))"),
+		ExpressionAttributeNames: map[string]string{"#start": "start", "#put": "put"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":ticket": &types.AttributeValueMemberS{Value: ticket}, ":start": &types.AttributeValueMemberS{Value: start},
+			":no": &types.AttributeValueMemberBOOL{Value: false}, ":none": &types.AttributeValueMemberS{Value: ""},
+			":stale": number(stale), ":latest": number(latest), ":started": number(latest / 1000), ":now": number(now),
+		},
+		ReturnValues: types.ReturnValueAllNew,
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var a activity
+	if err := attributevalue.UnmarshalMap(got.Attributes, &a); err != nil {
+		return nil, fmt.Errorf("%s did not read back as taken: %w", id, err)
+	}
+	return &a, nil
+}
+
+func (d dynamo) unput(ctx context.Context, id, ticket string) error {
+	_, err := d.update(ctx, id, "REMOVE sending", "sending = :ticket", nil,
+		map[string]types.AttributeValue{":ticket": &types.AttributeValueMemberS{Value: ticket}})
+	return err
+}
+
+func (d dynamo) fed(ctx context.Context, id, start, ticket, name string, state json.RawMessage, at int64) (bool, error) {
+	return d.update(ctx, id, "SET #state = :state, #put = :at, fed = :name REMOVE sending", "#start = :start AND ended = :no AND sending = :ticket",
+		map[string]string{"#start": "start", "#state": "state", "#put": "put"},
+		map[string]types.AttributeValue{
+			":state": &types.AttributeValueMemberB{Value: state}, ":at": number(at), ":start": &types.AttributeValueMemberS{Value: start},
+			":no": &types.AttributeValueMemberBOOL{Value: false}, ":ticket": &types.AttributeValueMemberS{Value: ticket},
+			":name": &types.AttributeValueMemberS{Value: name},
+		})
+}
+
+// 「[Opus 5.5] is is the condition that the string attribute name holds said, "" being none.」
+func is(name, key, said string, values map[string]types.AttributeValue) string {
+	values[key] = &types.AttributeValueMemberS{Value: said}
+	if said == "" {
+		return "(attribute_not_exists(" + name + ") OR " + name + " = " + key + ")"
+	}
+	return name + " = " + key
+}
+
+func (d dynamo) reserveAsk(ctx context.Context, id, start, ticket, of string, read *activity, latest, stale, now int64) (*activity, error) {
+	values := map[string]types.AttributeValue{
+		":ticket": &types.AttributeValueMemberS{Value: ticket}, ":start": &types.AttributeValueMemberS{Value: start},
+		":no": &types.AttributeValueMemberBOOL{Value: false}, ":none": &types.AttributeValueMemberS{Value: ""},
+		":of":    &types.AttributeValueMemberS{Value: of},
+		":stale": number(stale), ":latest": number(latest), ":started": number(latest / 1000), ":now": number(now),
+	}
+	got, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:        aws.String(d.table),
+		Key:              map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression: aws.String("SET sending = :ticket, sending_at = :now"),
+		ConditionExpression: aws.String("#start = :start AND ended = :no AND fed = :of AND fed <> :none" +
+			" AND (attribute_not_exists(queued) OR queued = :none)" +
+			" AND (attribute_not_exists(sending) OR sending = :none OR sending_at <= :stale)" +
+			" AND (attribute_not_exists(#put) OR #put <= :latest) AND started <= :started" +
+			" AND " + is("asked", ":asked", read.Asked, values) + " AND " + is("answered", ":answered", read.Answered, values)),
+		ExpressionAttributeNames:  map[string]string{"#start": "start", "#put": "put"},
+		ExpressionAttributeValues: values,
+		ReturnValues:              types.ReturnValueAllNew,
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var a activity
+	if err := attributevalue.UnmarshalMap(got.Attributes, &a); err != nil {
+		return nil, fmt.Errorf("%s did not read back as taken: %w", id, err)
+	}
+	return &a, nil
+}
+
+func (d dynamo) asked(ctx context.Context, id, start, ticket, proposal string, state json.RawMessage, at int64, followUp bool) (bool, error) {
+	more := int64(0)
+	if followUp {
+		more = 1
+	}
+	return d.update(ctx, id,
+		"SET #state = :state, #put = :at, asked = :proposal, asked_at = :at, answered = :none, fed = :none, followups = if_not_exists(followups, :zero) + :more REMOVE sending",
+		"#start = :start AND ended = :no AND sending = :ticket",
+		map[string]string{"#start": "start", "#state": "state", "#put": "put"},
+		map[string]types.AttributeValue{
+			":state": &types.AttributeValueMemberB{Value: state}, ":at": number(at), ":start": &types.AttributeValueMemberS{Value: start},
+			":no": &types.AttributeValueMemberBOOL{Value: false}, ":ticket": &types.AttributeValueMemberS{Value: ticket},
+			":proposal": &types.AttributeValueMemberS{Value: proposal}, ":none": &types.AttributeValueMemberS{Value: ""},
+			":zero": number(0), ":more": number(more),
+		})
 }

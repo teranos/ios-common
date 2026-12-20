@@ -27,7 +27,7 @@ import (
 )
 
 // 「[Opus 5.5] A call is either a caller's, through the function URL, or the schedule's, once a minute, to end what is past」
-// 「[Opus 5.5] its hours. Each is done in one pass and returns: nothing here waits.」
+// 「[Opus 5.5] its hours. A feed waits its turn, and an End a feed on its way; nothing else here waits.」
 func (s *service) invoked() func(context.Context, json.RawMessage) (any, error) {
 	serve := lambdaurl.Wrap(s.calls())
 	return func(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -163,6 +163,17 @@ func atLeastOne(name string) int {
 	return n
 }
 
+func pause(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
 func main() {
 	ctx := context.Background()
 	cfg, err := config.LoadDefaultConfig(ctx)
@@ -194,11 +205,13 @@ func main() {
 		log.Fatal(err)
 	}
 	s := &service{
-		rules:   rules{MaxHours: atLeastOne("MAX_HOURS"), MaxActive: atLeastOne("MAX_ACTIVE"), MaxUrgentPerHour: atLeastOne("MAX_URGENT_PER_HOUR")},
+		rules: rules{MaxHours: atLeastOne("MAX_HOURS"), MaxActive: atLeastOne("MAX_ACTIVE"), MaxUrgentPerHour: atLeastOne("MAX_URGENT_PER_HOUR"),
+			FeedEvery: time.Duration(atLeastOne("FEED_SECONDS")) * time.Second, MaxFollowUps: atLeastOne("MAX_FOLLOW_UPS")},
 		store:   store,
 		callers: strings.Split(need("CALLERS"), ","),
 		apple:   apple,
 		now:     time.Now,
+		wait:    pause,
 	}
 	lambda.Start(s.invoked())
 }
