@@ -170,6 +170,7 @@ grep -q -F "rows=3 shows=1" seen/shade-log.txt
 
 # "ok, this one is _locked in_ as another possible configuration of the island."
 # 「[Opus 5.5] Just text, locked, kept in seen/lock-text.png beside the picture locked in.」
+uninstalled
 xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
   -only-testing:IslandDrawLock/Lock/testTheTextIsDrawnLocked \
   -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/text.txt 2>&1 &
@@ -185,6 +186,7 @@ xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsy
 grep -q -F "DRAW text started" seen/text-log.txt
 
 # 「[Opus 5.5] A Choice, locked, kept in seen/lock-choice.png beside the picture locked in.」
+uninstalled
 xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
   -only-testing:IslandDrawLock/Lock/testTheChoiceIsDrawnLocked \
   -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/choice.txt 2>&1 &
@@ -197,6 +199,9 @@ grep -q -F "testTheChoiceIsDrawnLocked]' started" seen/choice.txt
 wait "$TESTING"
 cp /tmp/island-locked/lock-choice.png seen/
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/choice-log.txt
+# 「[Opus 5.5] Run 50682262397: the Choice's app logged the start without "choice", and no process log covered it.」
+xcrun simctl spawn "$UDID" log show --last 3m --style compact \
+  --predicate 'process == "IslandDraw" OR process == "IslandWidget" OR eventMessage CONTAINS "islanddraw"' > seen/choice-process.txt
 grep -q -F "DRAW choice started" seen/choice-log.txt
 
 # "This version I accept."
