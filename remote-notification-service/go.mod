@@ -9,7 +9,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v1.21.32
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.76.2
 	github.com/aws/aws-sdk-go-v2/service/ssm v1.86.2
-	github.com/teranos/sacred-error v0.0.0-20261220072128-9f80d5ce1a87
+	github.com/teranos/sacred-error v0.0.0-20261220092318-4611e0d94569
 )
 
 require (
