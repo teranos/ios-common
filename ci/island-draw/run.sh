@@ -12,6 +12,12 @@ xcodebuild build -project IslandDraw.xcodeproj -scheme IslandDraw -configuration
 APP=dd/Build/Products/Release-iphonesimulator/IslandDraw.app
 
 xcrun simctl install "$UDID" "$APP"
+mkdir -p seen
+# 「[Opus 5.5] The screen recorded whole, from the app's launch until the lock test is done, in seen/drawing.mp4:」
+# 「[Opus 5.5] a screenshot taken before the Simulator drew, or a launch it refused, is seen as it happened.」
+xcrun simctl io "$UDID" recordVideo --codec=h264 --force seen/drawing.mp4 > seen/drawing.txt 2>&1 &
+RECORDING=$!
+sleep 2
 xcrun simctl launch "$UDID" nl.sbvh.islanddraw.app
 sleep 10
 # In the background, what stands is drawn on the island and the lock screen.
@@ -44,7 +50,14 @@ grep -q -F "testTheIslandIsDrawnLocked]' started" seen/lock.txt
 # 「[Opus 5.5] Started, sent home, locked and allowed: about thirty seconds of the test's own.」
 sleep 40
 xcrun simctl io "$UDID" screenshot seen/lock.png
-wait "$TESTING"
+tested=0
+wait "$TESTING" || tested=$?
+kill -INT "$RECORDING"
+wait "$RECORDING" || true
+# 「[Opus 5.5] What the Simulator said of the app while the lock test ran, kept before a failed test stops this.」
+xcrun simctl spawn "$UDID" log show --last 10m --style compact \
+  --predicate 'process == "IslandDraw" OR process == "IslandWidget" OR eventMessage CONTAINS "islanddraw"' > seen/lock-process.txt
+[ "$tested" -eq 0 ] || { echo "the lock test ended $tested (seen/lock.txt, seen/lock-process.txt, seen/drawing.mp4)"; exit "$tested"; }
 
 grep -q -F "DRAW started" seen/log.txt
 grep -q -F "DRAW standing=1 states=active says=2 wait" seen/log.txt
