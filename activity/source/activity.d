@@ -48,9 +48,9 @@ int run(string[] args)
     switch (args[1])
     {
     case "start":
-        return args.length != 3 ? refused("start", "nothing was started", "activity start takes one word, less than 8 characters") : start(name, args[2]);
+        return args.length != 3 ? refused("start", "nothing was started", "activity start takes one word, less than 8 characters") : start(name, args[2], startAt(environment.get("HOME", ""), session));
     case "end":
-        return args.length != 2 ? refused("end", "nothing was ended", "activity end takes nothing more") : end(name);
+        return args.length != 2 ? refused("end", "nothing was ended", "activity end takes nothing more") : end(name, startAt(environment.get("HOME", ""), session));
     default:
         return usage();
     }
@@ -151,33 +151,69 @@ StartRequest starting(string name, string word, string phone, long now)
     return asked;
 }
 
-int start(string name, string word)
+int start(string name, string word, string at)
 {
     import std.datetime.systime : Clock;
+    import std.file : FileException, write;
 
     StartResponse said;
     if (const failed = call("Start", starting(name, word, environment.get("ACTIVITY_PHONE", phoneDefault), Clock.currTime.toUnixTime), said))
         return failed;
     writeln(said.toJSONValue.toString);
+    try
+        write(at, said.start);
+    catch (FileException e)
+        return refused("start", name ~ " was started, and its start was not kept for its end", at ~ " was not written: " ~ e.msg);
     return 0;
+}
+
+/// 「[Opus 5.5] Where the session keeps the start its activity was given: its end ends that start, and no other」
+/// 「[Opus 5.5] started under the name since.」
+string startAt(string home, string session)
+{
+    import std.path : buildPath;
+
+    return buildPath(home, ".qntx", "sessions", session, "start");
+}
+
+/// 「[Opus 5.5] The start kept at at, or none where none is kept. False, with why, where one is there and is not read.」
+bool keptStart(string at, out string start, out string why)
+{
+    import std.file : exists, FileException, readText;
+    import std.string : strip;
+    import std.utf : UTFException;
+
+    if (!at.exists)
+        return true;
+    try
+        start = readText(at).strip;
+    catch (FileException e)
+        return fail(why, at ~ " was not read: " ~ e.msg);
+    catch (UTFException e)
+        return fail(why, at ~ " is no text: " ~ e.msg);
+    return true;
 }
 
 /// 「[Opus 5.5] What an end asks of the service, at now in unix seconds: what it displays last is the agent's」
 /// 「[Opus 5.5] name, with no time left.」
-EndRequest ending(string name, long now)
+EndRequest ending(string name, long now, string start)
 {
     auto asked = new EndRequest;
     asked.activity = name;
     asked.a2ui = [new Struct(surface(name, "", now))];
+    asked.start = start;
     return asked;
 }
 
-int end(string name)
+int end(string name, string at)
 {
     import std.datetime.systime : Clock;
 
+    string start, why;
+    if (!keptStart(at, start, why))
+        return refused("end", "nothing was ended", why);
     EndResponse said;
-    if (const failed = call("End", ending(name, Clock.currTime.toUnixTime), said))
+    if (const failed = call("End", ending(name, Clock.currTime.toUnixTime, start), said))
         return failed;
     writeln(said.toJSONValue.toString);
     return 0;
@@ -292,14 +328,33 @@ unittest
 {
     import std.array : array;
 
-    auto asked = ending("Perf", 2000);
-    assert(asked.activity == "Perf" && asked.start.length == 0 && asked.unanswered.length == 0);
+    auto asked = ending("Perf", 2000, "did:key:z/Perf#0");
+    assert(asked.activity == "Perf" && asked.start == "did:key:z/Perf#0" && asked.unanswered.length == 0);
     auto displayed = asked.a2ui[0].toJSONValue;
     assert(displayed["createSurface"]["surfaceId"].str == "activity/Perf");
     assert(displayed["createSurface"]["metadata"]["due"].floating == 2000, "no time left");
     auto bytes = asked.toProtobuf.array;
     auto back = bytes.fromProtobuf!EndRequest;
-    assert(back.activity == "Perf" && back.a2ui[0].toJSONValue == displayed);
+    assert(back.activity == "Perf" && back.start == "did:key:z/Perf#0" && back.a2ui[0].toJSONValue == displayed);
+}
+
+// 「[Opus 5.5] The start a session's activity was given is the one its end names; none kept names none.」
+unittest
+{
+    import std.algorithm.searching : canFind;
+    import std.file : mkdirRecurse, rmdirRecurse, tempDir, write;
+    import std.path : buildPath;
+
+    const home = buildPath(tempDir, "activity-start");
+    mkdirRecurse(buildPath(home, ".qntx", "sessions", "ses-1"));
+    scope (exit)
+        rmdirRecurse(home);
+    string start, why;
+    assert(keptStart(startAt(home, "ses-1"), start, why) && start.length == 0, "none kept names none");
+    write(startAt(home, "ses-1"), "did:key:z/Perf#0");
+    assert(keptStart(startAt(home, "ses-1"), start, why) && start == "did:key:z/Perf#0");
+    mkdirRecurse(startAt(home, "ses-2"));
+    assert(!keptStart(startAt(home, "ses-2"), start, why) && why.canFind("was not read"), "one there and not read is said, not thrown");
 }
 
 unittest

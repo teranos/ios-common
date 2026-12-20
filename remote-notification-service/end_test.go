@@ -213,11 +213,11 @@ func TestOneCallersActivityIsNotAnotherCallersToEnd(t *testing.T) {
 	}
 }
 
-func (b breaks) over(ctx context.Context, id, start string, state json.RawMessage) (bool, error) {
+func (b breaks) over(ctx context.Context, id, start, token string, state json.RawMessage) (bool, error) {
 	if err := b.failing("over"); err != nil {
 		return false, err
 	}
-	return b.kept.over(ctx, id, start, state)
+	return b.kept.over(ctx, id, start, token, state)
 }
 
 // "if the service rejects, we need to see it as an error."
@@ -261,5 +261,124 @@ func TestAStartCutOffBeforeAppleTookItIsNeverStartedToEnd(t *testing.T) {
 	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_NEVER_STARTED)
 	if len(a.told) != 0 {
 		t.Fatalf("Apple was told %d times", len(a.told))
+	}
+}
+
+// 「[Opus 5.5] A token Apple says is gone ends the activity only while it is the activity's token still, and it」
+// 「[Opus 5.5] stays with what it displayed: the end Apple did not take is not kept as displayed.」
+func TestAGoneTokenEndsTheActivityOnlyWhileItIsItsTokenStill(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	started := going(t, s, calls, "garden")
+	id := caller + "/garden"
+	shown := string(k[id].State)
+	a.no = &refused{Status: http.StatusGone, Reason: "Unregistered", Gone: true}
+	a.seen = func() {
+		a.seen = nil
+		if said := s.hear(context.Background(), heard{Phone: "phone", Activity: started, Token: "its-next"}); said.Status != http.StatusOK {
+			t.Fatalf("the phone was answered %+v", said)
+		}
+	}
+	_, err := calls.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
+	if k[id].Ended || k[id].Token != "its-next" {
+		t.Fatalf("the token the phone said since was ended with the one gone: %+v", k[id])
+	}
+	_, err = calls.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
+	if !k[id].Ended || string(k[id].State) != shown {
+		t.Fatalf("kept %+v, and it displayed %s", k[id], shown)
+	}
+}
+
+// 「[Opus 5.5] An update read before the end, and kept after it, does not undo the end.」
+func TestAnUpdateAppleWasToldWhileTheActivityEndedDoesNotUndoTheEnd(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	id := caller + "/garden"
+	a.seen = func() {
+		a.seen = nil
+		if _, err := calls.End(context.Background(), ending(t, "garden")); err != nil {
+			t.Fatalf("it was not ended: %v", err)
+		}
+	}
+	said := s.ask(context.Background(), caller, update("garden"))
+	if said.Status != http.StatusConflict || said.APNsID == "" || !strings.Contains(said.Why, "ended or started anew") {
+		t.Fatalf("answered %+v", said)
+	}
+	if !k[id].Ended || !strings.Contains(string(k[id].State), "last") {
+		t.Fatalf("the update undid the end: %+v", k[id])
+	}
+}
+
+// 「[Opus 5.5] The minute ends the start it read, and not one started anew under the name while Apple was told.」
+func TestTheMinuteDoesNotEndAStartMadeAnewWhileItEnded(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	id := caller + "/garden"
+	clock.t = clock.t.Add(time.Duration(s.rules.MaxHours) * time.Hour)
+	a.seen = func() {
+		a.seen = nil
+		anew := *k[id]
+		anew.Start, anew.Started, anew.Token = "anew", clock.t.Unix(), ""
+		k[id] = &anew
+	}
+	if err := s.endOverdue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if k[id].Start != "anew" || k[id].Ended {
+		t.Fatalf("the start made anew was ended: %+v", k[id])
+	}
+}
+
+// 「[Fable 5.2] When Apple took it.」
+func TestAnEndSaysWhenAppleTookIt(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, a := serviceAt(clock)
+	calls, _ := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	asked := clock.t
+	a.seen = func() { clock.t = clock.t.Add(time.Second) }
+	ended, err := calls.End(context.Background(), ending(t, "garden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ended.GetAt().AsTime().Equal(asked.Add(time.Second)) {
+		t.Fatalf("Apple took it at %v, and the end says %v", asked.Add(time.Second), ended.GetAt().AsTime())
+	}
+}
+
+// 「[Opus 5.5] An end goes at priority 10 while the hour's are not spent, and at 5 once they are: it still goes.」
+func TestAnEndKeepsToTheHoursPriority(t *testing.T) {
+	for _, spent := range []bool{false, true} {
+		clock := &at{time.Unix(1_800_000_000, 0)}
+		s, k, a := serviceAt(clock)
+		calls, caller := calling(t, s, clock)
+		registered(t, s, "phone")
+		going(t, s, calls, "garden")
+		if spent {
+			for range s.rules.MaxUrgentPerHour {
+				k[caller+"/garden"].Urgent = append(k[caller+"/garden"].Urgent, clock.t.Unix())
+			}
+		}
+		if _, err := calls.End(context.Background(), ending(t, "garden")); err != nil {
+			t.Fatal(err)
+		}
+		want := 10
+		if spent {
+			want = 5
+		}
+		if got := a.told[len(a.told)-1].Priority; got != want {
+			t.Fatalf("spent %v: the end went at %d", spent, got)
+		}
 	}
 }

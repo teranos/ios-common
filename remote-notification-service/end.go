@@ -65,25 +65,40 @@ func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndRe
 		return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_AGAIN, "%s's phone has not said the activity's own token yet", name)))
 	}
 	t.Token = kept.Token
+	// 「[Opus 5.5] At priority 10 only while the hour's are not spent (rules, MaxUrgentPerHour), as every send」
+	// 「[Opus 5.5] here; past them the end goes at 5, and still goes.」
+	hourAgo := now.Add(-time.Hour).Unix()
+	urgent := 0
+	for _, at := range kept.Urgent {
+		if at > hourAgo {
+			urgent++
+		}
+	}
+	if urgent >= s.rules.MaxUrgentPerHour {
+		t.Priority = 5
+	}
 	if _, err := s.apple.send(ctx, t); err != nil {
 		var no *refused
 		if !errors.As(err, &no) {
 			return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_AGAIN, "%v", err)))
 		}
-		// 「[Opus 5.5] A token Apple says is gone is on no phone: the activity is over, and kept so.」
+		// 「[Opus 5.5] A token Apple says is gone is on no phone: the activity is over, and kept so, with what it」
+		// 「[Opus 5.5] displayed. Only while that is its token still: one the phone said since is not the one gone.」
 		if no.Gone {
-			if _, err := s.store.over(ctx, id, kept.Start, state); err != nil {
+			if _, err := s.store.over(ctx, id, kept.Start, kept.Token, nil); err != nil {
 				return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_APPLE_REFUSED, "%v, and it was not kept as over: %v", no, err)))
 			}
 		}
 		return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_APPLE_REFUSED, "%v", no)))
 	}
-	ended, err := s.store.over(ctx, id, kept.Start, state)
+	// 「[Fable 5.2] When Apple took it.」
+	took := s.now()
+	ended, err := s.store.over(ctx, id, kept.Start, "", state)
 	switch {
 	case err != nil:
 		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, name+" was ended, and not kept so", rnsv1.Reason_REASON_FAILED, "Apple took the end, and it was not kept: %v", err)))
 	case !ended:
 		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_STARTED_ANEW, "Apple took the end of the start before, and %s was started anew since", name)))
 	}
-	return &rnsv1.EndResponse{At: timestamppb.New(now)}, nil
+	return &rnsv1.EndResponse{At: timestamppb.New(took)}, nil
 }

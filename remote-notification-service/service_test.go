@@ -66,13 +66,24 @@ func (k kept) markSent(_ context.Context, id, start string) error {
 	return nil
 }
 
-func (k kept) over(_ context.Context, id, start string, state json.RawMessage) (bool, error) {
+func (k kept) over(_ context.Context, id, start, token string, state json.RawMessage) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Start != start {
+	if !ok || a.Start != start || (token != "" && a.Token != token) {
 		return false, nil
 	}
 	a.Ended = true
-	a.State = state
+	if state != nil {
+		a.State = state
+	}
+	return true, nil
+}
+
+func (k kept) keep(_ context.Context, a *activity) (bool, error) {
+	if was, ok := k[a.ID]; !ok || was.Start != a.Start || was.Ended {
+		return false, nil
+	}
+	copied := *a
+	k[a.ID] = &copied
 	return true, nil
 }
 

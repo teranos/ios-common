@@ -60,9 +60,13 @@ type store interface {
 	keepToken(ctx context.Context, id, phone, start, token string) (bool, error)
 	// 「[Opus 5.5] markSent sets only Sent of the activity id, and only while it is the start named start.」
 	markSent(ctx context.Context, id, start string) error
-	// 「[Opus 5.5] over sets the activity id ended, with state what it displays last, only while it is the start」
-	// 「[Opus 5.5] named start: it answers whether it was that start.」
-	over(ctx context.Context, id, start string, state json.RawMessage) (bool, error)
+	// 「[Opus 5.5] over sets the activity id ended only while it is the start named start, and, where token is」
+	// 「[Opus 5.5] given, only while that is its token still: it answers whether it was. Where state is given it」
+	// 「[Opus 5.5] is what it displays last; where none is, what it displayed stays.」
+	over(ctx context.Context, id, start, token string, state json.RawMessage) (bool, error)
+	// 「[Opus 5.5] keep writes a whole only while it is still the start a.Start and not ended: it answers whether it」
+	// 「[Opus 5.5] was. What was read before Apple was told is not written over an end or a start made meanwhile.」
+	keep(ctx context.Context, a *activity) (bool, error)
 }
 
 type sender interface {
@@ -151,6 +155,8 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		return refuse(http.StatusInternalServerError, "the activity was not read: %v", err)
 	}
 	lasts := time.Duration(s.rules.MaxHours) * time.Hour
+	// 「[Opus 5.5] read is the activity's token as it was kept when read: a gone token ends it only while it is that one.」
+	read := ""
 	if a.Event == eventStart {
 		// 「[Opus 5.5] A start Apple never took, and no phone gave a token for, is not going once untold has」
 		// 「[Opus 5.5] passed: whatever cut it off, its name is free again.」
@@ -191,6 +197,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		case now.Sub(time.Unix(kept.Started, 0)) >= lasts:
 			return refuse(http.StatusConflict, "%s is past its %d hours", a.Activity, s.rules.MaxHours)
 		}
+		read = kept.Token
 		if a.Token != "" {
 			kept.Token = a.Token
 		}
@@ -229,18 +236,22 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	sent, err := s.apple.send(ctx, t)
 	var no *refused
 	if errors.As(err, &no) {
+		why := err.Error()
 		if no.Gone || a.Event == eventStart {
-			kept.Ended = true
-			_ = s.store.put(ctx, kept)
+			if _, err := s.store.over(ctx, id, kept.Start, read, nil); err != nil {
+				why += fmt.Sprintf(", and it was not kept as over: %v", err)
+			}
 		}
-		return answer{Status: http.StatusBadGateway, Why: err.Error(), Apple: no}
+		return answer{Status: http.StatusBadGateway, Why: why, Apple: no}
 	}
 	if err != nil {
+		why := err.Error()
 		if a.Event == eventStart {
-			kept.Ended = true
-			_ = s.store.put(ctx, kept)
+			if _, err := s.store.over(ctx, id, start, "", nil); err != nil {
+				why += fmt.Sprintf(", and it was not kept as over: %v", err)
+			}
 		}
-		return refuse(http.StatusBadGateway, "%v", err)
+		return refuse(http.StatusBadGateway, "%s", why)
 	}
 	if a.Event == eventStart {
 		if err := s.store.markSent(ctx, id, start); err != nil {
@@ -250,8 +261,12 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	}
 	kept.State = a.State
 	kept.Ended = kept.Ended || a.Event == eventEnd
-	if err := s.store.put(ctx, kept); err != nil {
+	written, err := s.store.keep(ctx, kept)
+	switch {
+	case err != nil:
 		return answer{Status: http.StatusInternalServerError, APNsID: sent, Why: fmt.Sprintf("Apple took it, and the activity was not kept: %v", err)}
+	case !written:
+		return answer{Status: http.StatusConflict, APNsID: sent, Why: fmt.Sprintf("Apple took it, and it was not kept: %s was ended or started anew while Apple was told", a.Activity)}
 	}
 	return answer{Status: http.StatusOK, APNsID: sent}
 }
@@ -266,6 +281,7 @@ func (s *service) endOverdue(ctx context.Context) error {
 	}
 	var failed []error
 	for _, one := range over {
+		gone := ""
 		if one.Token != "" {
 			_, err := s.apple.send(ctx, told{Token: one.Token, Event: eventEnd, State: one.State, Dismissal: now.Unix(), Priority: 10})
 			var no *refused
@@ -273,9 +289,12 @@ func (s *service) endOverdue(ctx context.Context) error {
 				failed = append(failed, fmt.Errorf("%s was not ended: %w", one.ID, err))
 				continue
 			}
+			if err != nil {
+				gone = one.Token
+			}
 		}
-		one.Ended = true
-		if err := s.store.put(ctx, one); err != nil {
+		// 「[Opus 5.5] Kept over only while it is the start read: one started anew meanwhile is not this one's to end.」
+		if _, err := s.store.over(ctx, one.ID, one.Start, gone, nil); err != nil {
 			failed = append(failed, fmt.Errorf("%s was ended and not kept so: %w", one.ID, err))
 		}
 	}

@@ -128,15 +128,48 @@ func (d dynamo) markSent(ctx context.Context, id, start string) error {
 	return err
 }
 
-func (d dynamo) over(ctx context.Context, id, start string, state json.RawMessage) (bool, error) {
+func (d dynamo) over(ctx context.Context, id, start, token string, state json.RawMessage) (bool, error) {
+	set, condition := "SET ended = :yes", "#start = :start"
+	names := map[string]string{"#start": "start"}
+	values := map[string]types.AttributeValue{
+		":yes": &types.AttributeValueMemberBOOL{Value: true}, ":start": &types.AttributeValueMemberS{Value: start},
+	}
+	if state != nil {
+		set += ", #state = :state"
+		names["#state"] = "state"
+		values[":state"] = &types.AttributeValueMemberB{Value: state}
+	}
+	if token != "" {
+		condition += " AND #token = :token"
+		names["#token"] = "token"
+		values[":token"] = &types.AttributeValueMemberS{Value: token}
+	}
 	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:                aws.String(d.table),
-		Key:                      map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
-		UpdateExpression:         aws.String("SET ended = :yes, #state = :state"),
-		ConditionExpression:      aws.String("#start = :start"),
-		ExpressionAttributeNames: map[string]string{"#start": "start", "#state": "state"},
+		TableName:                 aws.String(d.table),
+		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:          aws.String(set),
+		ConditionExpression:       aws.String(condition),
+		ExpressionAttributeNames:  names,
+		ExpressionAttributeValues: values,
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (d dynamo) keep(ctx context.Context, a *activity) (bool, error) {
+	item, err := attributevalue.MarshalMap(a)
+	if err != nil {
+		return false, err
+	}
+	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(d.table), Item: item,
+		ConditionExpression:      aws.String("#start = :start AND ended = :no"),
+		ExpressionAttributeNames: map[string]string{"#start": "start"},
 		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":yes": &types.AttributeValueMemberBOOL{Value: true}, ":state": &types.AttributeValueMemberB{Value: state}, ":start": &types.AttributeValueMemberS{Value: start},
+			":start": &types.AttributeValueMemberS{Value: a.Start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
 		},
 	})
 	var not *types.ConditionalCheckFailedException
