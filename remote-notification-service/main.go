@@ -150,6 +150,33 @@ func atLeastOne(name string) int {
 	return n
 }
 
+// 「[Opus 5.5] rulesFrom reads every rule from what env says of it, or says the first that is not set as one.」
+func rulesFrom(env func(string) string) (rules, error) {
+	var r rules
+	var missing error
+	count := func(name string) int {
+		n, err := strconv.Atoi(env(name))
+		if (err != nil || n < 1) && missing == nil {
+			missing = fmt.Errorf("%s is %q, and it is a whole number from 1", name, env(name))
+		}
+		return n
+	}
+	long := func(name string) time.Duration {
+		d, err := time.ParseDuration(env(name))
+		if (err != nil || d <= 0) && missing == nil {
+			missing = fmt.Errorf("%s is %q, and it is a duration above 0, as 6s or 5m", name, env(name))
+		}
+		return d
+	}
+	r = rules{
+		MaxHours: count("MAX_HOURS"), MaxActive: count("MAX_ACTIVE"), MaxUrgentPerHour: count("MAX_URGENT_PER_HOUR"),
+		Between: long("BETWEEN"), QueueLives: long("QUEUE_LIVES"), QueuedAtMost: long("QUEUED_AT_MOST"),
+		FollowUps: count("FOLLOW_UPS"), Stays: long("STAYS"), Changes: count("CHANGES"),
+		Untold: long("UNTOLD"), Kept: long("KEPT"), PhoneKept: long("PHONE_KEPT"), Poll: long("POLL"),
+	}
+	return r, missing
+}
+
 // 「[Opus 5.5] lasting is the duration name is set to, as Go writes one: 6s, 5m, 8760h.」
 func lasting(name string) time.Duration {
 	d, err := time.ParseDuration(need(name))
@@ -170,15 +197,19 @@ func main() {
 		log.Fatalf("AWS's configuration was not loaded: %v", err)
 	}
 	store := dynamo{db: dynamodb.NewFromConfig(cfg), table: need("TABLE")}
+	// 「[Opus 5.5] The service and the phones' door keep the same rules, read once and whole: a press gives its five」
+	// 「[Opus 5.5] minutes by the same Stays an ask is paced by.」
+	ruled, err := rulesFrom(os.Getenv)
+	if err != nil {
+		log.Fatal(err)
+	}
 	// 「[Opus 5.5] The phone's door is this same program, started with the phones' secret: it hears phones, and sends nothing.」
 	if name := os.Getenv("PHONE_SECRET_PARAMETER"); name != "" {
 		secret, err := ssm.NewFromConfig(cfg).GetParameter(ctx, &ssm.GetParameterInput{Name: aws.String(name), WithDecryption: aws.Bool(true)})
 		if err != nil {
 			log.Fatalf("the phones' secret was not read: %v", err)
 		}
-		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value), rules: rules{
-			Changes: atLeastOne("CHANGES"), Untold: lasting("UNTOLD"), PhoneKept: lasting("PHONE_KEPT"), Poll: lasting("POLL"),
-		}}
+		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value), rules: ruled}
 		lambda.Start(s.handle)
 		return
 	}
@@ -196,12 +227,7 @@ func main() {
 		log.Fatal(err)
 	}
 	s := &service{
-		rules: rules{
-			MaxHours: atLeastOne("MAX_HOURS"), MaxActive: atLeastOne("MAX_ACTIVE"), MaxUrgentPerHour: atLeastOne("MAX_URGENT_PER_HOUR"),
-			Between: lasting("BETWEEN"), QueueLives: lasting("QUEUE_LIVES"), QueuedAtMost: lasting("QUEUED_AT_MOST"),
-			FollowUps: atLeastOne("FOLLOW_UPS"), Stays: lasting("STAYS"), Changes: atLeastOne("CHANGES"),
-			Untold: lasting("UNTOLD"), Kept: lasting("KEPT"), PhoneKept: lasting("PHONE_KEPT"), Poll: lasting("POLL"),
-		},
+		rules:   ruled,
 		store:   store,
 		callers: strings.Split(need("CALLERS"), ","),
 		apple:   apple,

@@ -110,16 +110,25 @@ resource "aws_iam_role_policy" "service" {
 # 「[Opus 5.5] What the service and the phones' door both run with: the table, where errors go, and the rules both keep.」
 locals {
   both = {
-    TABLE          = aws_dynamodb_table.activities.name
-    NAME           = var.name
-    ERRORS_NODE    = var.errors_node
-    SENTRY_DSN     = var.sentry_dsn
-    ERRORS_PER_DAY = var.errors_per_day
-    ERRORS_FLUSH   = var.errors_flush
-    CHANGES        = var.changes
-    UNTOLD         = var.untold
-    PHONE_KEPT     = var.phone_kept
-    POLL           = var.poll
+    TABLE               = aws_dynamodb_table.activities.name
+    NAME                = var.name
+    ERRORS_NODE         = var.errors_node
+    SENTRY_DSN          = var.sentry_dsn
+    ERRORS_PER_DAY      = var.errors_per_day
+    ERRORS_FLUSH        = var.errors_flush
+    CHANGES             = var.changes
+    UNTOLD              = var.untold
+    PHONE_KEPT          = var.phone_kept
+    POLL                = var.poll
+    MAX_HOURS           = var.max_hours
+    MAX_ACTIVE          = var.max_active
+    MAX_URGENT_PER_HOUR = var.max_urgent_per_hour
+    BETWEEN             = var.between
+    QUEUE_LIVES         = var.queue_lives
+    QUEUED_AT_MOST      = var.queued_at_most
+    FOLLOW_UPS          = var.follow_ups
+    STAYS               = var.stays
+    KEPT                = var.kept
   }
 }
 
@@ -136,21 +145,12 @@ resource "aws_lambda_function" "service" {
 
   environment {
     variables = merge(local.both, {
-      BUNDLE_ID           = var.bundle_id
-      APNS_HOST           = var.apns_host
-      KEY_PARAMETER       = var.key_parameter
-      KEY_ID              = var.key_id
-      TEAM_ID             = var.team_id
-      MAX_HOURS           = var.max_hours
-      MAX_ACTIVE          = var.max_active
-      MAX_URGENT_PER_HOUR = var.max_urgent_per_hour
-      CALLERS             = join(",", var.callers)
-      BETWEEN             = var.between
-      QUEUE_LIVES         = var.queue_lives
-      QUEUED_AT_MOST      = var.queued_at_most
-      FOLLOW_UPS          = var.follow_ups
-      STAYS               = var.stays
-      KEPT                = var.kept
+      BUNDLE_ID     = var.bundle_id
+      APNS_HOST     = var.apns_host
+      KEY_PARAMETER = var.key_parameter
+      KEY_ID        = var.key_id
+      TEAM_ID       = var.team_id
+      CALLERS       = join(",", var.callers)
     })
   }
 

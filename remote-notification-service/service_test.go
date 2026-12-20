@@ -1670,3 +1670,24 @@ func TestAPressWhileTheScheduleEndsItForItsHoursIsNotTaken(t *testing.T) {
 		t.Fatalf("the schedule said %v, the press during its end %+v: %+v", err, during, k["caller/garden"])
 	}
 }
+
+// 「[Opus 5.5] Every rule is read, and one not set stops the program saying which: no rule runs as 0.」
+func TestEveryRuleIsReadAndNoneIsLeftAtZero(t *testing.T) {
+	set := map[string]string{"MAX_HOURS": "5", "MAX_ACTIVE": "3", "MAX_URGENT_PER_HOUR": "12", "BETWEEN": "6s", "QUEUE_LIVES": "20s",
+		"QUEUED_AT_MOST": "8s", "FOLLOW_UPS": "6", "STAYS": "5m", "CHANGES": "20", "UNTOLD": "30s", "KEPT": "24h", "PHONE_KEPT": "8760h", "POLL": "200ms"}
+	got, err := rulesFrom(func(name string) string { return set[name] })
+	if err != nil || got != ruled(5, 3, 12) {
+		t.Fatalf("every rule set was read as %+v, %v", got, err)
+	}
+	for name := range set {
+		without := func(asked string) string {
+			if asked == name {
+				return ""
+			}
+			return set[asked]
+		}
+		if _, err := rulesFrom(without); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("without %s the rules were read, saying %v", name, err)
+		}
+	}
+}
