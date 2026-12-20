@@ -22,7 +22,7 @@
 | 3 | End | `activity end` ends it. | |
 | 4 | Feed | `activity feed` feeds it. The service keeps the 6 seconds and the queue of 1. | |
 | 5 | Ask | `activity ask` asks a proposal of the feed displayed, one at a time. | |
-| 6 | RegisterPhone, RegisterActivity | The island says its tokens through the contract, and what the phones' door refuses is with the node as well. | |
+| 6 | RegisterPhone, RegisterActivity | The island says its tokens through the contract, and what the phones' door refuses is with the node as well. A token that arrives for an activity already over ends it on the phone. | |
 | 7 | Press, Answer | The island's press is the answer, `activity ask` reads it, and the activity stays its 5 minutes. An end can be said only while it is unanswered. | |
 | 8 | The word | The island shows the start's word in its smallest state. | |
 | 9 | Nothing beside the contract | What callers and phones said before the contract is no longer answered. | |

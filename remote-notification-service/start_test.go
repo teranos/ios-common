@@ -405,3 +405,32 @@ func TestWhatTheServiceRefusesACallerIsWithTheNodeBeforeTheCallerIsAnswered(t *t
 		t.Fatalf("a pass that failed returned %v and the node was handed %v", err, shown)
 	}
 }
+
+// 「[Fable 5.2] unread reads no activity of the name, as a start does that read before another was kept.」
+type unread struct{ kept }
+
+func (u unread) get(ctx context.Context, id string) (*activity, error) {
+	if strings.HasPrefix(id, "phone:") {
+		return u.kept.get(ctx, id)
+	}
+	return nil, nil
+}
+
+// "only one activity at a time per agent session"
+func TestAStartSaidTheWayItWasBeforeNeverGoesOverOneTheContractKept(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	if _, err := calls.Start(context.Background(), starting(t, "garden", "garden")); err != nil {
+		t.Fatalf("it was refused: %v", err)
+	}
+	going := k[caller+"/garden"].Start
+	s.store = unread{k}
+	if said := s.ask(context.Background(), caller, start("garden")); said.Status != http.StatusConflict {
+		t.Fatalf("a start over one going was answered %+v", said)
+	}
+	if len(a.told) != 1 || k[caller+"/garden"].Start != going {
+		t.Fatalf("Apple was told %d times, and the start kept is %s where %s was going", len(a.told), k[caller+"/garden"].Start, going)
+	}
+}

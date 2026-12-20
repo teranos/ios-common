@@ -212,9 +212,15 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if a.Event == eventStart {
 		// 「[Opus 5.5] A start is kept before Apple is told: the phone may hand its token for it as soon as the」
 		// 「[Opus 5.5] activity is up, and finds its start. It is not written again after, so that token stays.」
+		// 「[Fable 5.2] Kept and found free in one step, as the contract's Start keeps one: a start said either way」
+		// 「[Fable 5.2] never goes over the other's.」
 		kept.State = a.State
-		if err := s.store.put(ctx, kept); err != nil {
+		began, err := s.store.begin(ctx, kept, now.Add(-untold).Unix())
+		switch {
+		case err != nil:
 			return refuse(http.StatusInternalServerError, "the start was not kept, and Apple was not told: %v", err)
+		case !began:
+			return refuse(http.StatusConflict, "%s is started already", a.Activity)
 		}
 	}
 	sent, err := s.apple.send(ctx, t)
@@ -257,6 +263,7 @@ func (s *service) endOverdue(ctx context.Context) error {
 	}
 	var failed []error
 	for _, one := range over {
+		// 「[Opus 5.5] One whose own token no phone has given yet cannot be reached, and is only marked over.」
 		if one.Token != "" {
 			_, err := s.apple.send(ctx, told{Token: one.Token, Event: eventEnd, State: one.State, Dismissal: now.Unix(), Priority: 10})
 			var no *refused

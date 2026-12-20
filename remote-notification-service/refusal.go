@@ -37,6 +37,8 @@ type unleft struct {
 
 // 「[Opus 5.5] reported hands an Error that went bad to the node and Sentry before the answer leaves, and writes it」
 // 「[Opus 5.5] whole to the log where it did not leave.」
+// 「[Fable 5.2] flush waits for the hand-over to the node, and for Sentry where the node did not take it」
+// 「[Fable 5.2] (sacred-error, Flush): once this returns the Lambda may be frozen.」
 func reported(made sacred.Error) {
 	why := ""
 	switch {

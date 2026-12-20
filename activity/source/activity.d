@@ -67,9 +67,10 @@ bool sessionName(string home, string session, out string name, out string why)
 {
     import std.algorithm : all;
     import std.ascii : isAlphaNum;
-    import std.file : exists, readText;
+    import std.file : exists, FileException, readText;
     import std.path : buildPath;
     import std.string : lineSplitter, strip;
+    import std.utf : UTFException;
 
     if (session.length == 0)
         return fail(why, "CLAUDE_CODE_SESSION_ID is not set, so this is no agent session's");
@@ -78,7 +79,15 @@ bool sessionName(string home, string session, out string name, out string why)
     const at = buildPath(home, ".qntx", "sessions", session, "name");
     if (!exists(at))
         return fail(why, at ~ " is not there: the session has no name yet, and ground name gives it one");
-    foreach (line; readText(at).lineSplitter)
+    string kept;
+    // 「[Fable 5.2] There and not read, or let go of between the look and the read: said as why, never thrown.」
+    try
+        kept = readText(at);
+    catch (FileException e)
+        return fail(why, at ~ " was not read: " ~ e.msg);
+    catch (UTFException e)
+        return fail(why, at ~ " is no text: " ~ e.msg);
+    foreach (line; kept.lineSplitter)
     {
         name = line.strip;
         break;
@@ -257,6 +266,7 @@ unittest
 
 unittest
 {
+    import std.algorithm.searching : canFind;
     import std.file : mkdirRecurse, rmdirRecurse, tempDir, write;
     import std.path : buildPath;
 
@@ -270,4 +280,6 @@ unittest
     assert(!sessionName(home, "ses-2", name, why), "a session with no name");
     assert(!sessionName(home, "", name, why), "no session");
     assert(!sessionName(home, "..", name, why), "two dots are no session's id");
+    mkdirRecurse(buildPath(home, ".qntx", "sessions", "ses-3", "name"));
+    assert(!sessionName(home, "ses-3", name, why) && why.canFind("was not read"), "a name that is there and is not read is said, not thrown");
 }
