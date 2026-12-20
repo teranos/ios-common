@@ -104,5 +104,24 @@
         }
       ];
     };
+    # "Designed for use by agents."
+    # 「[Fable 5.2] activity's messages are what buf generates from proto/rns, its tests pass and it builds, on its」
+    # 「[Fable 5.2] pinned compiler.」
+    activity = {
+      runs-on = "ubuntu-latest";
+      steps = [
+        { uses = "actions/checkout@v5"; }
+        { uses = "cachix/install-nix-action@v31"; }
+        {
+          working-directory = "activity";
+          run = ''
+            nix develop -c buf generate
+            git diff --exit-code -- .
+            test -z "$(git status --porcelain -- .)"
+            nix develop -c sh -c 'dub test && dub build'
+          '';
+        }
+      ];
+    };
   };
 }
