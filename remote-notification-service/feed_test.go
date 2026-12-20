@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -233,8 +235,11 @@ func TestAFeedIsRefusedWhatItIsNotGiven(t *testing.T) {
 	if _, err := calls.Start(context.Background(), starting(t, "garden", "garden")); err != nil {
 		t.Fatal(err)
 	}
+	waits := s.wait
+	runsOut(s, 40)
 	_, err = calls.Feed(context.Background(), feeding(t, "garden", "building"))
 	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN)
+	s.wait = waits
 	unnamed := feeding(t, "garden", "building")
 	unnamed.Name = ""
 	_, err = calls.Feed(context.Background(), unnamed)
@@ -243,5 +248,63 @@ func TestAFeedIsRefusedWhatItIsNotGiven(t *testing.T) {
 	refusedWith(t, err, connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID)
 	if len(a.told) != 1 {
 		t.Fatalf("Apple was told %d times", len(a.told))
+	}
+}
+
+// 「[Opus 5.5] Fed right after the start, before the phone said the activity's own token: the token comes in the」
+// 「[Opus 5.5] first feed's 6 seconds, and the feed waits for it.」
+func TestAFeedRightAfterTheStartWaitsForTheActivitysToken(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	started, err := calls.Start(context.Background(), starting(t, "garden", "garden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	waits := s.wait
+	s.wait = func(ctx context.Context, d time.Duration) error {
+		if clock.t.After(time.Unix(1_800_000_002, 0)) && k[caller+"/garden"].Token == "" {
+			if said := s.hear(ctx, heard{Phone: "phone", Activity: started.GetStart(), Token: "its-own"}); said.Status != http.StatusOK {
+				t.Fatalf("the phone was answered %+v", said)
+			}
+		}
+		return waits(ctx, d)
+	}
+	var told time.Time
+	a.seen = func() { told = clock.t }
+	if _, err := calls.Feed(context.Background(), feeding(t, "garden", "building")); err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Unix(1_800_000_006, 0); told != want || a.told[len(a.told)-1].Token != "its-own" {
+		t.Fatalf("Apple was told at %s, with %+v", told, a.told[len(a.told)-1])
+	}
+}
+
+// 「[Opus 5.5] A token never said within the call's time: the feed is refused as again, saying the token is why.」
+func TestAFeedWhoseTokenNeverCameSaysSo(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, _ := serviceAt(clock)
+	calls, _ := calling(t, s, clock)
+	registered(t, s, "phone")
+	if _, err := calls.Start(context.Background(), starting(t, "garden", "garden")); err != nil {
+		t.Fatal(err)
+	}
+	runsOut(s, 40)
+	_, err := calls.Feed(context.Background(), feeding(t, "garden", "building"))
+	made := refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN)
+	if whole, _ := json.Marshal(made); !strings.Contains(string(whole), "has not said the activity's own token yet, and the call's time ran out waiting for it") {
+		t.Fatalf("refused %s", whole)
+	}
+}
+
+// 「[Opus 5.5] runsOut ends the call's time on the service's side after waits waits, as the Lambda's timeout would.」
+func runsOut(s *service, waits int) {
+	wait, n := s.wait, 0
+	s.wait = func(ctx context.Context, d time.Duration) error {
+		if n++; n > waits {
+			return context.DeadlineExceeded
+		}
+		return wait(ctx, d)
 	}
 }

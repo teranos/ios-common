@@ -51,7 +51,7 @@ func (s *service) Ask(ctx context.Context, said *rnsv1.AskRequest) (*rnsv1.AskRe
 	if err != nil {
 		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "the activity was not read: %v", err)))
 	}
-	if no := s.standing(name, id, "", kept, s.now()); no != nil {
+	if no := s.standing(name, id, "", kept, s.now()); no != nil && !tokenSoon(no, kept) {
 		return nil, refusal(no.code, origin.Make(not(surface, title, no.reason, "%s", no.why)))
 	}
 	start := kept.Start
@@ -124,7 +124,9 @@ func (s *service) askTurn(ctx context.Context, name, id, start, ticket, proposal
 		case a != nil && a.Start != start:
 			return nil, nil, because(connect.CodeNotFound, rnsv1.Reason_REASON_STARTED_ANEW, "%s was started anew while the proposal waited", name)
 		}
-		if no := s.standing(name, id, "", a, now); no != nil {
+		no := s.standing(name, id, "", a, now)
+		token := tokenSoon(no, a)
+		if no != nil && !token {
 			return nil, nil, no
 		}
 		pause := looks
@@ -138,7 +140,7 @@ func (s *service) askTurn(ctx context.Context, name, id, start, ticket, proposal
 		case a.Asked != "" && a.FollowUps >= s.rules.MaxFollowUps:
 			return nil, nil, because(connect.CodeResourceExhausted, rnsv1.Reason_REASON_FOLLOWED_UP, "%s was followed up %d times, and %d is the most", name, a.FollowUps, s.rules.MaxFollowUps)
 		// 「[Fable 5.2] A feed waiting or on its way is displayed first, and the ask waits for it.」
-		case a.Queued != "" || onItsWay:
+		case token || a.Queued != "" || onItsWay:
 		case a.Fed == "":
 			return nil, nil, because(connect.CodeFailedPrecondition, rnsv1.Reason_REASON_NO_FEED, "no feed of %s was displayed since the last proposal", name)
 		case a.Fed != of:
@@ -155,6 +157,9 @@ func (s *service) askTurn(ctx context.Context, name, id, start, ticket, proposal
 			pause = due.Sub(now)
 		}
 		if err := s.wait(ctx, pause); err != nil {
+			if token {
+				return nil, nil, because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "%s, and the call's time ran out waiting for it: %v", no.why, err)
+			}
 			return nil, nil, because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "the call's time ran out while the proposal waited its turn: %v", err)
 		}
 	}

@@ -54,6 +54,12 @@ func (s *service) standing(name, id, named string, kept *activity, now time.Time
 	return nil
 }
 
+// 「[Opus 5.5] tokenSoon is whether all no says is that the phone has not said the activity's own token yet:」
+// 「[Opus 5.5] the first feed waits its 6 seconds, and the token comes in them, so a feed or an ask waits for it.」
+func tokenSoon(no *why, a *activity) bool {
+	return no != nil && no.reason == rnsv1.Reason_REASON_AGAIN && a != nil && a.Token == ""
+}
+
 // 「[Opus 5.5] priority is 10 while the hour's are not spent (rules, MaxUrgentPerHour), as every send here, its」
 // 「[Opus 5.5] send at 10 kept before Apple is told, in one step with the sends a was read with; past them, or where」
 // 「[Opus 5.5] another took the hour's last one meanwhile, it is 5, and the send still goes.」
@@ -142,7 +148,7 @@ func (s *service) Feed(ctx context.Context, said *rnsv1.FeedRequest) (*rnsv1.Fee
 	if err != nil {
 		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "the activity was not read: %v", err)))
 	}
-	if no := s.standing(name, id, "", kept, s.now()); no != nil {
+	if no := s.standing(name, id, "", kept, s.now()); no != nil && !tokenSoon(no, kept) {
 		return nil, refusal(no.code, origin.Make(not(surface, title, no.reason, "%s", no.why)))
 	}
 	if kept.Asked != "" && kept.Answered == "" {
@@ -228,7 +234,9 @@ func (s *service) turn(ctx context.Context, name, id, start, ticket string) (*ac
 		case a != nil && a.Start != start:
 			return nil, because(connect.CodeNotFound, rnsv1.Reason_REASON_STARTED_ANEW, "%s was started anew while the feed waited", name)
 		}
-		if no := s.standing(name, id, "", a, now); no != nil {
+		no := s.standing(name, id, "", a, now)
+		token := tokenSoon(no, a)
+		if no != nil && !token {
 			return nil, no
 		}
 		// 「[Opus 5.5] A feed displays in place of what it displayed: while a proposal waits for its answer, it would」
@@ -242,7 +250,7 @@ func (s *service) turn(ctx context.Context, name, id, start, ticket string) (*ac
 		pause := looks
 		onItsWay := a.Sending != "" && a.SendingAt > now.Add(-onItsWayAtMost).UnixMilli()
 		due := time.UnixMilli(max(a.Put, a.Started*1000)).Add(s.rules.FeedEvery)
-		if !onItsWay && !now.Before(due) {
+		if !token && !onItsWay && !now.Before(due) {
 			latest := now.Add(-s.rules.FeedEvery).UnixMilli()
 			taken, err := s.store.reserve(ctx, id, start, ticket, latest, now.Add(-onItsWayAtMost).UnixMilli(), now.UnixMilli())
 			switch {
@@ -251,10 +259,13 @@ func (s *service) turn(ctx context.Context, name, id, start, ticket string) (*ac
 			case taken != nil:
 				return taken, nil
 			}
-		} else if !onItsWay && due.Sub(now) < pause {
+		} else if !token && !onItsWay && due.Sub(now) < pause {
 			pause = due.Sub(now)
 		}
 		if err := s.wait(ctx, pause); err != nil {
+			if token {
+				return nil, because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "%s, and the call's time ran out waiting for it: %v", no.why, err)
+			}
 			return nil, because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "the call's time ran out while the feed waited its turn: %v", err)
 		}
 	}
