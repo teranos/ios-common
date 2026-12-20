@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -25,6 +24,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	rnsv1 "github.com/teranos/ios-common/rns/v1"
 	"github.com/teranos/ios-common/rns/v1/rnsv1connect"
+	sacred "github.com/teranos/sacred-error"
 )
 
 // 「[Opus 5.5] A call is either a caller's, through the function URL, or the schedule's, once a minute, to end what is past」
@@ -42,17 +42,20 @@ func (s *service) one(ctx context.Context, raw json.RawMessage, serve func(conte
 		End            string          `json:"end"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
-		return nil, fmt.Errorf("what invoked this is no JSON object: %w", err)
+		return nil, failed(origin.Make(not("invoked", "what invoked the service was not done", rnsv1.Reason_REASON_FAILED, "what invoked this is no JSON object: %v", err)))
 	}
 	if in.RequestContext == nil {
 		if in.End != "overdue" {
-			return nil, fmt.Errorf("a call is a caller's or the schedule's, and this is neither")
+			return nil, failed(origin.Make(not("invoked", "what invoked the service was not done", rnsv1.Reason_REASON_FAILED, "a call is a caller's or the schedule's, and this is neither")))
 		}
-		return nil, s.endOverdue(ctx)
+		if err := s.endOverdue(ctx); err != nil {
+			return nil, failed(origin.Make(not("schedule", "what is past its time was not all ended", rnsv1.Reason_REASON_FAILED, "%v", err)))
+		}
+		return nil, nil
 	}
 	var request events.LambdaFunctionURLRequest
 	if err := json.Unmarshal(raw, &request); err != nil {
-		return nil, fmt.Errorf("the function URL's request did not read: %w", err)
+		return nil, failed(origin.Make(not("invoked", "what invoked the service was not done", rnsv1.Reason_REASON_FAILED, "the function URL's request did not read: %v", err)))
 	}
 	return serve(ctx, &request)
 }
@@ -153,6 +156,15 @@ func need(name string) string {
 	return v
 }
 
+// 「[Opus 5.5] lasting is the duration name is set to, as Go writes one: 6s, 5m, 8760h.」
+func lasting(name string) time.Duration {
+	d, err := time.ParseDuration(need(name))
+	if err != nil || d <= 0 {
+		log.Fatalf("%s is %q, and it is a duration above 0, as 6s or 5m", name, os.Getenv(name))
+	}
+	return d
+}
+
 func atLeastOne(name string) int {
 	n, err := strconv.Atoi(need(name))
 	if err != nil || n < 1 {
@@ -177,6 +189,11 @@ func main() {
 		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value)}
 		lambda.Start(s.door)
 		return
+	}
+	// 「[Fable 5.2] Before anything is asked of it, the service knows where its errors go: the node first, Sentry behind it.」
+	flushed = lasting("ERRORS_FLUSH")
+	if err := sacred.Report(sacred.Reporting{Node: need("ERRORS_NODE"), DSN: need("SENTRY_DSN"), ServerName: need("NAME"), PerDay: atLeastOne("ERRORS_PER_DAY")}); err != nil {
+		log.Fatalf("errors would not reach anyone: %v", err)
 	}
 	// 「[Opus 5.5] The key is read once, when this instance starts: each read is a decryption.」
 	key, err := ssm.NewFromConfig(cfg).GetParameter(ctx, &ssm.GetParameterInput{Name: aws.String(need("KEY_PARAMETER")), WithDecryption: aws.Bool(true)})

@@ -130,6 +130,11 @@ resource "aws_lambda_function" "service" {
       MAX_ACTIVE          = var.max_active
       MAX_URGENT_PER_HOUR = var.max_urgent_per_hour
       CALLERS             = join(",", var.callers)
+      NAME                = var.name
+      ERRORS_NODE         = var.errors_node
+      SENTRY_DSN          = var.sentry_dsn
+      ERRORS_PER_DAY      = var.errors_per_day
+      ERRORS_FLUSH        = var.errors_flush
     }
   }
 

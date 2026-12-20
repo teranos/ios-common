@@ -8,8 +8,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -148,7 +150,8 @@ func TestAStartPutsALiveActivityOnThePhone(t *testing.T) {
 	if told.Token != "push-to-start" || told.Event != eventStart || told.Type != "WaitsAttributes" || attributes["activity"] != started.GetStart() || attributes["word"] != "garden" {
 		t.Fatalf("Apple was told %+v with %v", told, attributes)
 	}
-	if told.Title != "garden is building" || string(told.State) != `{"a2ui":[{"createSurface":{"surfaceId":"main"}}]}` {
+	// "oh, right, name of agent does go in 1B"
+	if told.Title != "garden is building" || string(told.State) != `{"a2ui":[{"createSurface":{"surfaceId":"main"}}],"head":["garden"]}` {
 		t.Fatalf("Apple was told %q to display %s", told.Title, told.State)
 	}
 }
@@ -339,5 +342,66 @@ func TestTheFunctionURLReachesTheContract(t *testing.T) {
 	clock.t = clock.t.Add(6 * time.Hour)
 	if _, err := invoked.Invoke(context.Background(), []byte(`{"end":"overdue"}`)); err != nil || !k[did+"/garden"].Ended {
 		t.Fatalf("the schedule's call: %v, kept %+v", err, k[did+"/garden"])
+	}
+}
+
+// "if the service rejects, we need to see it as an error. it means the caller is wrong in a sense, it could be the caller spamming."
+func TestWhatTheServiceRefusesACallerIsWithTheNodeBeforeTheCallerIsAnswered(t *testing.T) {
+	var written bytes.Buffer
+	log.SetOutput(&written)
+	defer log.SetOutput(os.Stderr)
+	defer func() { show, flush = sacred.Shown, sacred.Flush }()
+	var shown []sacred.Error
+	left := true
+	show = func(made sacred.Error, _ error) bool { shown = append(shown, made); return true }
+	flush = func(time.Duration) bool { return left }
+
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, _ := serviceAt(clock)
+	calls, _ := calling(t, s, clock)
+	registered(t, s, "phone")
+	if _, err := calls.Start(context.Background(), starting(t, "garden", "garden")); err != nil {
+		t.Fatalf("it was refused: %v", err)
+	}
+	if len(shown) != 0 {
+		t.Fatalf("a start that was done was reported: %v", shown)
+	}
+	_, err := calls.Start(context.Background(), starting(t, "garden", "garden"))
+	made := refusedWith(t, err, connect.CodeAlreadyExists, rnsv1.Reason_REASON_NAME_TAKEN)
+	if len(shown) != 1 || shown[0].ID() != made.ID() || made.Severity() != sacred.Err {
+		t.Fatalf("the caller was answered %s at %v, and the node was handed %v", made.ID(), made.Severity(), shown)
+	}
+
+	// 「[Fable 5.2] One that did not leave in its time is written whole where the requests are.」
+	left = false
+	written.Reset()
+	_, err = calls.Start(context.Background(), starting(t, "garden", "garden"))
+	made = refusedWith(t, err, connect.CodeAlreadyExists, rnsv1.Reason_REASON_NAME_TAKEN)
+	var line unleft
+	for _, said := range strings.Split(written.String(), "\n") {
+		if at := strings.Index(said, `{"at"`); at >= 0 {
+			if err := json.Unmarshal([]byte(said[at:]), &line); err != nil {
+				t.Fatalf("the line is not one Error: %v: %s", err, said)
+			}
+		}
+	}
+	if line.Error.ID() != made.ID() || !strings.Contains(line.Why, "ERRORS_FLUSH") {
+		t.Fatalf("an Error that had not left was written %+v", line)
+	}
+
+	// 「[Fable 5.2] A call nobody signed is nobody's: it is answered, and the node is not handed it.」
+	shown = nil
+	served := httptest.NewServer(s.calls())
+	defer served.Close()
+	unsigned := rnsv1connect.NewActivityServiceClient(connect.NewClient(connecthttp.NewTransport(http.DefaultClient, served.URL, connecthttp.WithProtoJSON())))
+	_, err = unsigned.Start(context.Background(), starting(t, "garden", "garden"))
+	refusedWith(t, err, connect.CodeUnauthenticated, rnsv1.Reason_REASON_UNKNOWN)
+	if len(shown) != 0 {
+		t.Fatalf("a call nobody signed was handed to the node: %v", shown)
+	}
+
+	// 「[Fable 5.2] What the schedule's pass could not do has no caller to answer, and is with the node all the same.」
+	if _, err := s.one(context.Background(), json.RawMessage(`{"end":"soon"}`), nil); err == nil || len(shown) != 1 {
+		t.Fatalf("a pass that failed returned %v and the node was handed %v", err, shown)
 	}
 }

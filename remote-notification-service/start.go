@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect/v2"
 	rnsv1 "github.com/teranos/ios-common/rns/v1"
 	"github.com/teranos/ios-common/rns/v1/rnsv1connect"
+	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -24,6 +25,17 @@ const (
 )
 
 type callerKey struct{}
+
+// "oh, right, name of agent does go in 1B"
+// 「[Fable 5.2] displayed is what the island is told to display: the a2ui, and the activity's name in its slot」
+// 「[Fable 5.2] (island/shared/WaitsAttributes.swift, head).」
+func displayed(name string, a2ui []*structpb.Struct) ([]byte, error) {
+	messages := make([]map[string]any, 0, len(a2ui))
+	for _, message := range a2ui {
+		messages = append(messages, message.AsMap())
+	}
+	return json.Marshal(map[string]any{"a2ui": messages, "head": []string{name}})
+}
 
 // "when a start happens, perhaps you can give it one single word, less than 8 characters,"
 // "and the island shows it when its in the smallest state."
@@ -58,11 +70,7 @@ func (s *service) Start(ctx context.Context, said *rnsv1.StartRequest) (*rnsv1.S
 		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "the start was not named: %v", err)))
 	}
 	id, start := caller+"/"+name, hex.EncodeToString(nonce[:])
-	messages := make([]map[string]any, 0, len(said.GetA2Ui()))
-	for _, message := range said.GetA2Ui() {
-		messages = append(messages, message.AsMap())
-	}
-	state, err := json.Marshal(map[string]any{"a2ui": messages})
+	state, err := displayed(name, said.GetA2Ui())
 	if err != nil {
 		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "its a2ui did not marshal: %v", err)))
 	}

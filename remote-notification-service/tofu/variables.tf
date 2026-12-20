@@ -64,3 +64,27 @@ variable "write_capacity" {
   type    = number
   default = 5
 }
+
+# 「[Opus 5.5] Where the service's errors go: Q's node first, keeping every one, and this Sentry project when the node does」
+# 「[Opus 5.5] not take it.」
+variable "errors_node" {
+  type        = string
+  description = "The node's ix/sentry as a DSN, its key the name errors are kept under: https://<name>@<node>/ix/sentry/1."
+}
+
+variable "sentry_dsn" {
+  type        = string
+  description = "The service's own Sentry project, sent to when the node does not take an error."
+}
+
+variable "errors_per_day" {
+  type        = number
+  default     = 100
+  description = "The most errors sent to Sentry in one UTC day. The node is sent every one."
+}
+
+variable "errors_flush" {
+  type        = string
+  default     = "2s"
+  description = "How long an error may take to leave before the answer does."
+}
