@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -51,7 +52,9 @@ type invoked struct {
 func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 	if in.RequestContext == nil {
 		if in.End != "overdue" {
-			return nil, fmt.Errorf("a call is a caller's or the schedule's, and this is neither")
+			why := fmt.Sprintf("a call is a caller's or the schedule's, and this is neither: it ends %q", in.End)
+			failed("invoked", "a call was not done", why)
+			return nil, errors.New(why)
 		}
 		if err := s.endOverdue(ctx); err != nil {
 			failed("schedule", "what was past its time was not all ended", err.Error())
