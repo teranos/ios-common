@@ -36,6 +36,8 @@ const (
 	eventAnswer = "answer"
 	eventUpdate = "update"
 	eventEnd    = "end"
+	// 「[Opus 5.5] trust is no push: the caller vouches for the key a phone attested last.」
+	eventTrust = "trust"
 )
 
 type appleKey struct {

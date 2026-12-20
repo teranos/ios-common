@@ -67,6 +67,8 @@ int run(string[] args)
         return approval(session, name);
     case "end":
         return end(session, name);
+    case "trust":
+        return trust();
     default:
         return usage();
     }
@@ -74,7 +76,7 @@ int run(string[] args)
 
 int usage()
 {
-    refused("usage", "nothing was done", "activity start <word> | activity feed '{\"text\": \"...\"}' | activity approval | activity end");
+    refused("usage", "nothing was done", "activity start <word> | activity feed '{\"text\": \"...\"}' | activity approval | activity end | activity trust");
     return 2;
 }
 
@@ -529,6 +531,19 @@ bool pressedYes(JSONValue answer)
 /// 「[Opus 5.5] Ends what the service holds as this agent's activity, also when nothing of it was kept here: a」
 /// 「[Opus 5.5] start whose answer was lost on the way back is ended too. What the service holds as over, or」
 /// 「[Opus 5.5] never started, is let go of here, and what it said is printed.」
+// "make it so the system cannot lie"
+/// 「[Opus 5.5] Vouches for the key the phone attested last: from then on the service takes from the phone only what that」
+/// 「[Opus 5.5] key signed. The key's id is printed, as the service names it.」
+int trust()
+{
+    JSONValue asked = ["event": "trust", "phone": environment.get("ACTIVITY_PHONE", phoneDefault)];
+    JSONValue said;
+    if (const failed = send(asked, said))
+        return failed;
+    writeln(said.toString);
+    return 0;
+}
+
 int end(string session, string name)
 {
     import std.datetime.systime : Clock;

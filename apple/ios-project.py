@@ -111,7 +111,14 @@ def the_floor(lines):
             lines[at] = FLOOR_AT + str(FLOOR)
 
 
-def entitled(path, lines, push_asked):
+# 「[Opus 5.5] What names the service's phone door, each as ISLAND_SERVICE_<KEY>.」
+SERVICE_DOOR = ("url", "phone", "timeout")
+# "make it so the system cannot lie"
+# 「[Opus 5.5] The entitlement App Attest makes keys under, in the environment TestFlight and the App Store run in.」
+APP_ATTEST = "com.apple.developer.devicecheck.appattest-environment"
+
+
+def entitled(path, lines, push_asked, attest_asked):
     """The app says it takes notifications through Apple when its profile
     carries aps-environment: without it in the entitlements Apple gives the
     phone no push token, and codesign refuses an app that says it without the
@@ -123,6 +130,10 @@ def entitled(path, lines, push_asked):
         raise SystemExit(
             "IOS_MOBILE_PROVISION holds the profile " + repr(signed_with.get("Name")) + " and PROVISIONING_PROFILE "
             "names " + repr(PROFILE) + ": the project would be signed with a profile the build did not install")
+    if attest_asked and APP_ATTEST not in signed_with.get("Entitlements", {}):
+        raise SystemExit(
+            "the provisioning profile " + PROFILE + " does not carry App Attest, and the phone signs everything it says "
+            "at the service's door with a key App Attest makes: turn APP_ATTEST on in apple.json")
     if "aps-environment" not in signed_with.get("Entitlements", {}):
         if push_asked:
             raise SystemExit(
@@ -137,6 +148,8 @@ def entitled(path, lines, push_asked):
     with open(held_at, "rb") as held:
         entitlements = plistlib.load(held)
     entitlements["aps-environment"] = "production"
+    if attest_asked:
+        entitlements[APP_ATTEST] = "production"
     lines[at + 1:at + 1] = ["      properties:"] + [
         "        " + json.dumps(key) + ": " + json.dumps(value) for key, value in sorted(entitlements.items())]
     print("entitlements:", held_at, sorted(entitlements))
@@ -189,11 +202,18 @@ def the_island(path, lines, island):
             raise SystemExit("apple.json's island names no " + key + " (island/README.md)")
     of_the_app = {"IslandNode": node, "IslandSentry": sentry, "IslandSession": island["session"],
                   "IslandAgent": island["agent"], "IslandRelease": island["release"]}
-    # 「[Opus 5.5] remote-notification-service's phone door (island/app/ServiceTokens.swift): all three, or none.」
-    service = {key: os.environ.get("ISLAND_SERVICE_" + key.upper(), "") for key in ("url", "secret", "phone")}
+    # 「[Opus 5.5] remote-notification-service's phone door (island/app/ServiceTokens.swift): all three, or none. The phone」
+    # 「[Opus 5.5] speaks there by its own key (island/app/PhoneKey.swift), so the build carries no secret of it.」
+    service = {key: os.environ.get("ISLAND_SERVICE_" + key.upper(), "") for key in SERVICE_DOOR}
     if any(service.values()):
         if not all(service.values()) or not service["url"].startswith("https://"):
-            raise SystemExit("ISLAND_SERVICE_URL, _SECRET and _PHONE name the service's phone door together, over https")
+            raise SystemExit("ISLAND_SERVICE_URL, _PHONE and _TIMEOUT name the service's phone door together, over https")
+        try:
+            timeout = float(service["timeout"])
+        except ValueError:
+            timeout = 0
+        if timeout <= 0:
+            raise SystemExit("ISLAND_SERVICE_TIMEOUT is how long a request to the door may take, in seconds above 0: " + repr(service["timeout"]))
         of_the_app["RemoteNotificationService"] = service
     # "The ERROR is never collapsed, dropped, swallowed, truncated or suppressed;"
     # 「[Opus 5.5] The widget's failures go to the node first, as the app's do, and to Sentry when it does not take them.」
@@ -242,7 +262,8 @@ def main(path):
     ]
     if island:
         the_island(path, lines, island)
-    entitled(path, lines, push_asked=bool(island))
+    entitled(path, lines, push_asked=bool(island),
+             attest_asked=bool(island) and any(os.environ.get("ISLAND_SERVICE_" + key.upper()) for key in SERVICE_DOOR))
     open(path, "w").write("\n".join(lines))
     at = lines.index(ANCHOR)
     print("\n".join(lines[at - 4:at + 8]))

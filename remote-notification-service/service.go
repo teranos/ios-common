@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -53,11 +51,20 @@ type rules struct {
 	PhoneKept time.Duration
 	// 「[Opus 5.5] Poll is how long a request waits before it reads again what it waits on.」
 	Poll time.Duration
+	// 「[Opus 5.5] Attesting is how long a challenge given a phone holds, and how long the key it attested waits to be」
+	// 「[Opus 5.5] vouched for.」
+	Attesting time.Duration
 }
 
 // 「[Opus 5.5] activity is one Live Activity a caller started here, as it is kept between calls.」
 type activity struct {
 	ID string `dynamodbav:"id"`
+	// 「[Opus 5.5] Key is a phone's key's public half, as App Attest made it: 65 uncompressed bytes of P-256.」
+	Key []byte `dynamodbav:"key,omitempty"`
+	// 「[Opus 5.5] KeyID is the key's id, as App Attest names it: the SHA-256 of Key.」
+	KeyID []byte `dynamodbav:"key_id,omitempty"`
+	// 「[Opus 5.5] Counter is how many times the key had signed when it last signed what was taken.」
+	Counter uint32 `dynamodbav:"counter,omitempty"`
 	// 「[Opus 5.5] Version counts the writes of it: each is made over the version it read, or not at all.」
 	Version int64  `dynamodbav:"version"`
 	Caller  string `dynamodbav:"caller"`
@@ -141,8 +148,8 @@ type service struct {
 	now   func() time.Time
 	// 「[Opus 5.5] sleep waits out a request's 6 seconds; nil is time.Sleep.」
 	sleep func(time.Duration)
-	// 「[Opus 5.5] phones is the secret a phone gives at the phone's door. Set, this run is that door and nothing else.」
-	phones string
+	// 「[Opus 5.5] attests is what a phone's key is checked against. Set, this run is the phones' door and nothing else.」
+	attests *attesting
 	// 「[Opus 5.5] callers are the did:keys whose signature lets a request in.」
 	callers []string
 }
@@ -197,6 +204,10 @@ type answer struct {
 	Shown string `json:"shown,omitempty"`
 	// 「[Opus 5.5] Put is when an update was displayed, in unix milliseconds: a feed answered late is told from a newer one.」
 	Put int64 `json:"put,omitempty"`
+	// 「[Opus 5.5] Challenge is what a phone attests its key over, in base64.」
+	Challenge string `json:"challenge,omitempty"`
+	// 「[Opus 5.5] Key is the id of a phone's key, attested or vouched for, in hex.」
+	Key string `json:"key,omitempty"`
 }
 
 func refuse(status int, format string, args ...any) answer {
@@ -209,6 +220,9 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	}
 	if a.Event == eventAnswer && a.Activity != "" {
 		return s.answered(ctx, a.Caller(caller))
+	}
+	if a.Event == eventTrust {
+		return s.trust(ctx, a.Phone)
 	}
 	switch {
 	case a.Activity == "":
@@ -797,14 +811,6 @@ func (s *service) recentUrgent(one *activity, now time.Time) []int64 {
 func (a asked) Caller(caller string) string { return caller + "/" + a.Activity }
 
 // 「[Opus 5.5] phoneID is the id a phone's own token is kept under, beside the activities.」
-// 「[Opus 5.5] PhoneSecret is the secret phone is given: the service's own, signed with the phone's name, so a」
-// 「[Opus 5.5] phone's secret speaks for that phone only.」
-func PhoneSecret(service, phone string) string {
-	mac := hmac.New(sha256.New, []byte(service))
-	mac.Write([]byte(phone))
-	return hex.EncodeToString(mac.Sum(nil))
-}
-
 func phoneID(phone string) string { return "phone:" + phone }
 
 // 「[Opus 5.5] withActivity names the activity in its attributes, so the phone can say the token Apple gives it for this one.」
@@ -829,6 +835,10 @@ type heard struct {
 	Token    string `json:"token"`
 	// 「[Opus 5.5] Action is a press on the activity, A2UI's action: said in place of a token.」
 	Action json.RawMessage `json:"action"`
+	// 「[Opus 5.5] Challenge asks for something to attest a key over.」
+	Challenge bool `json:"challenge,omitempty"`
+	// 「[Opus 5.5] Attest is the key App Attest made, attested over the challenge.」
+	Attest *attestSaid `json:"attest,omitempty"`
 }
 
 // 「[Opus 5.5] answered is what was pressed on the caller's activity id: its answer, or none yet.」

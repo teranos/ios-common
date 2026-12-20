@@ -4,10 +4,6 @@ terraform {
       source  = "hashicorp/aws"
       version = ">= 6.28.0"
     }
-    random = {
-      source  = "hashicorp/random"
-      version = ">= 3.0"
-    }
   }
 }
 
@@ -93,7 +89,7 @@ data "aws_iam_policy_document" "service" {
   }
   statement {
     actions   = ["ssm:GetParameter"]
-    resources = [local.key_parameter_arn, aws_ssm_parameter.phones.arn]
+    resources = [local.key_parameter_arn]
   }
   statement {
     actions   = ["kms:Decrypt"]
@@ -120,6 +116,7 @@ locals {
     UNTOLD              = var.untold
     PHONE_KEPT          = var.phone_kept
     POLL                = var.poll
+    ATTESTING           = var.attesting
     MAX_HOURS           = var.max_hours
     MAX_ACTIVE          = var.max_active
     MAX_URGENT_PER_HOUR = var.max_urgent_per_hour
@@ -222,18 +219,9 @@ resource "aws_scheduler_schedule" "minute" {
   }
 }
 
-# 「[Opus 5.5] The phones' door: the same program, started with the phones' secret, at a URL a phone reaches without AWS's」
-# 「[Opus 5.5] signature. A phone gives it its tokens, so a caller never holds one, and nothing else is in the way.」
-resource "random_password" "phones" {
-  length  = 48
-  special = false
-}
-
-resource "aws_ssm_parameter" "phones" {
-  name  = "/${var.name}/phones-secret"
-  type  = "SecureString"
-  value = random_password.phones.result
-}
+# "make it so the system cannot lie"
+# 「[Opus 5.5] The phones' door: the same program, started with the App Attest environment its phones' keys are made in, at」
+# 「[Opus 5.5] a URL a phone reaches without AWS's signature. A phone speaks there only by the key App Attest made for it.」
 
 resource "aws_lambda_function" "phones" {
   function_name    = "${var.name}-phones"
@@ -248,7 +236,9 @@ resource "aws_lambda_function" "phones" {
 
   environment {
     variables = merge(local.both, {
-      PHONE_SECRET_PARAMETER = aws_ssm_parameter.phones.name
+      APP_ATTEST = var.app_attest
+      TEAM_ID    = var.team_id
+      BUNDLE_ID  = var.bundle_id
     })
   }
 

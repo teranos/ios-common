@@ -33,7 +33,7 @@ const (
 func ruled(hours, active, urgent int) rules {
 	return rules{MaxHours: hours, MaxActive: active, MaxUrgentPerHour: urgent,
 		Between: between, QueueLives: queueLives, QueuedAtMost: queuedAtMost, FollowUps: followUps, Stays: stays,
-		Changes: changes, Untold: untold, Kept: 24 * time.Hour, PhoneKept: 365 * 24 * time.Hour, Poll: 200 * time.Millisecond}
+		Changes: changes, Untold: untold, Kept: 24 * time.Hour, PhoneKept: 365 * 24 * time.Hour, Poll: 200 * time.Millisecond, Attesting: 10 * time.Minute}
 }
 
 type kept map[string]*activity
@@ -339,12 +339,6 @@ func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
 	}
 	if n, _ := k.active(ctx, "phone", 0, 0); n != 1 {
 		t.Fatalf("the phone's own token is counted as an activity: %d", n)
-	}
-}
-
-func TestAPhonesSecretSpeaksForThatPhoneOnly(t *testing.T) {
-	if PhoneSecret("door", "operator") == PhoneSecret("door", "other") || PhoneSecret("door", "operator") != PhoneSecret("door", "operator") {
-		t.Fatal("a phone's secret is not its own")
 	}
 }
 
@@ -1676,7 +1670,7 @@ func TestAPressWhileTheScheduleEndsItForItsHoursIsNotTaken(t *testing.T) {
 // 「[Opus 5.5] Every rule is read, and one not set stops the program saying which: no rule runs as 0.」
 func TestEveryRuleIsReadAndNoneIsLeftAtZero(t *testing.T) {
 	set := map[string]string{"MAX_HOURS": "5", "MAX_ACTIVE": "3", "MAX_URGENT_PER_HOUR": "12", "BETWEEN": "6s", "QUEUE_LIVES": "20s",
-		"QUEUED_AT_MOST": "8s", "FOLLOW_UPS": "6", "STAYS": "5m", "CHANGES": "20", "UNTOLD": "30s", "KEPT": "24h", "PHONE_KEPT": "8760h", "POLL": "200ms"}
+		"QUEUED_AT_MOST": "8s", "FOLLOW_UPS": "6", "STAYS": "5m", "CHANGES": "20", "UNTOLD": "30s", "KEPT": "24h", "PHONE_KEPT": "8760h", "POLL": "200ms", "ATTESTING": "10m"}
 	got, err := rulesFrom(func(name string) string { return set[name] })
 	if err != nil || got != ruled(5, 3, 12) {
 		t.Fatalf("every rule set was read as %+v, %v", got, err)
@@ -1734,10 +1728,10 @@ func TestEveryRefusalAndFailureIsAnsweredAsTheErrorItIs(t *testing.T) {
 	if said.Status != http.StatusBadGateway || said.Error == nil || said.Error.Severity() != sacred.Err || said.Error.Why() == "" {
 		t.Fatalf("a start Apple refused was answered %+v", said)
 	}
-	door := &service{store: k, apple: a, rules: s.rules, now: s.now, phones: "door"}
+	door := &service{store: k, apple: a, rules: s.rules, now: s.now, attests: &attesting{app: "TEAM.nl.example.app"}}
 	s = door
 	if status, _, e := answered(invoked{RequestContext: unsigned.RequestContext, Body: `{"phone":"operator","token":"t"}`}); status != http.StatusForbidden || e.Severity() != sacred.Warn {
-		t.Fatalf("a phone without its secret was answered %d at %s", status, e.Severity())
+		t.Fatalf("a phone without its key's signature was answered %d at %s", status, e.Severity())
 	}
 }
 

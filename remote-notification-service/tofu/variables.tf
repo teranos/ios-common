@@ -175,3 +175,19 @@ variable "memory" {
   default     = 128
   description = "MB each Lambda runs with."
 }
+
+variable "attesting" {
+  type        = string
+  default     = "10m"
+  description = "How long a challenge given a phone holds, and how long the key it attested waits to be vouched for."
+}
+
+variable "app_attest" {
+  type        = string
+  default     = "production"
+  description = "The App Attest environment the phones' keys are made in: production for TestFlight and the App Store, development for builds from Xcode."
+  validation {
+    condition     = contains(["production", "development"], var.app_attest)
+    error_message = "App Attest's environments are production and development."
+  }
+}

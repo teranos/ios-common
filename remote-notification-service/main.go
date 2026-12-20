@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -94,19 +93,26 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 		}
 		body = decoded
 	}
-	if s.phones != "" {
+	if s.attests != nil {
 		var h heard
+		what := "token"
 		switch {
 		case json.Unmarshal(body, &h) != nil:
 			said = refuse(http.StatusBadRequest, "the body is no JSON object of what the phone says")
-		case subtle.ConstantTimeCompare([]byte(in.Headers["authorization"]), []byte("Bearer "+PhoneSecret(s.phones, h.Phone))) != 1:
-			said = refuse(http.StatusForbidden, "a phone is known by the secret it was given, and this has none or another")
+		case h.Challenge:
+			what, said = "challenge", s.challenge(ctx)
+		case h.Attest != nil:
+			what, said = "key", s.attest(ctx, h.Phone, *h.Attest)
 		default:
-			said = s.hear(ctx, h)
-		}
-		what := "token"
-		if len(h.Action) > 0 {
-			what = "press"
+			if len(h.Action) > 0 {
+				what = "press"
+			}
+			// "make it so the system cannot lie"
+			if no := s.signedBy(ctx, h.Phone, body, in.Headers[attestHeader]); no != nil {
+				said = *no
+			} else {
+				said = s.hear(ctx, h)
+			}
 		}
 		said = shownAs("phones "+what, fmt.Sprintf("the phone's %s for %s was not taken", what, h.Activity), said)
 		heardAt(heardLine{Phone: h.Phone, Activity: h.Activity, What: what, Status: said.Status, Why: said.Why, Error: errorID(said)})
@@ -204,6 +210,7 @@ func rulesFrom(env func(string) string) (rules, error) {
 		Between: long("BETWEEN"), QueueLives: long("QUEUE_LIVES"), QueuedAtMost: long("QUEUED_AT_MOST"),
 		FollowUps: count("FOLLOW_UPS"), Stays: long("STAYS"), Changes: count("CHANGES"),
 		Untold: long("UNTOLD"), Kept: long("KEPT"), PhoneKept: long("PHONE_KEPT"), Poll: long("POLL"),
+		Attesting: long("ATTESTING"),
 	}
 	return r, missing
 }
@@ -234,13 +241,17 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	// 「[Opus 5.5] The phone's door is this same program, started with the phones' secret: it hears phones, and sends nothing.」
-	if name := os.Getenv("PHONE_SECRET_PARAMETER"); name != "" {
-		secret, err := ssm.NewFromConfig(cfg).GetParameter(ctx, &ssm.GetParameterInput{Name: aws.String(name), WithDecryption: aws.Bool(true)})
-		if err != nil {
-			log.Fatalf("the phones' secret was not read: %v", err)
+	// 「[Opus 5.5] The phones' door is this same program, started with the App Attest environment its phones' keys are」
+	// 「[Opus 5.5] made in: it hears phones by their keys, and sends nothing.」
+	if environment := os.Getenv("APP_ATTEST"); environment != "" {
+		if environment != "production" && environment != "development" {
+			log.Fatalf("APP_ATTEST is %q, and App Attest's environments are production and development", environment)
 		}
-		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value), rules: ruled}
+		attests, err := attestingFrom(need("TEAM_ID")+"."+need("BUNDLE_ID"), environment == "production")
+		if err != nil {
+			log.Fatal(err)
+		}
+		s := &service{store: store, now: time.Now, attests: &attests, rules: ruled}
 		lambda.Start(s.handle)
 		return
 	}
