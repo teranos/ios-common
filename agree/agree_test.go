@@ -18,7 +18,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 )
 
-// sacredProto is the proto directory of the sacred-error go.mod names.
+// 「[Opus 5.5] sacredProto is the proto directory of the sacred-error go.mod names.」
 func sacredProto(t *testing.T) string {
 	t.Helper()
 	out, err := exec.Command("go", "mod", "download", "-json", "github.com/teranos/sacred-error").Output()
