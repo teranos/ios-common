@@ -3,7 +3,10 @@
 # 「[Fable 5.2] with the Error's definition read from the sacred-error it names.」
 set -eu
 cd "$(dirname "$0")"
+# 「[Fable 5.2] Downloaded first: a module not yet in the cache has no directory to name.」
+go mod download github.com/teranos/sacred-error
 sacred="$(go list -m -f '{{.Dir}}' github.com/teranos/sacred-error)/proto"
+test -f "$sacred/sacred/error/v1/error.proto"
 bin="$(mktemp -d)"
 trap 'rm -rf "$bin"' EXIT
 go build -o "$bin/protoc-gen-go" google.golang.org/protobuf/cmd/protoc-gen-go
