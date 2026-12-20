@@ -1,4 +1,4 @@
-# remote-notification-service
+# 「[Fable 5.2] remote-notification-service」
 
 "here is the shape, the contract of what is on the boundary and people will care about when using the rns"
 
@@ -8,11 +8,11 @@
 | [`rns/`](../rns) | What buf generates from the contract: the service's interface and its client. |
 | `remote-notification-service/` | The service, built to the contract call by call. |
 
-## The plan
+## 「[Fable 5.2] The plan」
 
 "we land the common contract first, and then the rest will also be following."
 
-Each row is one PR. A row that changes what runs has run on Q before it merges.
+「[Fable 5.2] Each row is one PR. A row that changes what runs has run on Q before it merges.」
 
 | | PR | After it | Where it stands |
 |---|---|---|---|
