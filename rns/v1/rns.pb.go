@@ -77,6 +77,10 @@ const (
 	Reason_REASON_APPLE_REFUSED Reason = 19
 	// 「[Fable 5.2] internal: the service broke.」
 	Reason_REASON_FAILED Reason = 20
+	// "one single word, less than 8 characters"
+	// "why not with MAX8CHAR"
+	// 「[Opus 5.5] invalid_argument: the start's word is 8 characters or more.」
+	Reason_REASON_MAX8CHAR Reason = 21
 )
 
 // Enum value maps for Reason.
@@ -103,6 +107,7 @@ var (
 		18: "REASON_AGAIN",
 		19: "REASON_APPLE_REFUSED",
 		20: "REASON_FAILED",
+		21: "REASON_MAX8CHAR",
 	}
 	Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":      0,
@@ -126,6 +131,7 @@ var (
 		"REASON_AGAIN":            18,
 		"REASON_APPLE_REFUSED":    19,
 		"REASON_FAILED":           20,
+		"REASON_MAX8CHAR":         21,
 	}
 )
 
@@ -1197,7 +1203,7 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x06option\x18\x04 \x01(\tR\x06option\x12/\n" +
 	"\x06action\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x06action\"C\n" +
 	"\rPressResponse\x122\n" +
-	"\x06closes\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes*\xdc\x03\n" +
+	"\x06closes\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes*\xf1\x03\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eREASON_UNKNOWN\x10\x01\x12\x12\n" +
@@ -1220,7 +1226,8 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x13REASON_STARTED_ANEW\x10\x11\x12\x10\n" +
 	"\fREASON_AGAIN\x10\x12\x12\x18\n" +
 	"\x14REASON_APPLE_REFUSED\x10\x13\x12\x11\n" +
-	"\rREASON_FAILED\x10\x142\x93\x02\n" +
+	"\rREASON_FAILED\x10\x14\x12\x13\n" +
+	"\x0fREASON_MAX8CHAR\x10\x152\x93\x02\n" +
 	"\x0fActivityService\x124\n" +
 	"\x05Start\x12\x14.rns.v1.StartRequest\x1a\x15.rns.v1.StartResponse\x121\n" +
 	"\x04Feed\x12\x13.rns.v1.FeedRequest\x1a\x14.rns.v1.FeedResponse\x12.\n" +

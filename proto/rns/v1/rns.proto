@@ -245,4 +245,8 @@ enum Reason {
   REASON_APPLE_REFUSED = 19;
   // 「[Fable 5.2] internal: the service broke.」
   REASON_FAILED = 20;
+  // "one single word, less than 8 characters"
+  // "why not with MAX8CHAR"
+  // 「[Opus 5.5] invalid_argument: the start's word is 8 characters or more.」
+  REASON_MAX8CHAR = 21;
 }
