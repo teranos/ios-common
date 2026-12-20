@@ -1740,3 +1740,28 @@ func TestEveryRefusalAndFailureIsAnsweredAsTheErrorItIs(t *testing.T) {
 		t.Fatalf("a phone without its secret was answered %d at %s", status, e.Severity())
 	}
 }
+
+// 「[Opus 5.5] A feed displayed with no name stands over the named one before it: an approval of that one is of a」
+// 「[Opus 5.5] feed no longer displayed.」
+func TestAnUnnamedFeedStandsOverTheNamedOneBeforeIt(t *testing.T) {
+	s, k, _, _ := paced(t)
+	ctx := context.Background()
+	named := update("garden")
+	named.Feed = "first"
+	if said := s.ask(ctx, "caller", named); said.Status != http.StatusOK {
+		t.Fatalf("the named feed was answered %+v", said)
+	}
+	if k["caller/garden"].Shown != "first" {
+		t.Fatalf("the named feed displayed is not the one kept: %+v", k["caller/garden"])
+	}
+	unnamed := update("garden")
+	unnamed.Feed = ""
+	if said := s.ask(ctx, "caller", unnamed); said.Status != http.StatusOK {
+		t.Fatalf("the unnamed feed was answered %+v", said)
+	}
+	asks := update("garden")
+	asks.Asks, asks.Proposal, asks.Of = true, "A", "first"
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusConflict || said.Shown != "" {
+		t.Fatalf("an approval of the feed an unnamed one stood over was answered %+v", said)
+	}
+}
