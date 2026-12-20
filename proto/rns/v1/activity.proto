@@ -2,16 +2,16 @@ syntax = "proto3";
 
 // "here is the shape, the contract of what is on the boundary and people will care about when using the rns"
 //
-// What crosses remote-notification-service's boundary, as JSON in the shape
-// this file defines. examples/rns holds one of each; agree/ proves they are it.
+// 「[Opus 5.5] What crosses remote-notification-service's boundary, as JSON in the shape」
+// 「[Opus 5.5] this file defines. examples/rns holds one of each; agree/ proves they are it.」
 
 package rns.v1;
 
 import "google/protobuf/struct.proto";
 import "sacred/error/v1/error.proto";
 
-// Asked is what a caller asks of an activity, through the function URL,
-// signed by dq. The activity is the caller's own: callers never meet.
+// 「[Opus 5.5] Asked is what a caller asks of an activity, through the function URL,」
+// 「[Opus 5.5] signed by dq. The activity is the caller's own: callers never meet.」
 message Asked {
   string activity = 1;                 // the caller's name for it
   string event = 2;                    // "start", "update", "end" or "answer"
@@ -33,8 +33,8 @@ message Asked {
   bool unanswered = 18;                // an end said only while its proposal has no answer
 }
 
-// Heard is what the phone says, through its own door, with
-// Bearer HMAC(phones-secret, phone): its token, or a press.
+// 「[Opus 5.5] Heard is what the phone says, through its own door, with」
+// 「[Opus 5.5] Bearer HMAC(phones-secret, phone): its token, or a press.」
 message Heard {
   string phone = 1;
   string activity = 2;                 // the activity's own name, as its attributes carry it
@@ -42,8 +42,8 @@ message Heard {
   google.protobuf.Struct action = 4;   // a press, as A2UI's action: said in place of a token
 }
 
-// Answered is what the caller and the phone are told back. Its status is the
-// HTTP status the answer comes with: examples/rns/answered names it.
+// 「[Opus 5.5] Answered is what the caller and the phone are told back. Its status is the」
+// 「[Opus 5.5] HTTP status the answer comes with: examples/rns/answered names it.」
 message Answered {
   string apns_id = 1 [json_name = "apns_id"]; // Apple's id for what was sent
   string start = 2;                    // the start the activity goes by
@@ -56,7 +56,7 @@ message Answered {
   sacred.error.v1.Error error = 9;     // what was refused or failed, the Error itself
 }
 
-// Refused is Apple's answer when it did not take what it was told.
+// 「[Opus 5.5] Refused is Apple's answer when it did not take what it was told.」
 message Refused {
   int32 status = 1;
   string reason = 2;
