@@ -78,7 +78,7 @@ func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndRe
 	// 「[Opus 5.5] that another took the hour's last one from meanwhile goes at 5.」
 	if urgent >= s.rules.MaxUrgentPerHour {
 		t.Priority = 5
-	} else if took, err := s.store.urgent(ctx, id, kept.Start, len(kept.Urgent), now.Unix()); err != nil {
+	} else if took, err := s.store.urgent(ctx, id, kept.Start, len(kept.Urgent), kept.Sends, now.Unix()); err != nil {
 		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "its send at priority 10 was not kept, and Apple was not told: %v", err)))
 	} else if !took {
 		t.Priority = 5
@@ -90,8 +90,11 @@ func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndRe
 		// 「[Opus 5.5] not be, the refusal says that too.」
 		back := ""
 		if t.Priority == 10 && !gone {
-			if _, err := s.store.unurgent(ctx, id, kept.Start, len(kept.Urgent), now.Unix()); err != nil {
+			switch given, err := s.store.unurgent(ctx, id, kept.Start, now.Unix()); {
+			case err != nil:
 				back = ", and its send at priority 10 was not given back: " + err.Error()
+			case !given:
+				back = ", and its send at priority 10 was not found to give back"
 			}
 		}
 		if no == nil {

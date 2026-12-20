@@ -33,12 +33,15 @@ type activity struct {
 	// 「[Opus 5.5] Start is this start's own random name: a token the phone says is kept only for the start it names.」
 	Start string `dynamodbav:"start"`
 	// 「[Opus 5.5] Sent is set once Apple took the start, or the phone gave a token for it: the activity is up.」
-	Sent    bool            `dynamodbav:"sent"`
-	Token   string          `dynamodbav:"token"`
-	State   json.RawMessage `dynamodbav:"state"`
-	Ended   bool            `dynamodbav:"ended"`
-	Urgent  []int64         `dynamodbav:"urgent"`
-	Expires int64           `dynamodbav:"expires"`
+	Sent   bool            `dynamodbav:"sent"`
+	Token  string          `dynamodbav:"token"`
+	State  json.RawMessage `dynamodbav:"state"`
+	Ended  bool            `dynamodbav:"ended"`
+	Urgent []int64         `dynamodbav:"urgent"`
+	// 「[Opus 5.5] Sends counts every change to Urgent, and only goes up: a write that holds to the count it read」
+	// 「[Opus 5.5] finds any change made since, even one that left Urgent as long as it was.」
+	Sends   int64 `dynamodbav:"sends"`
+	Expires int64 `dynamodbav:"expires"`
 	// 「[Fable 5.2] Ends is when the service ends it, where its start gave a time. 0 where it gave none.」
 	Ends int64 `dynamodbav:"ends"`
 }
@@ -64,17 +67,17 @@ type store interface {
 	// 「[Opus 5.5] given, only while that is its token still, "" being none kept: it answers whether it was. Where」
 	// 「[Opus 5.5] state is given it is what it displays last; where none is, what it displayed stays.」
 	over(ctx context.Context, id, start string, token *string, state json.RawMessage) (bool, error)
-	// 「[Opus 5.5] keep writes a whole only while it is still the start a.Start, not ended, its token is read, and it」
-	// 「[Opus 5.5] holds the had sends at priority 10 it was read with: it answers whether it was. What was read」
+	// 「[Opus 5.5] keep writes a whole only while it is still the start a.Start, not ended, its token is read, and」
+	// 「[Opus 5.5] its sends at priority 10 are as they were at sends: it answers whether it was. What was read」
 	// 「[Opus 5.5] before Apple was told is not written over an end, a start made meanwhile, a token the phone gave」
-	// 「[Opus 5.5] meanwhile, or a send at 10 an End kept meanwhile.」
-	keep(ctx context.Context, a *activity, read string, had int) (bool, error)
+	// 「[Opus 5.5] meanwhile, or a send at 10 kept or given back meanwhile.」
+	keep(ctx context.Context, a *activity, read string, sends int64) (bool, error)
 	// 「[Opus 5.5] urgent keeps a send at priority 10 at at, only while it is the start named start, not ended, and」
-	// 「[Opus 5.5] holds the had sends at priority 10 it was read with: it answers whether it was kept.」
-	urgent(ctx context.Context, id, start string, had int, at int64) (bool, error)
-	// 「[Opus 5.5] unurgent takes back the send at priority 10 that urgent kept at place had, while it is the start」
-	// 「[Opus 5.5] named start and that send is there: what Apple did not take changed nothing.」
-	unurgent(ctx context.Context, id, start string, had int, at int64) (bool, error)
+	// 「[Opus 5.5] its sends at 10 are as they were at sends, had of them: it answers whether it was kept.」
+	urgent(ctx context.Context, id, start string, had int, sends, at int64) (bool, error)
+	// 「[Opus 5.5] unurgent gives back a send at priority 10 at at, wherever it is now, while it is the start named」
+	// 「[Opus 5.5] start: what Apple did not take changed nothing. It answers whether one was there to give back.」
+	unurgent(ctx context.Context, id, start string, at int64) (bool, error)
 }
 
 // 「[Opus 5.5] holding is the token an activity is over only while it holds: "" holds while it has none.」
@@ -165,9 +168,9 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if err != nil {
 		return refuse(http.StatusInternalServerError, "the activity was not read: %v", err)
 	}
-	had := 0
+	var sends int64
 	if kept != nil {
-		had = len(kept.Urgent)
+		sends = kept.Sends
 	}
 	lasts := time.Duration(s.rules.MaxHours) * time.Hour
 	// 「[Opus 5.5] read is the activity's token as it was kept when read: a gone token ends it only while it is that one.」
@@ -285,7 +288,8 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	}
 	kept.State = a.State
 	kept.Ended = kept.Ended || a.Event == eventEnd
-	written, err := s.store.keep(ctx, kept, read, had)
+	kept.Sends = sends + 1
+	written, err := s.store.keep(ctx, kept, read, sends)
 	switch {
 	case err != nil:
 		return answer{Status: http.StatusInternalServerError, APNsID: sent, Why: fmt.Sprintf("Apple took it, and the activity was not kept: %v", err)}

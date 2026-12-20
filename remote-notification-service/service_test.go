@@ -78,8 +78,8 @@ func (k kept) over(_ context.Context, id, start string, token *string, state jso
 	return true, nil
 }
 
-func (k kept) keep(_ context.Context, a *activity, read string, had int) (bool, error) {
-	if was, ok := k[a.ID]; !ok || was.Start != a.Start || was.Ended || was.Token != read || len(was.Urgent) != had {
+func (k kept) keep(_ context.Context, a *activity, read string, sends int64) (bool, error) {
+	if was, ok := k[a.ID]; !ok || was.Start != a.Start || was.Ended || was.Token != read || was.Sends != sends {
 		return false, nil
 	}
 	copied := *a
@@ -87,22 +87,29 @@ func (k kept) keep(_ context.Context, a *activity, read string, had int) (bool, 
 	return true, nil
 }
 
-func (k kept) urgent(_ context.Context, id, start string, had int, at int64) (bool, error) {
+func (k kept) urgent(_ context.Context, id, start string, had int, sends, at int64) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Start != start || a.Ended || len(a.Urgent) != had {
+	if !ok || a.Start != start || a.Ended || a.Sends != sends {
 		return false, nil
 	}
 	a.Urgent = append(a.Urgent, at)
+	a.Sends++
 	return true, nil
 }
 
-func (k kept) unurgent(_ context.Context, id, start string, had int, at int64) (bool, error) {
+func (k kept) unurgent(_ context.Context, id, start string, at int64) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Start != start || len(a.Urgent) <= had || a.Urgent[had] != at {
+	if !ok || a.Start != start {
 		return false, nil
 	}
-	a.Urgent = append(a.Urgent[:had:had], a.Urgent[had+1:]...)
-	return true, nil
+	for i := len(a.Urgent) - 1; i >= 0; i-- {
+		if a.Urgent[i] == at {
+			a.Urgent = append(a.Urgent[:i:i], a.Urgent[i+1:]...)
+			a.Sends++
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (k kept) active(_ context.Context, phone string, since, untold int64) (int, error) {

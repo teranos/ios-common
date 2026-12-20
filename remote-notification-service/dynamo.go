@@ -162,7 +162,7 @@ func (d dynamo) over(ctx context.Context, id, start string, token *string, state
 	return err == nil, err
 }
 
-func (d dynamo) keep(ctx context.Context, a *activity, read string, had int) (bool, error) {
+func (d dynamo) keep(ctx context.Context, a *activity, read string, sends int64) (bool, error) {
 	item, err := attributevalue.MarshalMap(a)
 	if err != nil {
 		return false, err
@@ -175,13 +175,7 @@ func (d dynamo) keep(ctx context.Context, a *activity, read string, had int) (bo
 		":start": &types.AttributeValueMemberS{Value: a.Start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
 		":read": &types.AttributeValueMemberS{Value: read},
 	}
-	if had == 0 {
-		condition += " AND (attribute_not_exists(urgent) OR attribute_type(urgent, :null))"
-		values[":null"] = &types.AttributeValueMemberS{Value: "NULL"}
-	} else {
-		condition += " AND size(urgent) = :had"
-		values[":had"] = number(int64(had))
-	}
+	condition += " AND " + sendsAre(sends, values)
 	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName: aws.String(d.table), Item: item,
 		ConditionExpression:       aws.String(condition),
@@ -209,23 +203,29 @@ func (d dynamo) overdue(ctx context.Context, before, now int64) ([]*activity, er
 	})
 }
 
-func (d dynamo) urgent(ctx context.Context, id, start string, had int, at int64) (bool, error) {
-	set, condition := "SET urgent = list_append(urgent, :at)", "#start = :start AND ended = :no AND size(urgent) = :had"
+// 「[Opus 5.5] sendsAre is the condition that the sends at 10 are as they were at sends: none counted yet is 0.」
+func sendsAre(sends int64, values map[string]types.AttributeValue) string {
+	values[":sends"] = number(sends)
+	if sends == 0 {
+		return "(attribute_not_exists(sends) OR sends = :sends)"
+	}
+	return "sends = :sends"
+}
+
+func (d dynamo) urgent(ctx context.Context, id, start string, had int, sends, at int64) (bool, error) {
 	values := map[string]types.AttributeValue{
 		":start": &types.AttributeValueMemberS{Value: start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
-		":at": &types.AttributeValueMemberL{Value: []types.AttributeValue{number(at)}},
+		":at": &types.AttributeValueMemberL{Value: []types.AttributeValue{number(at)}}, ":next": number(sends + 1),
 	}
+	set := "SET urgent = list_append(urgent, :at), sends = :next"
 	if had == 0 {
-		set, condition = "SET urgent = :at", "#start = :start AND ended = :no AND (attribute_not_exists(urgent) OR attribute_type(urgent, :null))"
-		values[":null"] = &types.AttributeValueMemberS{Value: "NULL"}
-	} else {
-		values[":had"] = number(int64(had))
+		set = "SET urgent = :at, sends = :next"
 	}
 	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:                 aws.String(d.table),
 		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
 		UpdateExpression:          aws.String(set),
-		ConditionExpression:       aws.String(condition),
+		ConditionExpression:       aws.String("#start = :start AND ended = :no AND " + sendsAre(sends, values)),
 		ExpressionAttributeNames:  map[string]string{"#start": "start"},
 		ExpressionAttributeValues: values,
 	})
@@ -236,21 +236,40 @@ func (d dynamo) urgent(ctx context.Context, id, start string, had int, at int64)
 	return err == nil, err
 }
 
-func (d dynamo) unurgent(ctx context.Context, id, start string, had int, at int64) (bool, error) {
-	place := fmt.Sprintf("urgent[%d]", had)
-	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:                aws.String(d.table),
-		Key:                      map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
-		UpdateExpression:         aws.String("REMOVE " + place),
-		ConditionExpression:      aws.String("#start = :start AND " + place + " = :at"),
-		ExpressionAttributeNames: map[string]string{"#start": "start"},
-		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":start": &types.AttributeValueMemberS{Value: start}, ":at": number(at),
-		},
-	})
-	var not *types.ConditionalCheckFailedException
-	if errors.As(err, &not) {
-		return false, nil
+func (d dynamo) unurgent(ctx context.Context, id, start string, at int64) (bool, error) {
+	// 「[Opus 5.5] Found where it is now, and taken out only while the sends at 10 are as they were found: where」
+	// 「[Opus 5.5] another changed them meanwhile, it is found again.」
+	for range 3 {
+		a, err := d.get(ctx, id)
+		if err != nil || a == nil || a.Start != start {
+			return false, err
+		}
+		place := -1
+		for i, sent := range a.Urgent {
+			if sent == at {
+				place = i
+			}
+		}
+		if place < 0 {
+			return false, nil
+		}
+		values := map[string]types.AttributeValue{
+			":start": &types.AttributeValueMemberS{Value: start}, ":at": number(at), ":next": number(a.Sends + 1),
+		}
+		slot := fmt.Sprintf("urgent[%d]", place)
+		_, err = d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+			TableName:                 aws.String(d.table),
+			Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+			UpdateExpression:          aws.String("REMOVE " + slot + " SET sends = :next"),
+			ConditionExpression:       aws.String("#start = :start AND " + slot + " = :at AND " + sendsAre(a.Sends, values)),
+			ExpressionAttributeNames:  map[string]string{"#start": "start"},
+			ExpressionAttributeValues: values,
+		})
+		var not *types.ConditionalCheckFailedException
+		if errors.As(err, &not) {
+			continue
+		}
+		return err == nil, err
 	}
-	return err == nil, err
+	return false, fmt.Errorf("its sends at 10 changed each of the 3 times it was found")
 }

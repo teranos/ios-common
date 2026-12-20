@@ -388,11 +388,11 @@ func TestAnEndKeepsToTheHoursPriority(t *testing.T) {
 	}
 }
 
-func (b breaks) urgent(ctx context.Context, id, start string, had int, at int64) (bool, error) {
+func (b breaks) urgent(ctx context.Context, id, start string, had int, sends, at int64) (bool, error) {
 	if err := b.failing("urgent"); err != nil {
 		return false, err
 	}
-	return b.kept.urgent(ctx, id, start, had, at)
+	return b.kept.urgent(ctx, id, start, had, sends, at)
 }
 
 // 「[Opus 5.5] racing is the store as another call finds it: after reads the activity, the other call's write lands.」
@@ -424,7 +424,10 @@ func TestAnEndKeepsItsSendAtTenBeforeAppleIsTold(t *testing.T) {
 			k[id].Urgent = append(k[id].Urgent, clock.t.Unix())
 		}
 		if raced {
-			s.store = racing{kept: k, after: func() { k[id].Urgent = append(k[id].Urgent, clock.t.Unix()) }}
+			s.store = racing{kept: k, after: func() {
+				k[id].Urgent = append(k[id].Urgent, clock.t.Unix())
+				k[id].Sends++
+			}}
 		}
 		a.seen = func() {
 			a.seen = nil
@@ -516,7 +519,7 @@ func TestAnUpdateDoesNotWriteAwayASendAtTenAnEndKeptMeanwhile(t *testing.T) {
 	id := caller + "/garden"
 	a.seen = func() {
 		a.seen = nil
-		if took, err := s.store.urgent(context.Background(), id, k[id].Start, len(k[id].Urgent), clock.t.Unix()+1); err != nil || !took {
+		if took, err := s.store.urgent(context.Background(), id, k[id].Start, len(k[id].Urgent), k[id].Sends, clock.t.Unix()+1); err != nil || !took {
 			t.Fatalf("the End's send at 10 was not kept: %v %v", took, err)
 		}
 	}
@@ -543,5 +546,108 @@ func TestAGoneTokenWithNoneKeptDoesNotEndATokenThePhoneGaveMeanwhile(t *testing.
 	said := s.ask(context.Background(), "caller", update("garden"))
 	if said.Status != http.StatusBadGateway || k["caller/garden"].Ended || k["caller/garden"].Token != "the-phones" {
 		t.Fatalf("answered %+v, kept %+v", said, k["caller/garden"])
+	}
+}
+
+// 「[Opus 5.5] Two Ends keep a send at 10 each; the first is given back, and the second is still found and given」
+// 「[Opus 5.5] back where it moved to.」
+func TestASendAtTenIsGivenBackWhereverItMovedTo(t *testing.T) {
+	k, ctx := kept{"c/g": &activity{ID: "c/g", Start: "s1"}}, context.Background()
+	for i, at := range []int64{100, 101} {
+		if took, err := k.urgent(ctx, "c/g", "s1", i, int64(i), at); err != nil || !took {
+			t.Fatalf("send %d was not kept: %v %v", at, took, err)
+		}
+	}
+	for _, at := range []int64{100, 101} {
+		if given, err := k.unurgent(ctx, "c/g", "s1", at); err != nil || !given {
+			t.Fatalf("send %d was not given back: %v %v, kept %v", at, given, err, k["c/g"].Urgent)
+		}
+	}
+	if len(k["c/g"].Urgent) != 0 || k["c/g"].Sends != 4 {
+		t.Fatalf("kept %v at %d", k["c/g"].Urgent, k["c/g"].Sends)
+	}
+}
+
+// 「[Opus 5.5] An update that read the sends at 10 before one was kept and another given back, leaving as many as」
+// 「[Opus 5.5] it read, does not write over them.」
+func TestAnUpdateFindsSendsAtTenChangedThoughAsManyAsItRead(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	id := caller + "/garden"
+	a.seen = func() {
+		a.seen = nil
+		ctx := context.Background()
+		for _, at := range []int64{clock.t.Unix() + 1, clock.t.Unix() + 2} {
+			if took, err := s.store.urgent(ctx, id, k[id].Start, len(k[id].Urgent), k[id].Sends, at); err != nil || !took {
+				t.Fatalf("an End's send at 10 was not kept: %v %v", took, err)
+			}
+		}
+		if given, err := s.store.unurgent(ctx, id, k[id].Start, clock.t.Unix()+1); err != nil || !given {
+			t.Fatalf("the first End's send at 10 was not given back: %v %v", given, err)
+		}
+	}
+	urgent := len(k[id].Urgent)
+	said := s.ask(context.Background(), caller, update("garden"))
+	if said.Status != http.StatusConflict || !strings.Contains(said.Why, "sent at 10 by an End") {
+		t.Fatalf("answered %+v", said)
+	}
+	if len(k[id].Urgent) != urgent+1 || k[id].Urgent[len(k[id].Urgent)-1] != clock.t.Unix()+2 {
+		t.Fatalf("the second End's send at 10 was written over: %v", k[id].Urgent)
+	}
+}
+
+// 「[Opus 5.5] A send at 10 that is not found to give back is said in the refusal, not let go.」
+func TestASendAtTenNotFoundToGiveBackIsSaid(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	id := caller + "/garden"
+	k[id].Urgent = nil
+	a.no = &refused{Status: 400, Reason: "BadPriority"}
+	a.seen = func() {
+		a.seen = nil
+		k[id].Urgent = nil
+	}
+	_, err := calls.End(context.Background(), ending(t, "garden"))
+	made := refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
+	if !strings.Contains(made.Why(), "was not found to give back") {
+		t.Fatalf("it says %q", made.Why())
+	}
+}
+
+// 「[Opus 5.5] An update at 10 kept after an End read, taking the hour's last send at 10, leaves the End at 5.」
+func TestAnEndAfterAnUpdateTookTheHoursLastSendAtTenGoesAtFive(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	id := caller + "/garden"
+	k[id].Urgent = nil
+	for range s.rules.MaxUrgentPerHour - 1 {
+		k[id].Urgent = append(k[id].Urgent, clock.t.Unix())
+	}
+	once := true
+	s.store = racing{kept: k, after: func() {
+		if !once {
+			return
+		}
+		once = false
+		urgent := update("garden")
+		urgent.Priority = 10
+		if said := s.ask(context.Background(), caller, urgent); said.Status != http.StatusOK {
+			t.Fatalf("the update at 10 was answered %+v", said)
+		}
+	}}
+	if _, err := calls.End(context.Background(), ending(t, "garden")); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.told[len(a.told)-1].Priority; got != 5 || len(k[id].Urgent) != s.rules.MaxUrgentPerHour {
+		t.Fatalf("the end went at %d, with %d sends at 10 kept", got, len(k[id].Urgent))
 	}
 }
