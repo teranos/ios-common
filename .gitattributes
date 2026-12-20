@@ -1,2 +1,2 @@
-# 「[Fable 5.2] Generated from proto/rns by rns/generate.sh: read the proto, not these.」
-rns/**/*.pb.go linguist-generated=true
+# 「[Fable 5.2] Generated from proto/rns by buf: read the proto, not these.」
+rns/v1/** linguist-generated=true

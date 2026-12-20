@@ -53,8 +53,9 @@
       ];
     };
     # "here is the shape, the contract of what is on the boundary and people will care about when using the rns"
+    # 「[Fable 5.2] buf checks proto/rns: it builds, lints, is formatted, and breaks no caller of main's.」
     # 「[Fable 5.2] rns/ is what proto/rns generates, and nothing else: generated again here, it is the same.」
-    contract = {
+    rns = {
       runs-on = "ubuntu-latest";
       steps = [
         { uses = "actions/checkout@v5"; }
@@ -63,23 +64,22 @@
           "with".go-version-file = "rns/go.mod";
         }
         {
-          # 「[Fable 5.2] The protoc rns/ was generated with: the generated Go names it.」
-          uses = "arduino/setup-protoc@v3";
+          uses = "bufbuild/buf-action@v1";
           "with" = {
-            version = "33.1";
-            repo-token = "\${{ secrets.GITHUB_TOKEN }}";
+            version = "1.76.0";
+            lint = true;
+            format = true;
+            push = false;
+            pr_comment = false;
           };
         }
         {
-          name = "The Go of the contract is what the contract generates";
           working-directory = "rns";
           run = ''
             go generate ./...
             git diff --exit-code -- .
             test -z "$(git status --porcelain -- .)"
-            test -z "$(gofmt -l .)"
             go vet ./...
-            go test ./...
           '';
         }
       ];

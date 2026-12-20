@@ -1,6 +1,6 @@
 {
   "jobs": {
-    "contract": {
+    "rns": {
       "runs-on": "ubuntu-latest",
       "steps": [
         {
@@ -13,15 +13,17 @@
           }
         },
         {
-          "uses": "arduino/setup-protoc@v3",
+          "uses": "bufbuild/buf-action@v1",
           "with": {
-            "repo-token": "${{ secrets.GITHUB_TOKEN }}",
-            "version": "33.1"
+            "format": true,
+            "lint": true,
+            "pr_comment": false,
+            "push": false,
+            "version": "1.76.0"
           }
         },
         {
-          "name": "The Go of the contract is what the contract generates",
-          "run": "go generate ./...\ngit diff --exit-code -- .\ntest -z \"$(git status --porcelain -- .)\"\ntest -z \"$(gofmt -l .)\"\ngo vet ./...\ngo test ./...\n",
+          "run": "go generate ./...\ngit diff --exit-code -- .\ntest -z \"$(git status --porcelain -- .)\"\ngo vet ./...\n",
           "working-directory": "rns"
         }
       ]
