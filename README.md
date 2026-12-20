@@ -15,7 +15,7 @@ the same really goes for everything else that laye app would be using from QNTX-
 | `apple/export-island.py` | The archive exported with the app's profile and the island's. |
 | `island/` | What waits on a person, as a Live Activity: `island/README.md`. |
 | `ci/ios.nix` | The iOS job every app follows. |
-| `proto/rns/` | remote-notification-service's calls, as Connect. The service is built to it call by call, and to none of its calls yet. |
+| `proto/rns/` | remote-notification-service's calls, as Connect. The service is built to it call by call: to Start, and to no other yet. |
 | `rns/` | The Go buf generates from it: the service's interface and its client. |
 
 ## Taking it in

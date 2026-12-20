@@ -39,6 +39,25 @@ func (d dynamo) put(ctx context.Context, a *activity) error {
 	return err
 }
 
+func (d dynamo) begin(ctx context.Context, a *activity, untold int64) (bool, error) {
+	item, err := attributevalue.MarshalMap(a)
+	if err != nil {
+		return false, err
+	}
+	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(d.table), Item: item,
+		ConditionExpression: aws.String("attribute_not_exists(id) OR ended = :yes OR (sent = :no AND started <= :untold)"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":yes": &types.AttributeValueMemberBOOL{Value: true}, ":no": &types.AttributeValueMemberBOOL{Value: false}, ":untold": number(untold),
+		},
+	})
+	var taken *types.ConditionalCheckFailedException
+	if errors.As(err, &taken) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (d dynamo) scan(ctx context.Context, filter string, values map[string]types.AttributeValue) ([]*activity, error) {
 	var found []*activity
 	pages := dynamodb.NewScanPaginator(d.db, &dynamodb.ScanInput{
@@ -116,8 +135,8 @@ func (d dynamo) active(ctx context.Context, phone string, since, untold int64) (
 	return len(found), err
 }
 
-func (d dynamo) overdue(ctx context.Context, before int64) ([]*activity, error) {
-	return d.scan(ctx, "ended = :no AND started <= :before", map[string]types.AttributeValue{
-		":no": &types.AttributeValueMemberBOOL{Value: false}, ":before": number(before),
+func (d dynamo) overdue(ctx context.Context, before, now int64) ([]*activity, error) {
+	return d.scan(ctx, "ended = :no AND (started <= :before OR (ends > :never AND ends <= :now))", map[string]types.AttributeValue{
+		":no": &types.AttributeValueMemberBOOL{Value: false}, ":before": number(before), ":never": number(0), ":now": number(now),
 	})
 }

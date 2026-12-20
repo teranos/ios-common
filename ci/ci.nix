@@ -84,5 +84,25 @@
         }
       ];
     };
+    # "the service should own this."
+    # 「[Fable 5.2] remote-notification-service keeps what proto/rns promises of it: one test a promise, named after it.」
+    service = {
+      runs-on = "ubuntu-latest";
+      steps = [
+        { uses = "actions/checkout@v5"; }
+        {
+          uses = "actions/setup-go@v6";
+          "with".go-version-file = "remote-notification-service/go.mod";
+        }
+        {
+          working-directory = "remote-notification-service";
+          run = ''
+            test -z "$(gofmt -l .)"
+            go vet ./...
+            go test ./...
+          '';
+        }
+      ];
+    };
   };
 }

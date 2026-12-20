@@ -28,6 +28,24 @@
         }
       ]
     },
+    "service": {
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v5"
+        },
+        {
+          "uses": "actions/setup-go@v6",
+          "with": {
+            "go-version-file": "remote-notification-service/go.mod"
+          }
+        },
+        {
+          "run": "test -z \"$(gofmt -l .)\"\ngo vet ./...\ngo test ./...\n",
+          "working-directory": "remote-notification-service"
+        }
+      ]
+    },
     "sheet": {
       "runs-on": "macos-latest",
       "steps": [

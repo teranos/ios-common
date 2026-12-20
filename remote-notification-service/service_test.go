@@ -32,6 +32,15 @@ func (k kept) put(_ context.Context, a *activity) error {
 	return nil
 }
 
+func (k kept) begin(_ context.Context, a *activity, untold int64) (bool, error) {
+	if was, ok := k[a.ID]; ok && !was.Ended && (was.Sent || was.Started > untold) {
+		return false, nil
+	}
+	copied := *a
+	k[a.ID] = &copied
+	return true, nil
+}
+
 func (k kept) spend(_ context.Context, id string, until int64) (bool, error) {
 	if _, taken := k[id]; taken {
 		return false, nil
@@ -67,10 +76,10 @@ func (k kept) active(_ context.Context, phone string, since, untold int64) (int,
 	return n, nil
 }
 
-func (k kept) overdue(_ context.Context, before int64) ([]*activity, error) {
+func (k kept) overdue(_ context.Context, before, now int64) ([]*activity, error) {
 	var over []*activity
 	for _, a := range k {
-		if !a.Ended && a.Started <= before {
+		if !a.Ended && (a.Started <= before || (a.Ends > 0 && a.Ends <= now)) {
 			copied := *a
 			over = append(over, &copied)
 		}
