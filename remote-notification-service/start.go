@@ -57,7 +57,7 @@ func (s *service) Start(ctx context.Context, said *rnsv1.StartRequest) (*rnsv1.S
 	case strings.IndexFunc(word, unicode.IsSpace) >= 0:
 		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "a start is given one single word, and %q is more", word)))
 	case utf8.RuneCountInString(word) >= 8:
-		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "a start is given a word of less than 8 characters, and %q is longer", word)))
+		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_MAX8CHAR, "a start is given a word of less than 8 characters, and %q is longer", word)))
 	case said.GetTitle() == "":
 		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "a start alerts the person, and this has no title to alert with")))
 	case len(said.GetA2Ui()) == 0:

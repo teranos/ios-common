@@ -161,9 +161,14 @@ func TestAStartIsGivenOneSingleWordOfLessThanEightCharacters(t *testing.T) {
 	s, _, a := serviceAt(clock)
 	calls, _ := calling(t, s, clock)
 	registered(t, s, "phone")
-	for _, word := range []string{"", "two words", "eightchr"} {
+	for _, word := range []string{"", "two words"} {
 		_, err := calls.Start(context.Background(), starting(t, "garden", word))
 		refusedWith(t, err, connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID)
+	}
+	// "why not with MAX8CHAR"
+	for _, word := range []string{"eightchr", "BLOODHOUND"} {
+		_, err := calls.Start(context.Background(), starting(t, "garden", word))
+		refusedWith(t, err, connect.CodeInvalidArgument, rnsv1.Reason_REASON_MAX8CHAR)
 	}
 	if len(a.told) != 0 {
 		t.Fatalf("Apple was told %d times of a start with no such word", len(a.told))
