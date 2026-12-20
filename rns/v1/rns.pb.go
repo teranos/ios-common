@@ -8,8 +8,9 @@
 //
 // 「[Fable 5.2] remote-notification-service, spoken as Connect: https://connectrpc.com」
 // 「[Fable 5.2] A call that did what it was asked answers with its response. A call that」
-// 「[Fable 5.2] was refused answers with Connect's error, and that error's detail is the」
-// 「[Fable 5.2] sacred.error.v1.Error, whose code.reason is the name of a Reason.」
+// 「[Fable 5.2] was refused answers with Connect's error. Its details are the ones」
+// 「[Fable 5.2] sacred-error writes an Error as for A2A: a google.rpc.ErrorInfo whose reason」
+// 「[Fable 5.2] is the name of a Reason, and the Error whole as a google.protobuf.Struct.」
 
 package rnsv1
 
@@ -709,7 +710,10 @@ type EndRequest struct {
 	A2Ui []*structpb.Struct `protobuf:"bytes,2,rep,name=a2ui,proto3" json:"a2ui,omitempty"`
 	// 「[Fable 5.2] Where this names a proposal, the activity is ended only while that」
 	// 「[Fable 5.2] proposal has no answer.」
-	Unanswered    string `protobuf:"bytes,3,opt,name=unanswered,proto3" json:"unanswered,omitempty"`
+	Unanswered string `protobuf:"bytes,3,opt,name=unanswered,proto3" json:"unanswered,omitempty"`
+	// 「[Fable 5.2] Where this names a start, the activity is ended only while it is that」
+	// 「[Fable 5.2] start, as StartResponse and AnswerResponse gave it.」
+	Start         string `protobuf:"bytes,4,opt,name=start,proto3" json:"start,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -761,6 +765,13 @@ func (x *EndRequest) GetA2Ui() []*structpb.Struct {
 func (x *EndRequest) GetUnanswered() string {
 	if x != nil {
 		return x.Unanswered
+	}
+	return ""
+}
+
+func (x *EndRequest) GetStart() string {
+	if x != nil {
+		return x.Start
 	}
 	return ""
 }
@@ -1158,14 +1169,15 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x06Answer\x12\x16\n" +
 	"\x06option\x18\x01 \x01(\tR\x06option\x12/\n" +
 	"\x06action\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x06action\x122\n" +
-	"\x06closes\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes\"u\n" +
+	"\x06closes\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes\"\x8b\x01\n" +
 	"\n" +
 	"EndRequest\x12\x1a\n" +
 	"\bactivity\x18\x01 \x01(\tR\bactivity\x12+\n" +
 	"\x04a2ui\x18\x02 \x03(\v2\x17.google.protobuf.StructR\x04a2ui\x12\x1e\n" +
 	"\n" +
 	"unanswered\x18\x03 \x01(\tR\n" +
-	"unanswered\"9\n" +
+	"unanswered\x12\x14\n" +
+	"\x05start\x18\x04 \x01(\tR\x05start\"9\n" +
 	"\vEndResponse\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"B\n" +
 	"\x14RegisterPhoneRequest\x12\x14\n" +

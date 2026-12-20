@@ -6,8 +6,9 @@
 //
 // 「[Fable 5.2] remote-notification-service, spoken as Connect: https://connectrpc.com」
 // 「[Fable 5.2] A call that did what it was asked answers with its response. A call that」
-// 「[Fable 5.2] was refused answers with Connect's error, and that error's detail is the」
-// 「[Fable 5.2] sacred.error.v1.Error, whose code.reason is the name of a Reason.」
+// 「[Fable 5.2] was refused answers with Connect's error. Its details are the ones」
+// 「[Fable 5.2] sacred-error writes an Error as for A2A: a google.rpc.ErrorInfo whose reason」
+// 「[Fable 5.2] is the name of a Reason, and the Error whole as a google.protobuf.Struct.」
 
 package rnsv1connect
 
@@ -97,6 +98,8 @@ type ActivityServiceClient interface {
 	// "and the island shows it when its in the smallest state."
 	Start(context.Context, *v1.StartRequest) (*v1.StartResponse, error)
 	// 「[Fable 5.2] Feed displays one thing the activity says, in place of what it displayed.」
+	// 「[Fable 5.2] Displayed, here and in every call, is that Apple took it: the service」
+	// 「[Fable 5.2] does not see the phone's screen.」
 	// "you need to give it at least 6 seconds, before you decide to start the 1st feed"
 	// "and another 6 sec before you put something else on it,"
 	// "and a feed has a queue of 1"
@@ -139,6 +142,8 @@ type ActivityServiceHandler interface {
 	// "and the island shows it when its in the smallest state."
 	Start(context.Context, *v1.StartRequest) (*v1.StartResponse, error)
 	// 「[Fable 5.2] Feed displays one thing the activity says, in place of what it displayed.」
+	// 「[Fable 5.2] Displayed, here and in every call, is that Apple took it: the service」
+	// 「[Fable 5.2] does not see the phone's screen.」
 	// "you need to give it at least 6 seconds, before you decide to start the 1st feed"
 	// "and another 6 sec before you put something else on it,"
 	// "and a feed has a queue of 1"
