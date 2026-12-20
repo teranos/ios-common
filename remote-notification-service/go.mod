@@ -10,7 +10,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.76.2
 	github.com/aws/aws-sdk-go-v2/service/ssm v1.86.2
 	github.com/fxamacker/cbor/v2 v2.10.0
-	github.com/teranos/sacred-error v0.0.0-20261220092318-4611e0d94569
+	github.com/teranos/sacred-error v0.0.0-20261220104904-1bf3b111f676
 )
 
 require (

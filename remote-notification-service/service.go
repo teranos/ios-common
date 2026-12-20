@@ -107,6 +107,8 @@ type activity struct {
 	Sending int64 `dynamodbav:"sending,omitempty"`
 	// 「[Opus 5.5] Took is the put of the last update Apple took: one taken before it never stands over what it displays.」
 	Took int64 `dynamodbav:"took,omitempty"`
+	// 「[Opus 5.5] AskedAt is the put of the proposal asked last: Apple took it once Took is that or later.」
+	AskedAt int64 `dynamodbav:"asked_at,omitempty"`
 	// 「[Opus 5.5] Closing is the activity being ended, by an end or the schedule: no press is taken from then on.」
 	Closing string `dynamodbav:"closing,omitempty"`
 }
@@ -210,6 +212,8 @@ type answer struct {
 	Challenge string `json:"challenge,omitempty"`
 	// 「[Opus 5.5] Key is the id of a phone's key, attested or vouched for, in hex.」
 	Key string `json:"key,omitempty"`
+	// 「[Opus 5.5] Start is the start the activity goes by: its caller tells its own from one started anew under the name.」
+	Start string `json:"start,omitempty"`
 }
 
 func refuse(status int, format string, args ...any) answer {
@@ -431,7 +435,7 @@ func (s *service) started(ctx context.Context, caller, id, start string, a asked
 		no.APNsID = sent
 		return *no
 	}
-	return answer{Status: http.StatusOK, APNsID: sent}
+	return answer{Status: http.StatusOK, APNsID: sent, Start: start}
 }
 
 // 「[Opus 5.5] startedAlready says why k holds its name from a start, or nothing where it does not. A start Apple never」
@@ -588,12 +592,15 @@ func (s *service) updated(ctx context.Context, id string, a asked, t told) answe
 			if a.Asks {
 				held := k.displaying(now, s.rules.QueueLives) || k.Queued != "" && k.QueuedAt > now.Add(-s.rules.QueueLives).UnixMilli()
 				switch {
-				// 「[Opus 5.5] Asked already, by this same proposal, and Apple took it: a retry whose answer was lost.」
-				// 「[Opus 5.5] Nothing is sent twice.」
-				case k.Proposal == a.Proposal && !k.displaying(now, s.rules.QueueLives):
+				// 「[Opus 5.5] Asked already, by this same proposal, and Apple took it or the phone answered it: a retry」
+				// 「[Opus 5.5] whose answer was lost. Nothing is sent twice.」
+				case k.Proposal == a.Proposal && (k.Took >= k.AskedAt || k.Answered == a.Proposal):
 					already = true
 					return nil, nil
 				// 「[Opus 5.5] This same proposal on its way: asked once it is taken, or, given back, asked by this.」
+				// 「[Opus 5.5] This same proposal left on its way by a request that is gone, Apple not known to have taken」
+				// 「[Opus 5.5] it: sent again, and what it displays kept once Apple takes it.」
+				case k.Proposal == a.Proposal && !k.displaying(now, s.rules.QueueLives):
 				case k.Proposal == a.Proposal:
 					if now.Sub(began) >= s.rules.QueuedAtMost {
 						no = refuse(http.StatusServiceUnavailable, "%s's proposal is still on its way to the phone; ask again", a.Activity)
@@ -653,7 +660,7 @@ func (s *service) updated(ctx context.Context, id string, a asked, t told) answe
 				if k.answeredLast() {
 					k.Stalls++
 				}
-				k.Fed, k.Proposal = false, a.Proposal
+				k.Fed, k.Proposal, k.AskedAt = false, a.Proposal, k.Sending
 			}
 			took = k.Sending
 			return k, nil
@@ -733,7 +740,7 @@ func (s *service) giveBack(ctx context.Context, id, start string, took int64, be
 		}
 		k.Put, k.Urgent = before.Put, before.Urgent
 		if a.Asks {
-			k.Proposal, k.Fed, k.Stalls = before.Proposal, before.Fed, before.Stalls
+			k.Proposal, k.Fed, k.Stalls, k.AskedAt = before.Proposal, before.Fed, before.Stalls, before.AskedAt
 		}
 		return k, nil
 	}); no != nil {
@@ -872,7 +879,7 @@ func (s *service) answered(ctx context.Context, id string) answer {
 	case kept == nil:
 		return refuse(http.StatusNotFound, "%s was never started here", id)
 	}
-	return answer{Status: http.StatusOK, Answer: kept.Answer, Closes: kept.Closes, Proposal: kept.Answered}
+	return answer{Status: http.StatusOK, Answer: kept.Answer, Closes: kept.Closes, Proposal: kept.Answered, Start: kept.Start}
 }
 
 func (s *service) hear(ctx context.Context, h heard) answer {

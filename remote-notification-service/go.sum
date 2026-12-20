@@ -74,8 +74,8 @@ github.com/rogpeppe/go-internal v1.9.0 h1:73kH8U+JUqXU8lRuOHeVHaa/SZPifC7BkcraZV
 github.com/rogpeppe/go-internal v1.9.0/go.mod h1:WtVeX8xhTBvf0smdhujwtBcq4Qrzq/fJaraNFVN+nFs=
 github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
-github.com/teranos/sacred-error v0.0.0-20261220092318-4611e0d94569 h1:y+mBVfIVdR7aAPhBQ3XQWwDURZKCo48M0QtPQvKy1Dc=
-github.com/teranos/sacred-error v0.0.0-20261220092318-4611e0d94569/go.mod h1:zYimbAEJMg8EcYmxGTbwMniD0PDQse0OWdwGh5UOiqU=
+github.com/teranos/sacred-error v0.0.0-20261220104904-1bf3b111f676 h1:IcUgIUTy1+LZzMPrzN+Ie8xEdBpIrk0IYYml87xiWDk=
+github.com/teranos/sacred-error v0.0.0-20261220104904-1bf3b111f676/go.mod h1:zYimbAEJMg8EcYmxGTbwMniD0PDQse0OWdwGh5UOiqU=
 github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
 github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
 github.com/yuin/goldmark v1.1.27/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=

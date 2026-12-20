@@ -1615,20 +1615,23 @@ func TestAPressDuringAnEndIsNotTaken(t *testing.T) {
 	}
 }
 
-// 「[Opus 5.5] A send whose request is gone, Apple's answer never kept: once a request would be over, so is it.」
+// 「[Opus 5.5] A send whose request is gone, Apple's answer never kept: once a request would be over, so is it, and」
+// 「[Opus 5.5] its retry sends it again.」
 func TestASendLeftOnItsWayIsOverOnceItsRequestWouldBe(t *testing.T) {
 	s, k, clock, _ := paced(t)
+	a := s.apple.(*apple)
 	ctx := context.Background()
 	proposes(t, s, "garden", "A")
-	k.meanwhile("caller/garden", func(a *activity) { a.Sending = a.Put })
+	k.meanwhile("caller/garden", func(r *activity) { r.Sending, r.AskedAt = r.Put+1, r.Put+1 })
 	asks := update("garden")
 	asks.Asks, asks.Proposal = true, "A"
 	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusServiceUnavailable {
 		t.Fatalf("A, on its way, was answered %+v", said)
 	}
 	clock.sleep(queueLives)
-	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusOK || !strings.Contains(said.Why, "already") {
-		t.Fatalf("A, its request gone, was answered %+v", said)
+	told := len(a.told)
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusOK || said.APNsID == "" || len(a.told) != told+1 {
+		t.Fatalf("A, its request gone, was answered %+v and Apple told %d more", said, len(a.told)-told)
 	}
 }
 
@@ -1879,5 +1882,50 @@ func TestAnErrorThatDidNotLeaveIsWrittenWholeToTheLog(t *testing.T) {
 	shownAs("call", "a call was refused", answer{Status: http.StatusBadRequest, Why: "no activity named"})
 	if left := written.String(); left != "" {
 		t.Fatalf("an Error that left, or a refusal, was written: %s", left)
+	}
+}
+
+// 「[Opus 5.5] A proposal left on its way by a request that is gone, Apple not known to have taken it, is sent again by」
+// 「[Opus 5.5] its retry, and what it displays is kept; one Apple took is never sent twice.」
+func TestAProposalLeftUnsettledIsSentAgainAndKept(t *testing.T) {
+	s, k, clock, _ := paced(t)
+	a := s.apple.(*apple)
+	ctx := context.Background()
+	proposes(t, s, "garden", "A")
+	asks := update("garden")
+	asks.Asks, asks.Proposal, asks.State = true, "A", json.RawMessage(`{"waits":"asks"}`)
+	told := len(a.told)
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusOK || len(a.told) != told {
+		t.Fatalf("A, which Apple took, was answered %+v and Apple told %d more", said, len(a.told)-told)
+	}
+	clock.sleep(between)
+	// 「[Opus 5.5] B reserved, and its request gone before what Apple said was kept.」
+	k.meanwhile("caller/garden", func(r *activity) {
+		r.Proposal, r.Sending, r.AskedAt, r.Put = "B", clock.t.UnixMilli(), clock.t.UnixMilli(), clock.t.UnixMilli()
+	})
+	retry := asks
+	retry.Proposal, retry.State = "B", json.RawMessage(`{"waits":"asks B"}`)
+	clock.sleep(queueLives)
+	told = len(a.told)
+	if said := s.ask(ctx, "caller", retry); said.Status != http.StatusOK || said.APNsID == "" || len(a.told) != told+1 {
+		t.Fatalf("B, left unsettled, was answered %+v and Apple told %d more", said, len(a.told)-told)
+	}
+	if kept := k["caller/garden"]; string(kept.State) != `{"waits":"asks B"}` || kept.Sending != 0 || kept.Took != kept.AskedAt {
+		t.Fatalf("B sent again was kept as %+v", kept)
+	}
+	told = len(a.told)
+	if said := s.ask(ctx, "caller", retry); said.Status != http.StatusOK || len(a.told) != told {
+		t.Fatalf("B, taken, was answered %+v and Apple told %d more", said, len(a.told)-told)
+	}
+}
+
+// 「[Opus 5.5] The start and the answer read name the start, so a caller tells its own from one started anew.」
+func TestTheStartAndTheAnswerNameTheStart(t *testing.T) {
+	s, k, _ := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	ctx := context.Background()
+	said := s.ask(ctx, "caller", start("garden"))
+	read := s.ask(ctx, "caller", asked{Activity: "garden", Event: eventAnswer})
+	if said.Start == "" || said.Start != k["caller/garden"].Start || read.Start != said.Start {
+		t.Fatalf("the start was answered %+v, the answer read %+v", said, read)
 	}
 }

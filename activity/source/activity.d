@@ -35,6 +35,8 @@ struct Standing
     /// 「[Opus 5.5] The name of the proposal asked: an answer is read as its answer only where it says it.」
     string proposal;
     long put;
+    /// 「[Opus 5.5] The start the service named: an answer read is of this activity only where it names it.」
+    string start;
 }
 
 /// 「[Opus 5.5] A new name, for a feed or a proposal: 16 hex characters of chance.」
@@ -148,6 +150,7 @@ bool readStanding(string session, out Standing s)
     s.feed = "feed" in j ? j["feed"].str : "";
     s.proposal = "proposal" in j ? j["proposal"].str : "";
     s.put = "put" in j && j["put"].type == JSONType.integer ? j["put"].integer : 0;
+    s.start = "start" in j && j["start"].type == JSONType.string ? j["start"].str : "";
     return true;
 }
 
@@ -155,7 +158,7 @@ void keepStanding(string session, Standing s)
 {
     import std.file : rename, write;
 
-    JSONValue j = ["text": s.text, "feed": s.feed, "proposal": s.proposal];
+    JSONValue j = ["text": s.text, "feed": s.feed, "proposal": s.proposal, "start": s.start];
     j["due"] = s.due;
     j["asking"] = s.asking;
     j["put"] = s.put;
@@ -251,6 +254,8 @@ int start(string session, string name, string word)
     JSONValue said;
     if (const failed = send(asked, said))
         return failed;
+    if (said.type == JSONType.object && "start" in said && said["start"].type == JSONType.string)
+        s.start = said["start"].str;
     keepStanding(session, s);
     writeln(said.toString);
     return 0;
@@ -479,23 +484,26 @@ int over(string session, string name, Standing s, int failed, long last, bool un
     }
     if (unanswered)
     {
-        // 「[Opus 5.5] The answer kept is of a proposal asked since: whether this one was pressed is not known, and」
-        // 「[Opus 5.5] nothing is said of it.」
-        if (const other = answeredOther(said, s.proposal))
-            return .failed("answer", "whether it was pressed is not known",
-                    "the end of " ~ s.proposal ~ " was refused, and the answer kept is of " ~ other ~ ", asked since");
+        // 「[Opus 5.5] The answer read is of another start, or of a proposal asked since: whether this one was」
+        // 「[Opus 5.5] pressed is not known, and nothing is said of it.」
+        if (const why = unknownWhy(said, s.start, s.proposal))
+            return .failed("answer", "whether it was pressed is not known", "the end of " ~ s.proposal ~ " was refused, and " ~ why);
         writeln(`{"approved":null}`);
         return 0;
     }
     return failed;
 }
 
-/// 「[Opus 5.5] The proposal said answered, where it is another than proposal; none where none is kept.」
-string answeredOther(JSONValue said, string proposal)
+/// 「[Opus 5.5] Why the answer read cannot say proposal of start was not pressed; none where it says so: the same」
+/// 「[Opus 5.5] start, and no answer kept of another proposal.」
+string unknownWhy(JSONValue said, string start, string proposal)
 {
-    if (said.type != JSONType.object || "answer" !in said || "proposal" !in said || said["proposal"].type != JSONType.string)
+    if (said.type != JSONType.object || "start" !in said || said["start"].type != JSONType.string || start.length == 0
+            || said["start"].str != start)
+        return "the answer read is of another start than the one it was asked in";
+    if ("answer" !in said || "proposal" !in said || said["proposal"].type != JSONType.string || said["proposal"].str == proposal)
         return null;
-    return said["proposal"].str == proposal ? null : said["proposal"].str;
+    return "the answer kept is of " ~ said["proposal"].str ~ ", asked since";
 }
 
 /// 「[Opus 5.5] The press is the answer, printed. The activity goes on until the service closes it, fed meanwhile.」
@@ -733,10 +741,13 @@ unittest
 
 unittest
 {
-    assert(answeredOther(parseJSON(`{"answer":{"action":{}},"proposal":"P2"}`), "P1") == "P2");
-    assert(answeredOther(parseJSON(`{"answer":{"action":{}},"proposal":"P1"}`), "P1") is null, "its own answer");
-    assert(answeredOther(parseJSON(`{}`), "P1") is null, "no answer kept");
-    assert(answeredOther(parseJSON(`{"closes":5}`), "P1") is null, "closed, no answer kept");
+    assert(unknownWhy(parseJSON(`{"start":"S","answer":{"action":{}},"proposal":"P2"}`), "S", "P1") == "the answer kept is of P2, asked since");
+    assert(unknownWhy(parseJSON(`{"start":"S","answer":{"action":{}},"proposal":"P1"}`), "S", "P1") is null, "its own answer");
+    assert(unknownWhy(parseJSON(`{"start":"S"}`), "S", "P1") is null, "no answer kept");
+    assert(unknownWhy(parseJSON(`{"start":"S","closes":5}`), "S", "P1") is null, "closed, no answer kept");
+    assert(unknownWhy(parseJSON(`{"start":"T"}`), "S", "P1") !is null, "started anew");
+    assert(unknownWhy(parseJSON(`{}`), "S", "P1") !is null, "a read that names no start");
+    assert(unknownWhy(parseJSON(`{"start":"S"}`), "", "P1") !is null, "a standing kept before starts were named");
 }
 
 unittest
@@ -765,4 +776,24 @@ unittest
     assert(!sessionName(home, "ses-2", name, why), "a session with no name");
     assert(!sessionName(home, "", name, why), "no session");
     assert(!sessionName(home, "..", name, why), "two dots are no session's id");
+}
+
+unittest
+{
+    import std.file : mkdirRecurse, rmdirRecurse, tempDir;
+    import std.path : buildPath;
+
+    const home = buildPath(tempDir, "activity-standing");
+    mkdirRecurse(buildPath(home, ".qntx", "sessions", "ses-1"));
+    const was = environment.get("HOME", "");
+    environment["HOME"] = home;
+    scope (exit)
+    {
+        environment["HOME"] = was;
+        rmdirRecurse(home);
+    }
+    keepStanding("ses-1", Standing(100, "building", true, "f", "P1", 5, "S"));
+    Standing s;
+    assert(readStanding("ses-1", s));
+    assert(s == Standing(100, "building", true, "f", "P1", 5, "S"), "the standing is read as it was kept, its start with it");
 }
