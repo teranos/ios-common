@@ -85,11 +85,11 @@ func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndRe
 	}
 	if _, err := s.apple.send(ctx, t); err != nil {
 		var no *refused
-		gone := errors.As(err, &no) && no.Gone
-		// 「[Opus 5.5] What Apple did not take changed nothing: its send at 10 is given back, and where it could」
-		// 「[Opus 5.5] not be, the refusal says that too.」
+		errors.As(err, &no)
+		// 「[Opus 5.5] What Apple did not take changed nothing: its send at 10 is given back, a gone token's too, as」
+		// 「[Opus 5.5] the phone may have said another meanwhile, and where it could not be, the refusal says that too.」
 		back := ""
-		if t.Priority == 10 && !gone {
+		if t.Priority == 10 {
 			switch given, err := s.store.unurgent(ctx, id, kept.Start, now.Unix()); {
 			case err != nil:
 				back = ", and its send at priority 10 was not given back: " + err.Error()

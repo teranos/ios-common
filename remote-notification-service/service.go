@@ -175,6 +175,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	lasts := time.Duration(s.rules.MaxHours) * time.Hour
 	// 「[Opus 5.5] read is the activity's token as it was kept when read: a gone token ends it only while it is that one.」
 	read := ""
+	reserved := false
 	if a.Event == eventStart {
 		// 「[Opus 5.5] A start Apple never took, and no phone gave a token for, is not going once untold has」
 		// 「[Opus 5.5] passed: whatever cut it off, its name is free again.」
@@ -235,6 +236,19 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		if len(recent) >= s.rules.MaxUrgentPerHour {
 			return refuse(http.StatusTooManyRequests, "%s was sent %d times at priority 10 this hour, and %d is the most", a.Activity, len(recent), s.rules.MaxUrgentPerHour)
 		}
+		// 「[Opus 5.5] As End's, an update's send at 10 is kept before Apple is told, in one step with the sends it」
+		// 「[Opus 5.5] was read with: the hour's last one is taken by one of them only.」
+		if a.Event != eventStart {
+			took, err := s.store.urgent(ctx, id, kept.Start, len(kept.Urgent), sends, now.Unix())
+			switch {
+			case err != nil:
+				return refuse(http.StatusInternalServerError, "its send at priority 10 was not kept, and Apple was not told: %v", err)
+			case !took:
+				return refuse(http.StatusConflict, "%s was ended, started anew, or sent at 10 meanwhile, and Apple was not told", a.Activity)
+			}
+			sends++
+			reserved = true
+		}
 		kept.Urgent = append(recent, now.Unix())
 	}
 	if a.Event == eventStart {
@@ -252,9 +266,19 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		}
 	}
 	sent, err := s.apple.send(ctx, t)
+	// 「[Opus 5.5] What Apple did not take changed nothing: its send at 10 is given back.」
+	back := ""
+	if err != nil && reserved {
+		switch given, err := s.store.unurgent(ctx, id, kept.Start, now.Unix()); {
+		case err != nil:
+			back = ", and its send at priority 10 was not given back: " + err.Error()
+		case !given:
+			back = ", and its send at priority 10 was not found to give back"
+		}
+	}
 	var no *refused
 	if errors.As(err, &no) {
-		why := err.Error()
+		why := err.Error() + back
 		if no.Gone || a.Event == eventStart {
 			// 「[Opus 5.5] The token Apple refused is t.Token: where one is kept, the activity is over only while that is」
 			// 「[Opus 5.5] its token. Where none is kept, the caller's is the only one it has, while the phone gives none.」
@@ -272,7 +296,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		return answer{Status: http.StatusBadGateway, Why: why, Apple: no}
 	}
 	if err != nil {
-		why := err.Error()
+		why := err.Error() + back
 		if a.Event == eventStart {
 			if _, err := s.store.over(ctx, id, start, nil, nil); err != nil {
 				why += fmt.Sprintf(", and it was not kept as over: %v", err)

@@ -278,7 +278,7 @@ func TestAGoneTokenEndsTheActivityOnlyWhileItIsItsTokenStill(t *testing.T) {
 	registered(t, s, "phone")
 	started := going(t, s, calls, "garden")
 	id := caller + "/garden"
-	shown := string(k[id].State)
+	shown, urgent := string(k[id].State), len(k[id].Urgent)
 	a.no = &refused{Status: http.StatusGone, Reason: "Unregistered", Gone: true}
 	a.seen = func() {
 		a.seen = nil
@@ -290,6 +290,9 @@ func TestAGoneTokenEndsTheActivityOnlyWhileItIsItsTokenStill(t *testing.T) {
 	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
 	if k[id].Ended || k[id].Token != "its-next" {
 		t.Fatalf("the token the phone said since was ended with the one gone: %+v", k[id])
+	}
+	if len(k[id].Urgent) != urgent {
+		t.Fatalf("the send at 10 Apple did not take is kept: %v", k[id].Urgent)
 	}
 	_, err = calls.End(context.Background(), ending(t, "garden"))
 	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
@@ -649,5 +652,47 @@ func TestAnEndAfterAnUpdateTookTheHoursLastSendAtTenGoesAtFive(t *testing.T) {
 	}
 	if got := a.told[len(a.told)-1].Priority; got != 5 || len(k[id].Urgent) != s.rules.MaxUrgentPerHour {
 		t.Fatalf("the end went at %d, with %d sends at 10 kept", got, len(k[id].Urgent))
+	}
+}
+
+// 「[Opus 5.5] An update read before an End took the hour's last send at 10 is not sent at 10 after it.」
+func TestAnUpdateAtTenAfterAnEndTookTheHoursLastIsNotSent(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	id := caller + "/garden"
+	k[id].Urgent = nil
+	for range s.rules.MaxUrgentPerHour - 1 {
+		k[id].Urgent = append(k[id].Urgent, clock.t.Unix())
+	}
+	told := len(a.told)
+	s.store = racing{kept: k, after: func() {
+		k[id].Urgent = append(k[id].Urgent, clock.t.Unix())
+		k[id].Sends++
+	}}
+	urgent := update("garden")
+	urgent.Priority = 10
+	said := s.ask(context.Background(), caller, urgent)
+	if said.Status != http.StatusConflict || len(a.told) != told || len(k[id].Urgent) != s.rules.MaxUrgentPerHour {
+		t.Fatalf("answered %+v, Apple told %d times, %d sends at 10 kept", said, len(a.told)-told, len(k[id].Urgent))
+	}
+}
+
+// 「[Opus 5.5] An update at 10 Apple did not take gives its send at 10 back.」
+func TestAnUpdateAtTenAppleDidNotTakeGivesItsSendBack(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	id := caller + "/garden"
+	k[id].Urgent = nil
+	a.no = &refused{Status: 400, Reason: "BadPriority"}
+	urgent := update("garden")
+	urgent.Priority = 10
+	if said := s.ask(context.Background(), caller, urgent); said.Status != http.StatusBadGateway || len(k[id].Urgent) != 0 {
+		t.Fatalf("answered %+v, %v sends at 10 kept", said, k[id].Urgent)
 	}
 }
