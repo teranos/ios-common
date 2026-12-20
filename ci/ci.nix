@@ -52,5 +52,37 @@
         }
       ];
     };
+    # "here is the shape, the contract of what is on the boundary and people will care about when using the rns"
+    # 「[Fable 5.2] rns/ is what proto/rns generates, and nothing else: generated again here, it is the same.」
+    contract = {
+      runs-on = "ubuntu-latest";
+      steps = [
+        { uses = "actions/checkout@v5"; }
+        {
+          uses = "actions/setup-go@v6";
+          "with".go-version-file = "rns/go.mod";
+        }
+        {
+          # 「[Fable 5.2] The protoc rns/ was generated with: the generated Go names it.」
+          uses = "arduino/setup-protoc@v3";
+          "with" = {
+            version = "33.1";
+            repo-token = "\${{ secrets.GITHUB_TOKEN }}";
+          };
+        }
+        {
+          name = "The Go of the contract is what the contract generates";
+          working-directory = "rns";
+          run = ''
+            go generate ./...
+            git diff --exit-code -- .
+            test -z "$(git status --porcelain -- .)"
+            test -z "$(gofmt -l .)"
+            go vet ./...
+            go test ./...
+          '';
+        }
+      ];
+    };
   };
 }

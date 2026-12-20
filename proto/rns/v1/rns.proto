@@ -1,0 +1,395 @@
+syntax = "proto3";
+
+// "here is the shape, the contract of what is on the boundary and people will care about when using the rns"
+//
+// 「[Fable 5.2] What crosses remote-notification-service's boundary, and what the service」
+// 「[Fable 5.2] promises about it.」
+//
+// 「[Fable 5.2] A call is an HTTP POST to /rns.v1.<Service>/<Call>, its request as this」
+// 「[Fable 5.2] file's JSON. What the call came to is answered with status 200 and its」
+// 「[Fable 5.2] response as this file's JSON: exactly one outcome. What is no call, an」
+// 「[Fable 5.2] unknown caller or a body that is no request, is answered with another」
+// 「[Fable 5.2] status and the Error itself.」
+//
+// 「[Fable 5.2] The service is built to this, call by call. A call it is not built to」
+// 「[Fable 5.2] yet it does not answer as this file says: README.md says which it is.」
+
+package rns.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "sacred/error/v1/error.proto";
+
+option go_package = "github.com/teranos/ios-common/rns/v1;rnsv1";
+
+// 「[Fable 5.2] ActivityService is what a caller asks. A caller is known by its signature.」
+// 「[Fable 5.2] An activity belongs to the caller that started it; callers never meet.」
+service ActivityService {
+  // 「[Fable 5.2] Start puts a Live Activity on a phone.」
+  // "when a start happens, perhaps you can give it one single word, less than 8 characters,"
+  // "and the island shows it when its in the smallest state."
+  rpc Start(StartRequest) returns (StartResponse);
+
+  // 「[Fable 5.2] Feed displays one thing the activity says, in place of what it displayed.」
+  // "you need to give it at least 6 seconds, before you decide to start the 1st feed"
+  // "and another 6 sec before you put something else on it,"
+  // "and a feed has a queue of 1"
+  // 「[Fable 5.2] The 6 seconds are a setting, counted from the last thing displayed, the」
+  // 「[Fable 5.2] start included. A feed that comes early waits; a newer feed takes its」
+  // 「[Fable 5.2] place. The call is held until the feed is displayed or will never be.」
+  // "feed after approval is allowed to happen immediately after. and continues with 6s cadence"
+  rpc Feed(FeedRequest) returns (FeedResponse);
+
+  // 「[Fable 5.2] Ask displays a proposal the person answers with a press.」
+  // "same rule for approval, but for an approval a feed needs to have been displayed first."
+  // 「[Fable 5.2] It asks of the feed displayed: a feed was displayed since the last」
+  // 「[Fable 5.2] proposal, and it is the one this names. A feed waiting or on its way is」
+  // 「[Fable 5.2] displayed first, and the ask waits for it. One proposal is asked at a time.」
+  // "during the 5m after, there is an opportunity to break the 5m timer each time you get an approve,"
+  // "max 6x stall break"
+  // "a deny can be followed up by a different proposal"
+  // 「[Fable 5.2] A proposal asked after an answer follows it up, while the activity still」
+  // 「[Fable 5.2] stays; how often is a setting. The same proposal asked again is the same」
+  // 「[Fable 5.2] asking: nothing is sent twice.」
+  rpc Ask(AskRequest) returns (AskResponse);
+
+  // 「[Fable 5.2] Answer says what was pressed. The caller asks; the service never calls back.」
+  rpc Answer(AnswerRequest) returns (AnswerResponse);
+
+  // 「[Fable 5.2] End takes the activity off the phone. An update on its way is displayed」
+  // 「[Fable 5.2] first. From the end on, no press is taken.」
+  // 「[Fable 5.2] The service ends an activity itself: at the time its start gave, when it」
+  // 「[Fable 5.2] has stayed its time after an answer, and at its most hours, a setting.」
+  rpc End(EndRequest) returns (EndResponse);
+}
+
+// 「[Fable 5.2] PhoneService is what the phone says. A phone is known by the key it holds,」
+// 「[Fable 5.2] which speaks for that phone only.」
+service PhoneService {
+  // 「[Fable 5.2] RegisterPhone says the token Apple gave the phone to start activities on it.」
+  rpc RegisterPhone(RegisterPhoneRequest) returns (RegisterPhoneResponse);
+
+  // 「[Fable 5.2] RegisterActivity says the token Apple gave one started activity.」
+  // 「[Fable 5.2] Until it is said, the activity cannot be fed, asked or ended.」
+  rpc RegisterActivity(RegisterActivityRequest) returns (RegisterActivityResponse);
+
+  // 「[Fable 5.2] Press is the person's answer. The first press on the proposal asked is its」
+  // 「[Fable 5.2] answer. The same option pressed again is the same answer.」
+  // "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
+  // 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
+  // 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
+  rpc Press(PressRequest) returns (PressResponse);
+}
+
+message StartRequest {
+  // 「[Fable 5.2] The caller's name for it.」
+  string activity = 1;
+  // 「[Fable 5.2] The phone it starts on.」
+  string phone = 2;
+  // 「[Fable 5.2] One single word, fewer than 8 characters.」
+  string word = 3;
+  // 「[Fable 5.2] What the person is alerted with.」
+  string title = 4;
+  // 「[Fable 5.2] The alert's second line. May be empty.」
+  string body = 5;
+  // 「[Fable 5.2] What it displays first: A2UI v1.0 messages, in order.」
+  repeated google.protobuf.Struct a2ui = 6;
+  // 「[Fable 5.2] When the service ends it, if nothing else has. May be unset.」
+  google.protobuf.Timestamp ends = 7;
+}
+
+message StartResponse {
+  oneof outcome {
+    Started started = 1;
+    NameTaken name_taken = 2;
+    TooMany too_many = 3;
+    NoPhone no_phone = 4;
+    Invalid invalid = 5;
+    Failed failed = 6;
+  }
+}
+
+message Started {
+  // 「[Fable 5.2] The service's name of this start. The island carries it, and the phone」
+  // 「[Fable 5.2] says it back.」
+  string start = 1;
+  // 「[Fable 5.2] The first feed's 6 seconds count from here.」
+  google.protobuf.Timestamp at = 2;
+  // 「[Fable 5.2] Apple's id for what was sent.」
+  string apns_id = 3;
+}
+
+// 「[Fable 5.2] NameTaken: an activity of this name is going already. Nothing was started.」
+message NameTaken {
+  sacred.error.v1.Error error = 1;
+}
+
+// 「[Fable 5.2] TooMany: the phone has as many activities going as it may, a setting.」
+message TooMany {
+  int32 going = 1;
+  int32 most = 2;
+  sacred.error.v1.Error error = 3;
+}
+
+// 「[Fable 5.2] NoPhone: the phone has registered no token here.」
+message NoPhone {
+  sacred.error.v1.Error error = 1;
+}
+
+message FeedRequest {
+  string activity = 1;
+  // 「[Fable 5.2] This feed's own name within the activity. An ask points at it.」
+  string name = 2;
+  // 「[Fable 5.2] What it displays.」
+  repeated google.protobuf.Struct a2ui = 3;
+}
+
+message FeedResponse {
+  oneof outcome {
+    Displayed displayed = 1;
+    Replaced replaced = 2;
+    Asking asking = 3;
+    Again again = 4;
+    Over over = 5;
+    Invalid invalid = 6;
+    Failed failed = 7;
+  }
+}
+
+// 「[Fable 5.2] Displayed: Apple took it. The service does not see the phone's screen.」
+message Displayed {
+  // 「[Fable 5.2] The next 6 seconds count from here.」
+  google.protobuf.Timestamp at = 1;
+  string apns_id = 2;
+}
+
+// 「[Fable 5.2] Replaced: a newer feed took its place. It was never displayed.」
+message Replaced {
+  sacred.error.v1.Error error = 1;
+}
+
+message AskRequest {
+  string activity = 1;
+  // 「[Fable 5.2] The caller's name for what is asked. A press answers this one alone.」
+  string proposal = 2;
+  // 「[Fable 5.2] The feed it asks of.」
+  string of = 3;
+  // 「[Fable 5.2] The question and its options.」
+  repeated google.protobuf.Struct a2ui = 4;
+}
+
+message AskResponse {
+  oneof outcome {
+    Asked asked = 1;
+    NoFeed no_feed = 2;
+    AnotherFeed another_feed = 3;
+    Asking asking = 4;
+    FollowedUp followed_up = 5;
+    Again again = 6;
+    Over over = 7;
+    Invalid invalid = 8;
+    Failed failed = 9;
+  }
+}
+
+message Asked {
+  google.protobuf.Timestamp at = 1;
+  string apns_id = 2;
+}
+
+// 「[Fable 5.2] NoFeed: no feed was displayed since the last proposal. A feed says what is」
+// 「[Fable 5.2] approved, first.」
+message NoFeed {
+  sacred.error.v1.Error error = 1;
+}
+
+// 「[Fable 5.2] AnotherFeed: the feed displayed is not the one this asks of.」
+message AnotherFeed {
+  // 「[Fable 5.2] The feed that is displayed.」
+  string displayed = 1;
+  sacred.error.v1.Error error = 2;
+}
+
+// 「[Fable 5.2] FollowedUp: it was followed up as often as it may be.」
+message FollowedUp {
+  int32 times = 1;
+  int32 most = 2;
+  sacred.error.v1.Error error = 3;
+}
+
+message AnswerRequest {
+  string activity = 1;
+}
+
+message AnswerResponse {
+  oneof outcome {
+    Answered answered = 1;
+    Unanswered unanswered = 2;
+    Over over = 3;
+    Invalid invalid = 4;
+    Failed failed = 5;
+  }
+}
+
+message Answered {
+  // 「[Fable 5.2] The start it was pressed on.」
+  string start = 1;
+  // 「[Fable 5.2] The proposal it answers.」
+  string proposal = 2;
+  // 「[Fable 5.2] The option pressed.」
+  string option = 3;
+  // 「[Fable 5.2] The press whole, as A2UI's action.」
+  google.protobuf.Struct action = 4;
+  // 「[Fable 5.2] When the service ends the activity.」
+  google.protobuf.Timestamp closes = 5;
+}
+
+// 「[Fable 5.2] Unanswered: nothing was pressed yet.」
+message Unanswered {
+  string start = 1;
+  // 「[Fable 5.2] The proposal that waits. Empty where none is asked.」
+  string proposal = 2;
+}
+
+message EndRequest {
+  string activity = 1;
+  // 「[Fable 5.2] What it displays last.」
+  repeated google.protobuf.Struct a2ui = 2;
+  // 「[Fable 5.2] Where this names a proposal, the activity is ended only while that」
+  // 「[Fable 5.2] proposal has no answer.」
+  string unanswered = 3;
+}
+
+message EndResponse {
+  oneof outcome {
+    Ended ended = 1;
+    // 「[Fable 5.2] It was answered meanwhile, and was not ended.」
+    Answered answered = 2;
+    // 「[Fable 5.2] It asks another proposal than the one the request named.」
+    Asking asking = 3;
+    Again again = 4;
+    Over over = 5;
+    Invalid invalid = 6;
+    Failed failed = 7;
+  }
+}
+
+message Ended {
+  google.protobuf.Timestamp at = 1;
+  string apns_id = 2;
+}
+
+message RegisterPhoneRequest {
+  string phone = 1;
+  string token = 2;
+}
+
+message RegisterPhoneResponse {
+  oneof outcome {
+    Registered registered = 1;
+    Invalid invalid = 2;
+    Failed failed = 3;
+  }
+}
+
+message RegisterActivityRequest {
+  string phone = 1;
+  // 「[Fable 5.2] The service's name of the start, as Started gave it.」
+  string start = 2;
+  string token = 3;
+}
+
+message RegisterActivityResponse {
+  oneof outcome {
+    Registered registered = 1;
+    NotGoing not_going = 2;
+    Invalid invalid = 3;
+    Failed failed = 4;
+  }
+}
+
+message Registered {}
+
+message PressRequest {
+  string phone = 1;
+  string start = 2;
+  // 「[Fable 5.2] The proposal pressed on.」
+  string proposal = 3;
+  // 「[Fable 5.2] The option pressed.」
+  string option = 4;
+  // 「[Fable 5.2] The press whole, as A2UI's action.」
+  google.protobuf.Struct action = 5;
+}
+
+message PressResponse {
+  oneof outcome {
+    Taken taken = 1;
+    AnsweredAlready answered_already = 2;
+    // 「[Fable 5.2] The activity asks another proposal now. This press is not taken.」
+    Asking asking = 3;
+    NotGoing not_going = 4;
+    Over over = 5;
+    Invalid invalid = 6;
+    Failed failed = 7;
+  }
+}
+
+message Taken {
+  // 「[Fable 5.2] When the service ends the activity.」
+  google.protobuf.Timestamp closes = 1;
+}
+
+// 「[Fable 5.2] AnsweredAlready: another option was pressed after the answer. It is not taken.」
+message AnsweredAlready {
+  // 「[Fable 5.2] The answer that stands.」
+  string option = 1;
+  sacred.error.v1.Error error = 2;
+}
+
+// 「[Fable 5.2] NotGoing: this is not the start going on this phone.」
+message NotGoing {
+  sacred.error.v1.Error error = 1;
+}
+
+// 「[Fable 5.2] Asking: the activity asks a proposal that has no answer.」
+message Asking {
+  string proposal = 1;
+  sacred.error.v1.Error error = 2;
+}
+
+// 「[Fable 5.2] Again: nothing was done, and the same call may be made again.」
+message Again {
+  sacred.error.v1.Error error = 1;
+}
+
+// 「[Fable 5.2] Over: there is no such running activity.」
+message Over {
+  enum Why {
+    WHY_UNSPECIFIED = 0;
+    WHY_NEVER_STARTED = 1;
+    WHY_ENDED = 2;
+    WHY_PAST_ITS_TIME = 3;
+    WHY_STARTED_ANEW = 4;
+  }
+  Why why = 1;
+  sacred.error.v1.Error error = 2;
+}
+
+// 「[Fable 5.2] Invalid: what was said is not what this call takes. The Error says which part.」
+message Invalid {
+  sacred.error.v1.Error error = 1;
+}
+
+// 「[Fable 5.2] Failed: Apple or the service broke.」
+message Failed {
+  // 「[Fable 5.2] Apple's own refusal, where it was Apple.」
+  AppleRefused apple = 1;
+  sacred.error.v1.Error error = 2;
+}
+
+message AppleRefused {
+  int32 status = 1;
+  string reason = 2;
+  // 「[Fable 5.2] The token is gone, so the activity is over.」
+  bool gone = 3;
+}

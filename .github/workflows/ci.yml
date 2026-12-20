@@ -1,5 +1,31 @@
 {
   "jobs": {
+    "contract": {
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v5"
+        },
+        {
+          "uses": "actions/setup-go@v6",
+          "with": {
+            "go-version-file": "rns/go.mod"
+          }
+        },
+        {
+          "uses": "arduino/setup-protoc@v3",
+          "with": {
+            "repo-token": "${{ secrets.GITHUB_TOKEN }}",
+            "version": "33.1"
+          }
+        },
+        {
+          "name": "The Go of the contract is what the contract generates",
+          "run": "go generate ./...\ngit diff --exit-code -- .\ntest -z \"$(git status --porcelain -- .)\"\ntest -z \"$(gofmt -l .)\"\ngo vet ./...\ngo test ./...\n",
+          "working-directory": "rns"
+        }
+      ]
+    },
     "sheet": {
       "runs-on": "macos-latest",
       "steps": [
