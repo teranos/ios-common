@@ -137,11 +137,15 @@ bool readStanding(string session, out Standing s)
     if (!exists(at))
         return false;
     string text;
-    // 「[Opus 5.5] Let go of between the look and the read: none.」
+    // 「[Opus 5.5] Let go of between the look and the read: none. Any other failure to read it is said, as it is.」
     try
         text = readText(at);
-    catch (FileException)
+    catch (FileException e)
+    {
+        if (exists(at))
+            throw e;
         return false;
+    }
     auto j = parseJSON(text);
     s.due = j["due"].integer;
     s.text = j["text"].str;
@@ -370,7 +374,7 @@ int approval(string session, string name)
         // 「[Opus 5.5] Refused, it was not asked: nothing of it stands. Not reached, or failing there, it may」
         // 「[Opus 5.5] have been: it stays asked, and is read and asked again by its name.」
         if (status >= 400 && status < 500)
-            unasked(session);
+            unasked(session, s.proposal);
         if (reached(asking))
             return expired(session, name, s, last);
         return failed;
@@ -401,12 +405,12 @@ bool answersTo(JSONValue said, string proposal)
         && said["proposal"].type == JSONType.string && said["proposal"].str == proposal;
 }
 
-/// 「[Opus 5.5] Nothing is asked: what was kept of the proposal is let go of.」
-void unasked(string session)
+/// 「[Opus 5.5] Nothing is asked: what was kept of the proposal is let go of, while it is still that proposal.」
+void unasked(string session, string proposal)
 {
     auto hold = held(session);
     Standing s;
-    if (readStanding(session, s))
+    if (readStanding(session, s) && s.proposal == proposal)
     {
         s.asking = false;
         s.proposal = "";
@@ -449,8 +453,9 @@ int expired(string session, string name, Standing s, long last)
         // 「[Opus 5.5] Refused for its answer, which came with the refusal: that is the answer, read once.」
         if (status == 409 && s.asking && answersTo(said, s.proposal))
             return answered(session, said, s.proposal);
+        // 「[Opus 5.5] Refused, and no answer to its proposal: nothing was pressed on it, whatever else the service said.」
         if (status == 409)
-            return over(session, name, s, failed, last);
+            return over(session, name, s, failed, last, true);
         if (status == 404)
             dropStanding(session);
         return failed;
@@ -462,7 +467,7 @@ int expired(string session, string name, Standing s, long last)
 
 /// 「[Opus 5.5] The service holds it over: a press kept meanwhile is the answer. Let go of here only once」
 /// 「[Opus 5.5] the service said there is none; unread, it is kept, so asking again reads it. By last.」
-int over(string session, string name, Standing s, int failed, long last)
+int over(string session, string name, Standing s, int failed, long last, bool unanswered = false)
 {
     JSONValue said;
     int status;
@@ -470,7 +475,18 @@ int over(string session, string name, Standing s, int failed, long last)
         return unread;
     if (s.asking && s.proposal.length && answersTo(said, s.proposal))
         return answered(session, said, s.proposal);
-    dropStanding(session);
+    {
+        // 「[Opus 5.5] Let go of only while it is still what this run read: a feed or proposal kept since stands.」
+        auto hold = held(session);
+        Standing now;
+        if (readStanding(session, now) && now.proposal == s.proposal && now.put == s.put)
+            dropStanding(session);
+    }
+    if (unanswered)
+    {
+        writeln(`{"approved":null}`);
+        return 0;
+    }
     return failed;
 }
 

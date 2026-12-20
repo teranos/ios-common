@@ -41,124 +41,17 @@ func (k kept) spend(_ context.Context, id string, until int64) (bool, error) {
 	return true, nil
 }
 
-func (k kept) keepToken(_ context.Context, id, phone, start, token string) (bool, error) {
-	a, ok := k[id]
-	if !ok || a.Phone != phone || a.Start != start {
-		return false, nil
+func (k kept) swap(_ context.Context, a *activity, was int64) (bool, error) {
+	var now int64
+	if held, ok := k[a.ID]; ok {
+		now = held.Version
 	}
-	a.Token = token
-	a.Sent = true
-	return true, nil
-}
-
-func (k kept) begin(_ context.Context, a *activity, was string) (bool, error) {
-	if held, ok := k[a.ID]; (ok && held.Start != was) || (!ok && was != "") {
+	if now != was {
 		return false, nil
 	}
 	copied := *a
 	k[a.ID] = &copied
 	return true, nil
-}
-
-func (k kept) keepAnswer(_ context.Context, id, phone, start, proposal string, action json.RawMessage, chose string, closes, now int64) (bool, error) {
-	a, ok := k[id]
-	if !ok || a.Phone != phone || a.Start != start {
-		return false, nil
-	}
-	if !a.Ended && a.Proposal == proposal && a.Answered != proposal && (a.Closes == 0 || a.Closes > now) && a.Closing == "" {
-		a.Answer, a.Chose, a.Answered, a.Closes = action, chose, proposal, closes
-		return true, nil
-	}
-	return a.Answered == proposal && a.Chose == chose, nil
-}
-
-func (k kept) settle(_ context.Context, a *activity, seen, token string) (bool, error) {
-	was, ok := k[a.ID]
-	if !ok || was.Start != a.Start || (!a.Ended && was.Ended) || (a.Unless != "" && was.Answered == a.Unless) {
-		return false, nil
-	}
-	was.State, was.Ended, was.Urgent, was.Put, was.Settled, was.Fed, was.Shown = a.State, a.Ended, a.Urgent, a.Put, a.Put, a.Fed, a.Shown
-	if token == "unkeepable" {
-		return true, errors.New("the token the caller gave was not kept: the table went away")
-	}
-	if token != "" && was.Token == seen {
-		was.Token = token
-	}
-	return true, nil
-}
-
-func (k kept) markSent(_ context.Context, id, start string, at int64) error {
-	if a, ok := k[id]; ok && a.Start == start {
-		a.Sent, a.Put, a.Settled = true, at, at
-	}
-	return nil
-}
-
-func (k kept) queue(_ context.Context, id, start, mine string, at int64) (bool, error) {
-	a, ok := k[id]
-	if !ok || a.Start != start || a.Ended {
-		return false, nil
-	}
-	a.Queued, a.QueuedAt = mine, at
-	return true, nil
-}
-
-func (k kept) dequeue(_ context.Context, id, start, mine string) error {
-	if a, ok := k[id]; ok && a.Start == start && a.Queued == mine {
-		a.Queued, a.QueuedAt = "", 0
-	}
-	return nil
-}
-
-func (k kept) reserve(_ context.Context, id, start string, r reservation) (bool, error) {
-	a, ok := k[id]
-	if !ok || a.Start != start || a.Ended || (a.Closes != 0 && a.Closes <= r.Now) || a.Put != r.Seen || (r.Mine != "" && a.Queued != r.Mine) {
-		return false, nil
-	}
-	if r.Proposal != "" && (!a.Fed || a.Proposal != r.Prior || (r.FollowsUp && a.Stalls != r.Stalls) || (a.Queued != "" && a.QueuedAt > r.At-queueLives.Milliseconds())) {
-		return false, nil
-	}
-	a.Put, a.Settled, a.Queued, a.QueuedAt = r.At, 0, "", 0
-	if r.Proposal != "" {
-		a.Fed, a.Proposal = false, r.Proposal
-		if r.FollowsUp {
-			a.Stalls = r.Stalls + 1
-		}
-	}
-	return true, nil
-}
-
-func (k kept) closeUnless(_ context.Context, id, start, proposal string, at int64) (bool, error) {
-	a, ok := k[id]
-	if !ok || a.Start != start || a.Ended || a.Proposal != proposal || a.Answered == proposal {
-		return false, nil
-	}
-	a.Closes, a.Closing = at, proposal
-	return true, nil
-}
-
-func (k kept) claim(_ context.Context, id, start string, before, now int64) (bool, error) {
-	a, ok := k[id]
-	if !ok || a.Start != start || a.Ended || !(a.Started <= before || (a.Closes != 0 && a.Closes <= now)) {
-		return false, nil
-	}
-	a.Closing = "overdue"
-	return true, nil
-}
-
-func (k kept) unput(_ context.Context, id, start string, r reservation) error {
-	a, ok := k[id]
-	if !ok || a.Start != start || a.Put != r.At || (r.Proposal != "" && a.Answered == r.Proposal) {
-		return nil
-	}
-	a.Put, a.Settled = r.Seen, r.Settled
-	if r.Proposal != "" {
-		a.Fed, a.Proposal = true, r.Prior
-		if r.FollowsUp {
-			a.Stalls = r.Stalls
-		}
-	}
-	return nil
 }
 
 func (k kept) active(_ context.Context, phone string, since, untold int64) (int, error) {
@@ -734,11 +627,11 @@ func TestAnUpdateKeptAllButTheCallersTokenIsTakenAndSaysWhy(t *testing.T) {
 	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/Perf#" + k["caller/Perf"].Start, Token: "its-own"}); said.Status != http.StatusOK {
 		t.Fatalf("the token was answered %+v", said)
 	}
-	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Token: "unkeepable", State: []byte(`{"waits":2}`), Priority: 5})
-	if said.Status != http.StatusOK || said.APNsID == "" || !strings.Contains(said.Why, "was not kept") {
-		t.Fatalf("an update kept all but the caller's token was answered %+v", said)
+	said := s.ask(ctx, "caller", asked{Activity: "Perf", Event: eventUpdate, Token: "callers-own", State: []byte(`{"waits":2}`), Priority: 5})
+	if said.Status != http.StatusOK || said.APNsID == "" || a.told[len(a.told)-1].Token != "callers-own" {
+		t.Fatalf("an update with the caller's token was answered %+v, Apple told %+v", said, a.told[len(a.told)-1])
 	}
-	if got := k["caller/Perf"]; string(got.State) != `{"waits":2}` || got.Token != "its-own" {
+	if got := k["caller/Perf"]; string(got.State) != `{"waits":2}` || got.Token != "callers-own" {
 		t.Fatalf("the update was not kept as it was: %+v", got)
 	}
 }
@@ -1327,19 +1220,52 @@ func TestAFeedWhoseSlotComesBeforeThePhonesTokenIsTooEarly(t *testing.T) {
 	}
 }
 
-// 「[Opus 5.5] racing takes a feed's queued place just before the first slot an approval takes, as one would meanwhile.」
+// 「[Opus 5.5] unsettled is a store whose settle fails, as a table gone away would.」
+// 「[Opus 5.5] unsettled is a store whose writes fail once left have been made, as a table gone away would.」
+type unsettled struct {
+	kept
+	left int
+}
+
+func (u *unsettled) swap(ctx context.Context, a *activity, was int64) (bool, error) {
+	if u.left == 0 {
+		return false, errors.New("the table went away")
+	}
+	u.left--
+	return u.kept.swap(ctx, a, was)
+}
+
+func TestAStartAppleRefusedSaysItWasNotKeptEnded(t *testing.T) {
+	s, k, a := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	s.store = &unsettled{kept: k, left: 1}
+	a.no = &refused{Status: 400, Reason: "BadDeviceToken"}
+	said := s.ask(context.Background(), "caller", start("garden"))
+	if said.Status != http.StatusBadGateway || !strings.Contains(said.Why, "it was not kept ended: caller/garden was not written: the table went away") {
+		t.Fatalf("a start Apple refused, not kept ended, was answered %+v", said)
+	}
+}
+
+// 「[Opus 5.5] racing runs before once, just before the first write that when picks: another write made between」
+// 「[Opus 5.5] that write's read and the write itself.」
 type racing struct {
 	kept
+	when   func(a *activity) bool
 	before func()
 }
 
-func (r *racing) reserve(ctx context.Context, id, start string, res reservation) (bool, error) {
-	if r.before != nil && res.Proposal != "" {
+func (r *racing) swap(ctx context.Context, a *activity, was int64) (bool, error) {
+	if r.before != nil && r.when(a) {
 		before := r.before
 		r.before = nil
 		before()
 	}
-	return r.kept.reserve(ctx, id, start, res)
+	return r.kept.swap(ctx, a, was)
+}
+
+// 「[Opus 5.5] meanwhile changes the activity id as another write would: its version counts it.」
+func (k kept) meanwhile(id string, f func(a *activity)) {
+	f(k[id])
+	k[id].Version++
 }
 
 func TestAnEndSaidUnansweredOfAProposalBeforeEndsNothing(t *testing.T) {
@@ -1373,13 +1299,16 @@ func TestAPressMadeBeforeAnEndIsNotTakenAfterIt(t *testing.T) {
 	s, k, clock, _ := paced(t)
 	ctx := context.Background()
 	proposes(t, s, "garden", "A")
-	pressedAt := clock.t.Unix() - 1
-	got := k["caller/garden"]
-	if closed, err := k.closeUnless(ctx, "caller/garden", got.Start, "A", clock.t.Unix()); err != nil || !closed {
-		t.Fatalf("closeUnless said %v, %v", closed, err)
-	}
-	if took, _ := k.keepAnswer(ctx, "caller/garden", "phone", got.Start, "A", pressOn("yes", "A"), "yes", pressedAt+300, pressedAt); took {
-		t.Fatalf("a press from before the end was taken while it was closing: %+v", k["caller/garden"])
+	_ = clock
+	named := "caller/garden#" + k["caller/garden"].Start
+	var ended answer
+	end := asked{Activity: "garden", Event: eventEnd, Unanswered: true, Proposal: "A", State: json.RawMessage(`{"waits":"gone"}`), Priority: 5}
+	race := &racing{kept: k, when: func(a *activity) bool { return a.Answered == "A" }}
+	race.before = func() { ended = s.ask(ctx, "caller", end) }
+	s.store = race
+	pressed := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "A")})
+	if ended.Status != http.StatusOK || pressed.Status != http.StatusConflict || k["caller/garden"].Answered != "" || !k["caller/garden"].Ended {
+		t.Fatalf("a press read before the end and written after it was answered %+v, the end %+v: %+v", pressed, ended, k["caller/garden"])
 	}
 }
 
@@ -1424,6 +1353,9 @@ func TestAFollowUpAnsweredOnThePhoneStandsWhateverAppleSaidBack(t *testing.T) {
 	if got := k["caller/garden"]; got.Proposal != "B" || got.Answered != "B" {
 		t.Fatalf("B, answered on the phone, was given back: %+v", got)
 	}
+	if said := s.ask(ctx, "caller", asked{Activity: "garden", Event: eventUpdate, Asks: true, Of: "f", Proposal: "B", State: json.RawMessage(`{"waits":"asks"}`), Priority: 5}); said.Status != http.StatusOK || !strings.Contains(said.Why, "already") {
+		t.Fatalf("B asked again, answered on the phone, was answered %+v", said)
+	}
 	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK {
 		t.Fatalf("the feed after B's answer was answered %+v", said)
 	}
@@ -1435,8 +1367,10 @@ func TestAnApprovalNeverTakesTheSlotOfAFeedQueuedMeanwhile(t *testing.T) {
 	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK {
 		t.Fatalf("the feed was answered %+v", said)
 	}
-	race := &racing{kept: k}
-	race.before = func() { _, _ = k.queue(ctx, "caller/garden", k["caller/garden"].Start, "theirs", clock.t.UnixMilli()) }
+	race := &racing{kept: k, when: func(a *activity) bool { return a.Proposal != "" && a.Sending != 0 }}
+	race.before = func() {
+		k.meanwhile("caller/garden", func(a *activity) { a.Queued, a.QueuedAt = "theirs", clock.t.UnixMilli() })
+	}
 	s.store = race
 	asks := update("garden")
 	asks.Asks, asks.Proposal = true, "A"
@@ -1550,5 +1484,172 @@ func TestOnlyOneFeedAfterAnAnswerIsPutOnAtOnce(t *testing.T) {
 	pressed := clock.t
 	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK || second.Status != http.StatusOK || waited < between {
 		t.Fatalf("the first feed was answered %+v %v after the press, the second %+v after waiting %v", said, clock.t.Sub(pressed), second, waited)
+	}
+}
+
+// 「[Opus 5.5] A feed Apple took after a newer one was put on never stands over it: an approval asks of the newer.」
+func TestAFeedTakenLateNeverStandsOverTheOneAfterIt(t *testing.T) {
+	s, k, clock, _ := paced(t)
+	a := s.apple.(*apple)
+	ctx := context.Background()
+	b, c := update("garden"), update("garden")
+	b.Feed, c.Feed = "B", "C"
+	var later answer
+	a.seen = func() {
+		a.seen = nil
+		clock.sleep(between)
+		later = s.ask(ctx, "caller", c)
+	}
+	if said := s.ask(ctx, "caller", b); said.Status != http.StatusOK || later.Status != http.StatusOK || k["caller/garden"].Shown != "C" {
+		t.Fatalf("B was answered %+v, C put on while B was on its way %+v: %+v", said, later, k["caller/garden"])
+	}
+	asks := update("garden")
+	asks.Asks, asks.Proposal, asks.Of = true, "P", "B"
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusConflict || said.Shown != "C" {
+		t.Fatalf("an approval of B after C was answered %+v", said)
+	}
+}
+
+// 「[Opus 5.5] An approval Apple took after the feed that followed its answer never undoes that feed.」
+func TestAnApprovalTakenLateNeverUndoesTheFeedAfterItsAnswer(t *testing.T) {
+	s, k, _, named := paced(t)
+	a := s.apple.(*apple)
+	ctx := context.Background()
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK {
+		t.Fatalf("the feed was answered %+v", said)
+	}
+	after := update("garden")
+	after.Feed = "after"
+	var fed answer
+	a.seen = func() {
+		a.seen = nil
+		if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "P")}); said.Status != http.StatusOK {
+			t.Errorf("the press as P was sent was answered %+v", said)
+		}
+		fed = s.ask(ctx, "caller", after)
+	}
+	asks := update("garden")
+	asks.Asks, asks.Proposal = true, "P"
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusOK || fed.Status != http.StatusOK {
+		t.Fatalf("P was answered %+v, the feed after its answer %+v", said, fed)
+	}
+	if got := k["caller/garden"]; got.Shown != "after" || !got.Fed || got.displaying(s.now()) {
+		t.Fatalf("P, taken after the feed that followed its answer, left %+v", got)
+	}
+}
+
+// 「[Opus 5.5] Two feeds after an answer that read it at the same moment: one goes at once, the other 6 seconds on.」
+func TestTwoFeedsAfterAnAnswerReadAtOnceAreStillSixSecondsApart(t *testing.T) {
+	s, k, clock, named := paced(t)
+	ctx := context.Background()
+	proposes(t, s, "garden", "A")
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "A")}); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	var first answer
+	race := &racing{kept: k, when: func(a *activity) bool { return a.Sending != 0 }}
+	race.before = func() { first = s.ask(ctx, "caller", update("garden")) }
+	s.store = race
+	pressed := clock.t
+	second := s.ask(ctx, "caller", update("garden"))
+	if first.Status != http.StatusOK || second.Status != http.StatusOK || clock.t.Sub(pressed) < between {
+		t.Fatalf("the first was answered %+v, the second %+v, %v after the press", first, second, clock.t.Sub(pressed))
+	}
+}
+
+// 「[Opus 5.5] The schedule never ends an activity over an update on its way: it ends it once that is displayed.」
+func TestTheScheduleWaitsForAnUpdateOnItsWay(t *testing.T) {
+	s, k, clock, named := paced(t)
+	a := s.apple.(*apple)
+	ctx := context.Background()
+	proposes(t, s, "garden", "A")
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "A")}); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	var during error
+	var ending answer
+	clock.sleep(stays - time.Second)
+	a.seen = func() {
+		a.seen = nil
+		clock.sleep(2 * time.Second)
+		during = s.endOverdue(ctx)
+		ending = s.ask(ctx, "caller", asked{Activity: "garden", Event: eventEnd, State: json.RawMessage(`{"waits":"gone"}`), Priority: 5})
+	}
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK || during != nil || ending.Status != http.StatusConflict || k["caller/garden"].Ended {
+		t.Fatalf("the feed was answered %+v; while it was on its way the schedule said %v and an end %+v: %+v", said, during, ending, k["caller/garden"])
+	}
+	if err := s.endOverdue(ctx); err != nil || !k["caller/garden"].Ended {
+		t.Fatalf("once displayed, the schedule said %v: %+v", err, k["caller/garden"])
+	}
+}
+
+// 「[Opus 5.5] A press while Apple is told an end, said or not said unanswered, is not taken.」
+func TestAPressDuringAnEndIsNotTaken(t *testing.T) {
+	s, k, _, named := paced(t)
+	a := s.apple.(*apple)
+	ctx := context.Background()
+	proposes(t, s, "garden", "A")
+	var during answer
+	a.seen = func() {
+		a.seen = nil
+		during = s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "A")})
+	}
+	if said := s.ask(ctx, "caller", asked{Activity: "garden", Event: eventEnd, State: json.RawMessage(`{"waits":"gone"}`), Priority: 5}); said.Status != http.StatusOK || during.Status != http.StatusConflict || k["caller/garden"].Answered != "" {
+		t.Fatalf("the end was answered %+v, the press during it %+v: %+v", said, during, k["caller/garden"])
+	}
+}
+
+// 「[Opus 5.5] A send whose request is gone, Apple's answer never kept: once a request would be over, so is it.」
+func TestASendLeftOnItsWayIsOverOnceItsRequestWouldBe(t *testing.T) {
+	s, k, clock, _ := paced(t)
+	ctx := context.Background()
+	proposes(t, s, "garden", "A")
+	k.meanwhile("caller/garden", func(a *activity) { a.Sending = a.Put })
+	asks := update("garden")
+	asks.Asks, asks.Proposal = true, "A"
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusServiceUnavailable {
+		t.Fatalf("A, on its way, was answered %+v", said)
+	}
+	clock.sleep(queueLives)
+	if said := s.ask(ctx, "caller", asks); said.Status != http.StatusOK || !strings.Contains(said.Why, "already") {
+		t.Fatalf("A, its request gone, was answered %+v", said)
+	}
+}
+
+// 「[Opus 5.5] An end said while an update is on its way follows it, never overtakes it.」
+func TestAnEndFollowsAnUpdateOnItsWay(t *testing.T) {
+	s, k, _, _ := paced(t)
+	a := s.apple.(*apple)
+	ctx := context.Background()
+	end := asked{Activity: "garden", Event: eventEnd, State: json.RawMessage(`{"waits":"gone"}`), Priority: 5}
+	var ending answer
+	told := 0
+	a.seen = func() {
+		a.seen = nil
+		told = len(a.told)
+		ending = s.ask(ctx, "caller", end)
+	}
+	if said := s.ask(ctx, "caller", update("garden")); said.Status != http.StatusOK || ending.Status != http.StatusLocked || len(a.told) != told || k["caller/garden"].Ended {
+		t.Fatalf("the feed was answered %+v, an end while it was on its way %+v: %+v", said, ending, k["caller/garden"])
+	}
+	if said := s.ask(ctx, "caller", end); said.Status != http.StatusOK || !k["caller/garden"].Ended {
+		t.Fatalf("the end once the feed was displayed was answered %+v", said)
+	}
+}
+
+// 「[Opus 5.5] A press while the schedule ends an activity for its hours, its five minutes not yet past: not taken.」
+func TestAPressWhileTheScheduleEndsItForItsHoursIsNotTaken(t *testing.T) {
+	s, k, clock, named := paced(t)
+	a := s.apple.(*apple)
+	ctx := context.Background()
+	proposes(t, s, "garden", "A")
+	clock.sleep(time.Duration(s.rules.MaxHours) * time.Hour)
+	var during answer
+	a.seen = func() {
+		a.seen = nil
+		during = s.hear(ctx, heard{Phone: "phone", Activity: named, Action: pressOn("yes", "A")})
+	}
+	if err := s.endOverdue(ctx); err != nil || during.Status != http.StatusConflict || k["caller/garden"].Answered != "" || !k["caller/garden"].Ended {
+		t.Fatalf("the schedule said %v, the press during its end %+v: %+v", err, during, k["caller/garden"])
 	}
 }
