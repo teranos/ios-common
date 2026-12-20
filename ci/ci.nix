@@ -46,6 +46,7 @@
           run = ''
             for f in ci/*.nix; do
               [ "$f" = ci/ios.nix ] && continue
+              [ "$f" = ci/xcode.nix ] && continue
               nix eval --json --file "$f" | jq . | diff - ".github/workflows/$(basename "$f" .nix).yml"
             done
           '';

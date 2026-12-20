@@ -15,8 +15,8 @@
           "run": "brew install xcodegen"
         },
         {
-          "name": "Boot an iPhone",
-          "run": "RUNTIME=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == \"iOS\")] | sort_by(.version) | last | .identifier')\nUDID=$(xcrun simctl list devices available -j | jq -r --arg rt \"$RUNTIME\" '[.devices[$rt][] | select(.name | startswith(\"iPhone\"))] | first | .udid')\necho \"UDID=$UDID\" >> \"$GITHUB_ENV\"\necho \"runtime: $RUNTIME\"\nxcrun simctl boot \"$UDID\"\nxcrun simctl bootstatus \"$UDID\" -b\n"
+          "name": "Boot the iPhone 18 Pro",
+          "run": "RUNTIME=$(xcrun simctl list runtimes available -j | jq -r --arg v \"27.2\" '[.runtimes[] | select(.platform == \"iOS\" and .version == $v)] | first | .identifier // empty')\n[ -n \"$RUNTIME\" ] || { echo \"this Xcode carries no iOS 27.2 Simulator\"; xcrun simctl list runtimes; exit 1; }\nUDID=$(xcrun simctl list devices available -j | jq -r --arg rt \"$RUNTIME\" --arg phone \"iPhone 18 Pro\" '[.devices[$rt][] | select(.name == $phone)] | first | .udid // empty')\n[ -n \"$UDID\" ] || { echo \"$RUNTIME has no iPhone 18 Pro\"; xcrun simctl list devices available; exit 1; }\necho \"UDID=$UDID\" >> \"$GITHUB_ENV\"\necho \"runtime: $RUNTIME, iPhone 18 Pro: $UDID\"\nxcrun simctl boot \"$UDID\"\nxcrun simctl bootstatus \"$UDID\" -b\n"
         },
         {
           "name": "Draw it",
