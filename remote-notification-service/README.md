@@ -12,18 +12,17 @@
 
 "we land the common contract first, and then the rest will also be following."
 
-「[Fable 5.2] Each row is one PR. A row that changes what runs has run on Q before it merges.」
+「[Fable 5.2] Each row is one PR: the call in the service, and its caller's side with it. A row that changes what runs has run on Q before it merges.」
 
 | | PR | After it | Where it stands |
 |---|---|---|---|
 | 1 | The contract | The boundary is written once, as Connect. buf generates the service's interface and its client, and refuses a change that breaks a caller. | #43, merged |
-| 2 | Start | A caller starts an activity through the contract, with its one word. | #44 |
-| 3 | Feed | A caller feeds it. The service keeps the 6 seconds and the queue of 1. | |
-| 4 | Ask | A caller asks a proposal of the feed displayed, one at a time. | |
-| 5 | RegisterPhone, RegisterActivity | The phone says its tokens through the contract. | |
-| 6 | Press, Answer | The phone's press is the answer, the caller reads it, and the activity stays its 5 minutes. | |
-| 7 | End | A caller ends it, or ends it only while it is unanswered. | |
-| 8 | Errors to the node | What the service refuses or fails at also reaches the node, with Sentry behind it. | |
-| 9 | `activity` | The CLI asks every call through the contract. | |
-| 10 | The island | The island shows the word, and says its tokens and its presses through the contract. | |
-| 11 | Nothing beside the contract | What callers and phones said before the contract is no longer answered. | |
+| 2 | Start | `activity start` starts an activity through the contract, with its one word. | #44 |
+| 3 | End | `activity end` ends it. | |
+| 4 | Feed | `activity feed` feeds it. The service keeps the 6 seconds and the queue of 1. | |
+| 5 | Ask | `activity ask` asks a proposal of the feed displayed, one at a time. | |
+| 6 | RegisterPhone, RegisterActivity | The island says its tokens through the contract. | |
+| 7 | Press, Answer | The island's press is the answer, `activity ask` reads it, and the activity stays its 5 minutes. An end can be said only while it is unanswered. | |
+| 8 | The word | The island shows the start's word in its smallest state. | |
+| 9 | Errors to the node | What the service refuses or fails at also reaches the node, with Sentry behind it. | |
+| 10 | Nothing beside the contract | What callers and phones said before the contract is no longer answered. | |
