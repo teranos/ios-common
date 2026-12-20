@@ -34,10 +34,21 @@ xcrun simctl spawn "$UDID" log show --last 5m --style compact \
 cp "$HOME"/Library/Logs/DiagnosticReports/Island*.ips seen/ 2>/dev/null || echo "no crash report of the app or the island" > seen/crashes.txt
 grep -F "DRAW" seen/log.txt
 
+# 「[Opus 5.5] Taken off before each UI test installs its own: installed over while its Live Activity stands,」
+# 「[Opus 5.5] the activity ends and the system launches the app in the background for that end, and the」
+# 「[Opus 5.5] test's own launch of it is then killed with it and gets no process (run 50672552649,」
+# 「[Opus 5.5] seen/lock-process.txt: "Activity ended" at 20:14:45.227, "terminate for debugging launch request"」
+# 「[Opus 5.5] at 20:14:45.663, "did not return a process handle nor launch error" at 20:14:46.048).」
+uninstalled() {
+  xcrun simctl uninstall "$UDID" nl.sbvh.islanddraw.app
+  sleep 5
+}
+
 # "i get to see a live simulated pic of it sent via mail"
 # 「[Opus 5.5] The lock screen, where the island draws a kept Error whole: a UI test (Lock/) starts the app,」
 # 「[Opus 5.5] locks the iPhone and holds it locked while it is kept, in seen/lock.png. The Simulator's」
 # 「[Opus 5.5] renderer says nothing of how it laid the island out, so the picture is what shows it.」
+uninstalled
 xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
   -only-testing:IslandDrawLock/Lock/testTheIslandIsDrawnLocked \
   -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/lock.txt 2>&1 &
@@ -114,6 +125,7 @@ xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'subsy
 cat seen/alert-open.txt
 
 record seen/alert-locked.mp4
+uninstalled
 xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
   -only-testing:IslandDrawLock/Lock/testTheAlertLightsTheLockedIsland \
   -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/alert-locked.txt 2>&1 &
@@ -139,6 +151,7 @@ grep -q -F "DRAW alerted run=locked" seen/alert-locked-log.txt
 # "How am I supposed to believe your proposal is what im getting?"
 # 「[Fable 5.2] The island of Sentry's month as the node starts it (App/shade-start.json), locked, kept in」
 # 「[Fable 5.2] seen/shade.png: the picture agreed to before the node's change is merged.」
+uninstalled
 xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
   -only-testing:IslandDrawLock/Lock/testTheShadeIsDrawnLocked \
   -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/shade.txt 2>&1 &
