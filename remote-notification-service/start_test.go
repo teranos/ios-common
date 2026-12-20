@@ -404,6 +404,75 @@ func TestWhatTheServiceRefusesACallerIsInCloudWatchBeforeTheCallerIsAnswered(t *
 	}
 }
 
+// 「[Opus 5.5] breaks is the store with one of its calls failing.」
+type breaks struct {
+	kept
+	at string
+}
+
+func (b breaks) failing(call string) error {
+	if b.at == call {
+		return errors.New("the table did not answer")
+	}
+	return nil
+}
+
+func (b breaks) get(ctx context.Context, id string) (*activity, error) {
+	if err := b.failing("get"); err != nil {
+		return nil, err
+	}
+	return b.kept.get(ctx, id)
+}
+
+func (b breaks) active(ctx context.Context, phone string, since, untold int64) (int, error) {
+	if err := b.failing("active"); err != nil {
+		return 0, err
+	}
+	return b.kept.active(ctx, phone, since, untold)
+}
+
+func (b breaks) begin(ctx context.Context, a *activity, untold int64) (bool, error) {
+	if err := b.failing("begin"); err != nil {
+		return false, err
+	}
+	return b.kept.begin(ctx, a, untold)
+}
+
+func (b breaks) markSent(ctx context.Context, id, start string) error {
+	if err := b.failing("markSent"); err != nil {
+		return err
+	}
+	return b.kept.markSent(ctx, id, start)
+}
+
+// "if the service rejects, we need to see it as an error."
+// 「[Opus 5.5] Each of the store's calls a start makes, failing, is answered as the service's failure, and is in」
+// 「[Opus 5.5] CloudWatch as the Error the caller was answered.」
+func TestAStartTheStoreFailsIsTheServicesFailureAndInCloudWatch(t *testing.T) {
+	var lines bytes.Buffer
+	written.SetOutput(&lines)
+	defer written.SetOutput(os.Stderr)
+	for _, call := range []string{"get", "active", "begin", "markSent"} {
+		t.Run(call, func(t *testing.T) {
+			clock := &at{time.Unix(1_800_000_000, 0)}
+			s, k, _ := serviceAt(clock)
+			calls, _ := calling(t, s, clock)
+			registered(t, s, "phone")
+			s.store = breaks{kept: k, at: call}
+			lines.Reset()
+			_, err := calls.Start(context.Background(), starting(t, "garden", "garden"))
+			made := refusedWith(t, err, connect.CodeInternal, rnsv1.Reason_REASON_FAILED)
+			if !strings.Contains(made.Why(), "the table did not answer") {
+				t.Fatalf("it says %q", made.Why())
+			}
+			var was sacred.Error
+			if err := json.Unmarshal(bytes.TrimSpace(lines.Bytes()), &was); err != nil || was.ID() != made.ID() {
+				t.Fatalf("the caller was answered %s, and CloudWatch has %q: %v", made.ID(), lines.String(), err)
+			}
+		})
+	}
+}
+
 // 「[Fable 5.2] unread reads no activity of the name, as a start does that read before another was kept.」
 type unread struct{ kept }
 

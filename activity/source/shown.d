@@ -2,7 +2,7 @@
 // "it lands in front of the user, contextually at the exact point of interaction as it happens."
 //
 // 「[Opus 5.5] Every error activity meets is a sacred Error: made here where it broke, or received as the service」
-// 「[Opus 5.5] made it. It is printed whole on stderr, and what broke here is kept on the node, Sentry behind it.」
+// 「[Opus 5.5] made it. It is printed whole on stderr, and what broke here is kept on the node.」
 module shown;
 
 import std.process : environment;
@@ -50,8 +50,8 @@ int passed(ref SacredError e, string hop, string file = __FILE__, size_t line = 
 }
 
 /// 「[Opus 5.5] What the service answered with when it did not do what was asked. The service's own Error comes」
-/// 「[Opus 5.5] back as it made it, and the service has put it in front of the person already; an answer that」
-/// 「[Opus 5.5] is no Error is activity's own finding, and kept on the node.」
+/// 「[Opus 5.5] back as it made it, and is in the service's CloudWatch already; an answer that is no Error is」
+/// 「[Opus 5.5] activity's own finding, and kept on the node.」
 /// 「[Fable 5.2] The service refuses with Connect's error (https://connectrpc.com/docs/protocol#error-end-stream),」
 /// 「[Fable 5.2] and carries its Error whole in a detail, as sacred-error writes one for A2A: a」
 /// 「[Fable 5.2] google.protobuf.Struct under sacredError.」
@@ -119,7 +119,7 @@ const(char)[] carriedIn(const(char)[] answered)
 }
 
 /// 「[Opus 5.5] Prints the Error whole and, at error or panic, hands it to the node: every one but what the service」
-/// 「[Opus 5.5] made, which the service has handed already (keep false).」
+/// 「[Opus 5.5] made, which is in the service's CloudWatch already (keep false).」
 int shown(ref SacredError e, bool keep = true)
 {
     import core.stdc.stdlib : free;

@@ -263,7 +263,6 @@ func (s *service) endOverdue(ctx context.Context) error {
 	}
 	var failed []error
 	for _, one := range over {
-		// 「[Opus 5.5] One whose own token no phone has given yet cannot be reached, and is only marked over.」
 		if one.Token != "" {
 			_, err := s.apple.send(ctx, told{Token: one.Token, Event: eventEnd, State: one.State, Dismissal: now.Unix(), Priority: 10})
 			var no *refused

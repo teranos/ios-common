@@ -189,7 +189,7 @@ int call(Asked, Said)(string named, Asked asked, out Said said)
     if (status != 200)
     {
         auto no = refusedBy(named, status, cast(const(char)[]) answered);
-        // 「[Opus 5.5] The service's own Error the service has handed on already; any other answer is activity's finding.」
+        // 「[Opus 5.5] The service's own Error is in the service's CloudWatch already; any other answer is activity's finding.」
         return shown(no, no.source != "remote-notification-service");
     }
     try
@@ -291,7 +291,7 @@ unittest
     import core.thread : Thread;
     import std.algorithm.searching : canFind, count;
     import std.conv : to;
-    import std.socket : InternetAddress, TcpSocket;
+    import std.socket : InternetAddress, Socket, SocketOption, SocketOptionLevel, SocketSet, TcpSocket;
     import std.string : splitLines, toLower;
 
     auto listener = new TcpSocket;
@@ -299,8 +299,15 @@ unittest
     listener.listen(1);
     const port = (cast(InternetAddress) listener.localAddress).port;
     string heard;
+    // 「[Opus 5.5] The listener waits as long as the call does, and no longer: a call that never comes is a failed」
+    // 「[Opus 5.5] test, not one that never ends.」
     auto serving = new Thread({
+        auto waiting = new SocketSet;
+        waiting.add(listener);
+        if (Socket.select(waiting, null, null, answersWithin) <= 0)
+            return;
         auto one = listener.accept();
+        one.setOption(SocketOptionLevel.SOCKET, SocketOption.RCVTIMEO, answersWithin);
         char[4096] buf;
         while (!heard.canFind("\r\n\r\n\x01\x02\x03"))
         {
