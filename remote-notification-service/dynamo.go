@@ -18,8 +18,14 @@ type dynamo struct {
 }
 
 func (d dynamo) get(ctx context.Context, id string) (*activity, error) {
+	return d.read(ctx, id, false)
+}
+
+// 「[Opus 5.5] read reads the activity id; consistent, it reads every write DynamoDB answered before it.」
+func (d dynamo) read(ctx context.Context, id string, consistent bool) (*activity, error) {
 	got, err := d.db.GetItem(ctx, &dynamodb.GetItemInput{
 		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		ConsistentRead: aws.Bool(consistent),
 	})
 	if err != nil || got.Item == nil {
 		return nil, err
@@ -238,9 +244,9 @@ func (d dynamo) urgent(ctx context.Context, id, start string, had int, sends, at
 
 func (d dynamo) unurgent(ctx context.Context, id, start string, at int64) (bool, error) {
 	// 「[Opus 5.5] Found where it is now, and taken out only while the sends at 10 are as they were found: where」
-	// 「[Opus 5.5] another changed them meanwhile, it is found again.」
+	// 「[Opus 5.5] another changed them meanwhile, it is found again. Read consistently: the send just kept is in it.」
 	for range 3 {
-		a, err := d.get(ctx, id)
+		a, err := d.read(ctx, id, true)
 		if err != nil || a == nil || a.Start != start {
 			return false, err
 		}
