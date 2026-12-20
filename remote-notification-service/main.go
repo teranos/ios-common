@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -34,9 +33,32 @@ var flushed time.Duration
 
 // 「[Opus 5.5] failed puts what did not happen in front of the person, by the node and Sentry, before the answer」
 // 「[Opus 5.5] leaves: once this returns, the Lambda may be frozen.」
-func failed(surface, title, why string) {
-	sacred.Shown(origin.Make(sacred.What{Severity: sacred.Err, Context: sacred.Context{Surface: surface}, Title: title, Why: why}), nil)
-	sacred.Flush(flushed)
+func failed(surface, title, why string, cause error) sacred.Error {
+	made := origin.Make(sacred.What{Severity: sacred.Err, Context: sacred.Context{Surface: surface}, Title: title, Why: why})
+	if sacred.Shown(made, cause) {
+		sacred.Flush(flushed)
+	}
+	return made
+}
+
+// 「[Opus 5.5] shownAs makes an answer that refused or failed into the Error it is: a refusal is what the caller」
+// 「[Opus 5.5] was told, at warn; a failure went bad for them, at error, and is in front of the person by the node」
+// 「[Opus 5.5] and Sentry before the answer leaves. The caller and the phone receive the Error itself.」
+func shownAs(surface, title string, said answer) answer {
+	if said.Status < http.StatusBadRequest {
+		return said
+	}
+	severity := sacred.Warn
+	if said.Status >= http.StatusInternalServerError {
+		severity = sacred.Err
+	}
+	made := origin.Make(sacred.What{Severity: severity, Context: sacred.Context{Surface: surface}, Title: title, Why: said.Why,
+		Code: sacred.Code{Domain: "remote-notification-service", Reason: strconv.Itoa(said.Status)}})
+	if sacred.Shown(made, said.cause) {
+		sacred.Flush(flushed)
+	}
+	said.Error = &made
+	return said
 }
 
 // 「[Opus 5.5] A call is either a caller's, through the function URL, or the schedule's, once a minute, to end what is past」
@@ -52,12 +74,12 @@ type invoked struct {
 func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 	if in.RequestContext == nil {
 		if in.End != "overdue" {
-			why := fmt.Sprintf("a call is a caller's or the schedule's, and this is neither: it ends %q", in.End)
-			failed("invoked", "a call was not done", why)
-			return nil, errors.New(why)
+			neither := sacred.Newf("a call is a caller's or the schedule's, and this is neither: it ends %q", in.End)
+			failed("invoked", "a call was not done", neither.Error(), neither)
+			return nil, neither
 		}
 		if err := s.endOverdue(ctx); err != nil {
-			failed("schedule", "what was past its time was not all ended", err.Error())
+			failed("schedule", "what was past its time was not all ended", err.Error(), err)
 			return nil, err
 		}
 		return nil, nil
@@ -67,8 +89,8 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 	if in.IsBase64 {
 		decoded, err := base64.StdEncoding.DecodeString(in.Body)
 		if err != nil {
-			said.Why = "the body did not decode: " + err.Error()
-			return reply(said), nil
+			said.Why, said.cause = "the body did not decode: "+err.Error(), err
+			return reply(shownAs("body", "the request was not read", said)), nil
 		}
 		body = decoded
 	}
@@ -86,10 +108,8 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 		if len(h.Action) > 0 {
 			what = "press"
 		}
-		heardAt(heardLine{Phone: h.Phone, Activity: h.Activity, What: what, Status: said.Status, Why: said.Why})
-		if said.Status >= http.StatusInternalServerError {
-			failed("phones "+what, fmt.Sprintf("the phone's %s for %s was not taken", what, h.Activity), said.Why)
-		}
+		said = shownAs("phones "+what, fmt.Sprintf("the phone's %s for %s was not taken", what, h.Activity), said)
+		heardAt(heardLine{Phone: h.Phone, Activity: h.Activity, What: what, Status: said.Status, Why: said.Why, Error: errorID(said)})
 		return reply(said), nil
 	}
 	var a asked
@@ -97,15 +117,14 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 	switch {
 	case unknown != nil:
 		said = refuse(http.StatusForbidden, "%v", unknown)
+		said.cause = unknown
 	case json.Unmarshal(body, &a) != nil:
 		said = refuse(http.StatusBadRequest, "the body is no JSON object of what Apple is to be told")
 	default:
 		said = s.ask(ctx, caller, a)
 	}
-	heardAt(heardLine{Caller: caller, Activity: a.Activity, What: a.Event, Status: said.Status, APNsID: said.APNsID, Why: said.Why})
-	if said.Status >= http.StatusInternalServerError {
-		failed("activity "+a.Event, fmt.Sprintf("the %s of %s was not done", a.Event, a.Activity), said.Why)
-	}
+	said = shownAs("activity "+a.Event, fmt.Sprintf("the %s of %s was not done", a.Event, a.Activity), said)
+	heardAt(heardLine{Caller: caller, Activity: a.Activity, What: a.Event, Status: said.Status, APNsID: said.APNsID, Why: said.Why, Error: errorID(said)})
 	return reply(said), nil
 }
 
@@ -121,6 +140,15 @@ type heardLine struct {
 	Status   int    `json:"status"`
 	APNsID   string `json:"apns_id,omitempty"`
 	Why      string `json:"why,omitempty"`
+	// 「[Opus 5.5] Error is the id of the Error it was answered with, as the node and Sentry know it.」
+	Error string `json:"error,omitempty"`
+}
+
+func errorID(said answer) string {
+	if said.Error == nil {
+		return ""
+	}
+	return said.Error.ID()
 }
 
 func heardAt(line heardLine) {
@@ -130,6 +158,9 @@ func heardAt(line heardLine) {
 }
 
 func reply(said answer) events.LambdaFunctionURLResponse {
+	if said.Error != nil {
+		said.Why = ""
+	}
 	body, _ := json.Marshal(said)
 	return events.LambdaFunctionURLResponse{StatusCode: said.Status, Headers: map[string]string{"content-type": "application/json"}, Body: string(body)}
 }
@@ -157,14 +188,14 @@ func rulesFrom(env func(string) string) (rules, error) {
 	count := func(name string) int {
 		n, err := strconv.Atoi(env(name))
 		if (err != nil || n < 1) && missing == nil {
-			missing = fmt.Errorf("%s is %q, and it is a whole number from 1", name, env(name))
+			missing = sacred.Newf("%s is %q, and it is a whole number from 1", name, env(name))
 		}
 		return n
 	}
 	long := func(name string) time.Duration {
 		d, err := time.ParseDuration(env(name))
 		if (err != nil || d <= 0) && missing == nil {
-			missing = fmt.Errorf("%s is %q, and it is a duration above 0, as 6s or 5m", name, env(name))
+			missing = sacred.Newf("%s is %q, and it is a duration above 0, as 6s or 5m", name, env(name))
 		}
 		return d
 	}

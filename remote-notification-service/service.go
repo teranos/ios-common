@@ -14,6 +14,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	sacred "github.com/teranos/sacred-error"
 )
 
 // 「[Opus 5.5] rules are what this service refuses a caller over. A refusal is the caller's error: it asked too often, too」
@@ -180,6 +182,11 @@ type answer struct {
 	APNsID string   `json:"apns_id,omitempty"`
 	Why    string   `json:"why,omitempty"`
 	Apple  *refused `json:"apple,omitempty"`
+	// "The ERROR is never collapsed, dropped, swallowed, truncated or suppressed;"
+	// 「[Opus 5.5] Error is what was refused or failed, as the caller and the phone are answered with it.」
+	Error *sacred.Error `json:"error,omitempty"`
+	// 「[Opus 5.5] cause is the failure under it, whose stack says where in the code it came from.」
+	cause error
 	// 「[Opus 5.5] Answer is what was pressed on the phone, to the caller who asks for it; absent while nothing was.」
 	Answer json.RawMessage `json:"answer,omitempty"`
 	// 「[Opus 5.5] Closes is when the answered activity is ended, in unix seconds: until then it is fed.」
@@ -389,7 +396,7 @@ func (s *service) started(ctx context.Context, caller, id, start string, a asked
 		given := s.endedHere(ctx, id, start)
 		var no *refused
 		if errors.As(err, &no) {
-			return answer{Status: http.StatusBadGateway, Why: err.Error() + given, Apple: no}
+			return answer{Status: http.StatusBadGateway, Why: err.Error() + given, Apple: no, cause: err}
 		}
 		return refuse(http.StatusBadGateway, "%v%s", err, given)
 	}
@@ -476,11 +483,11 @@ func (s *service) ending(ctx context.Context, id string, a asked, t told) answer
 	if err != nil {
 		var no *refused
 		if errors.As(err, &no) && no.Gone {
-			return answer{Status: http.StatusBadGateway, Why: err.Error() + s.endedHere(ctx, id, start), Apple: no}
+			return answer{Status: http.StatusBadGateway, Why: err.Error() + s.endedHere(ctx, id, start), Apple: no, cause: err}
 		}
 		left := "; it is closed, and the schedule ends it within the minute"
 		if errors.As(err, &no) {
-			return answer{Status: http.StatusBadGateway, Why: err.Error() + left, Apple: no}
+			return answer{Status: http.StatusBadGateway, Why: err.Error() + left, Apple: no, cause: err}
 		}
 		return refuse(http.StatusBadGateway, "%v%s", err, left)
 	}
@@ -649,7 +656,7 @@ func (s *service) updated(ctx context.Context, id string, a asked, t told) answe
 			if no.Gone {
 				given += s.endedHere(ctx, id, start)
 			}
-			return answer{Status: http.StatusBadGateway, Why: err.Error() + given, Apple: no}
+			return answer{Status: http.StatusBadGateway, Why: err.Error() + given, Apple: no, cause: err}
 		}
 		return refuse(http.StatusBadGateway, "%v%s", err, given)
 	}
@@ -736,7 +743,7 @@ func (s *service) close(ctx context.Context, one *activity, now time.Time) (bool
 		return k, nil
 	})
 	if no != nil {
-		return false, fmt.Errorf("%s was not marked closing, and was not ended: %s", one.ID, no.Why)
+		return false, sacred.Newf("%s was not marked closing, and was not ended: %s", one.ID, no.Why)
 	}
 	if !claimed {
 		return false, nil
@@ -745,7 +752,7 @@ func (s *service) close(ctx context.Context, one *activity, now time.Time) (bool
 		_, err := s.apple.send(ctx, told{Token: kept.Token, Event: eventEnd, State: kept.State, Dismissal: now.Unix(), Priority: 10})
 		var gone *refused
 		if err != nil && !(errors.As(err, &gone) && gone.Gone) {
-			return false, fmt.Errorf("%s was not ended: %w", one.ID, err)
+			return false, sacred.Wrapf(err, "%s was not ended", one.ID)
 		}
 	}
 	if _, no := s.change(ctx, one.ID, func(k *activity) (*activity, *answer) {
@@ -755,7 +762,7 @@ func (s *service) close(ctx context.Context, one *activity, now time.Time) (bool
 		k.Ended = true
 		return k, nil
 	}); no != nil {
-		return false, fmt.Errorf("%s was ended at Apple, and not kept ended: %s", one.ID, no.Why)
+		return false, sacred.Newf("%s was ended at Apple, and not kept ended: %s", one.ID, no.Why)
 	}
 	return true, nil
 }

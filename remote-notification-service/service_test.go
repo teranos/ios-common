@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"github.com/aws/aws-lambda-go/events"
+	sacred "github.com/teranos/sacred-error"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -1689,5 +1691,52 @@ func TestEveryRuleIsReadAndNoneIsLeftAtZero(t *testing.T) {
 		if _, err := rulesFrom(without); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("without %s the rules were read, saying %v", name, err)
 		}
+	}
+}
+
+// "The ERROR is never collapsed, dropped, swallowed, truncated or suppressed;"
+// "it lands in front of the user, contextually at the exact point of interaction as it happens."
+func TestEveryRefusalAndFailureIsAnsweredAsTheErrorItIs(t *testing.T) {
+	ctx := context.Background()
+	k := kept{}
+	a := &apple{no: &refused{Status: 400, Reason: "BadDeviceToken"}}
+	s := &service{store: k, apple: a, rules: ruled(8, 5, 3), now: func() time.Time { return time.Unix(1800000000, 0) }}
+	answered := func(in invoked) (int, map[string]json.RawMessage, sacred.Error) {
+		t.Helper()
+		out, err := s.handle(ctx, in)
+		if err != nil {
+			t.Fatalf("a caller's request was returned as %v", err)
+		}
+		r := out.(events.LambdaFunctionURLResponse)
+		var body map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(r.Body), &body); err != nil {
+			t.Fatalf("the answer %q is no JSON: %v", r.Body, err)
+		}
+		if _, said := body["why"]; said {
+			t.Fatalf("a %d says its why beside its Error: %s", r.StatusCode, r.Body)
+		}
+		received := sacred.From("caller").Receive("remote-notification-service", string(body["error"]))
+		if received.Source() != "remote-notification-service" {
+			t.Fatalf("a %d was not answered with the service's Error: %s", r.StatusCode, r.Body)
+		}
+		return r.StatusCode, body, received
+	}
+	unsigned := invoked{RequestContext: &events.LambdaFunctionURLRequestContext{DomainName: "service"}, Body: `{}`}
+	if status, _, e := answered(unsigned); status != http.StatusForbidden || e.Severity() != sacred.Warn || e.Why() == "" {
+		t.Fatalf("an unsigned request was answered %d at %s: %q", status, e.Severity(), e.Why())
+	}
+	unread := invoked{RequestContext: unsigned.RequestContext, Body: "%", IsBase64: true}
+	if status, _, e := answered(unread); status != http.StatusBadRequest || e.Title() != "the request was not read" {
+		t.Fatalf("a body that does not decode was answered %d: %q", status, e.Title())
+	}
+	start := asked{Activity: "orchard", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{"word":"build"}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}
+	said := shownAs("activity start", "the start of orchard was not done", s.ask(ctx, "caller", start))
+	if said.Status != http.StatusBadGateway || said.Error == nil || said.Error.Severity() != sacred.Err || said.Error.Why() == "" {
+		t.Fatalf("a start Apple refused was answered %+v", said)
+	}
+	door := &service{store: k, apple: a, rules: s.rules, now: s.now, phones: "door"}
+	s = door
+	if status, _, e := answered(invoked{RequestContext: unsigned.RequestContext, Body: `{"phone":"operator","token":"t"}`}); status != http.StatusForbidden || e.Severity() != sacred.Warn {
+		t.Fatalf("a phone without its secret was answered %d at %s", status, e.Severity())
 	}
 }

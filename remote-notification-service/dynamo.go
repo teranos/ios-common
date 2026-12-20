@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	sacred "github.com/teranos/sacred-error"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
@@ -27,7 +29,7 @@ func (d dynamo) get(ctx context.Context, id string) (*activity, error) {
 	}
 	var a activity
 	if err := attributevalue.UnmarshalMap(got.Item, &a); err != nil {
-		return nil, fmt.Errorf("%s did not read back: %w", id, err)
+		return nil, sacred.Wrapf(err, "%s did not read back", id)
 	}
 	return &a, nil
 }
