@@ -1,5 +1,24 @@
 {
   "jobs": {
+    "contract": {
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v5"
+        },
+        {
+          "uses": "actions/setup-go@v6",
+          "with": {
+            "go-version-file": "agree/go.mod"
+          }
+        },
+        {
+          "name": "Every example of examples/rns is what proto/rns says",
+          "run": "test -z \"$(gofmt -l .)\"\ngo vet -tags pin ./...\ngo test ./...\n",
+          "working-directory": "agree"
+        }
+      ]
+    },
     "sheet": {
       "runs-on": "macos-latest",
       "steps": [

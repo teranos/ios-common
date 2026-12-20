@@ -1,0 +1,12 @@
+{
+  "activity": "garden",
+  "asks": true,
+  "event": "update",
+  "of": "f1",
+  "priority": 5,
+  "proposal": "p1",
+  "state": {
+    "asks": "merge?",
+    "repo": "garden"
+  }
+}

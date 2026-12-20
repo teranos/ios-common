@@ -1,0 +1,9 @@
+{
+  "activity": "orchard",
+  "event": "update",
+  "feed": "f1",
+  "priority": 5,
+  "state": {
+    "repo": "orchard"
+  }
+}

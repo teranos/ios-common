@@ -1,0 +1,10 @@
+{
+  "activity": "garden",
+  "event": "update",
+  "feed": "f1",
+  "priority": 5,
+  "state": {
+    "repo": "garden",
+    "said": "reading"
+  }
+}

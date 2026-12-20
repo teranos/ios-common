@@ -52,5 +52,25 @@
         }
       ];
     };
+    # "here is the shape, the contract of what is on the boundary and people will care about when using the rns"
+    contract = {
+      runs-on = "ubuntu-latest";
+      steps = [
+        { uses = "actions/checkout@v5"; }
+        {
+          uses = "actions/setup-go@v6";
+          "with".go-version-file = "agree/go.mod";
+        }
+        {
+          name = "Every example of examples/rns is what proto/rns says";
+          working-directory = "agree";
+          run = ''
+            test -z "$(gofmt -l .)"
+            go vet -tags pin ./...
+            go test ./...
+          '';
+        }
+      ];
+    };
   };
 }

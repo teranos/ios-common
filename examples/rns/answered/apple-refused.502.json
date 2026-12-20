@@ -1,0 +1,25 @@
+{
+  "apple": {
+    "gone": true,
+    "reason": "Unregistered",
+    "status": 410
+  },
+  "error": {
+    "at": "2026-12-20T12:25:13.109645Z",
+    "chain": [
+      {
+        "location": "github.com/teranos/ios-common/remote-notification-service.shownAs:84",
+        "message": "Apple refused it: 410 Unregistered",
+        "source": "remote-notification-service"
+      }
+    ],
+    "code": {
+      "domain": "remote-notification-service",
+      "reason": "502"
+    },
+    "id": "remote-notification-service-1797769513109-8",
+    "severity": "SEVERITY_ERROR",
+    "surface": "activity start",
+    "title": "the start of garden was not done"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "action": {
+    "action": {
+      "context": {
+        "proposal": "p1",
+        "stands": {
+          "option": "deny"
+        }
+      },
+      "name": "decided"
+    },
+    "version": "1.0"
+  },
+  "activity": "caller/garden#25100b548c91c2de",
+  "phone": "phone"
+}

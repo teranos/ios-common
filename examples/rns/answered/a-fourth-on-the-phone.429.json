@@ -1,0 +1,20 @@
+{
+  "error": {
+    "at": "2026-12-20T12:25:13.109414Z",
+    "chain": [
+      {
+        "location": "github.com/teranos/ios-common/remote-notification-service.shownAs:84",
+        "message": "the phone has 3 Live Activities going, and 3 is the most",
+        "source": "remote-notification-service"
+      }
+    ],
+    "code": {
+      "domain": "remote-notification-service",
+      "reason": "429"
+    },
+    "id": "remote-notification-service-1797769513109-7",
+    "severity": "SEVERITY_WARN",
+    "surface": "activity start",
+    "title": "the start of four was not done"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "error": {
+    "at": "2026-12-20T12:25:13.10918Z",
+    "chain": [
+      {
+        "location": "github.com/teranos/ios-common/remote-notification-service.shownAs:84",
+        "message": "an activity is named by the caller, and this names none",
+        "source": "remote-notification-service"
+      }
+    ],
+    "code": {
+      "domain": "remote-notification-service",
+      "reason": "400"
+    },
+    "id": "remote-notification-service-1797769513109-6",
+    "severity": "SEVERITY_WARN",
+    "surface": "activity update",
+    "title": "the update of  was not done"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "answer": {
+    "action": {
+      "context": {
+        "proposal": "p1",
+        "stands": {
+          "option": "approve"
+        }
+      },
+      "name": "decided"
+    },
+    "version": "1.0"
+  },
+  "closes": 1800000312,
+  "proposal": "p1",
+  "start": "25100b548c91c2de"
+}

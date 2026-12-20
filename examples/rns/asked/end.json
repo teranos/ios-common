@@ -1,0 +1,9 @@
+{
+  "activity": "garden",
+  "event": "end",
+  "priority": 5,
+  "state": {
+    "repo": "garden",
+    "said": "done"
+  }
+}
