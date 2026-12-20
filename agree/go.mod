@@ -4,7 +4,7 @@ go 1.24.0
 
 require (
 	github.com/bufbuild/protocompile v0.14.1
-	github.com/teranos/sacred-error v0.0.0-20261220122410-cc48f04ac245
+	github.com/teranos/sacred-error v0.0.0-20261220123152-f686667a376e
 	google.golang.org/protobuf v1.36.12
 )
 
