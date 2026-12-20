@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -125,6 +126,24 @@ func (d dynamo) markSent(ctx context.Context, id, start string) error {
 		ExpressionAttributeValues: map[string]types.AttributeValue{":sent": &types.AttributeValueMemberBOOL{Value: true}, ":start": &types.AttributeValueMemberS{Value: start}},
 	})
 	return err
+}
+
+func (d dynamo) over(ctx context.Context, id, start string, state json.RawMessage) (bool, error) {
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                aws.String(d.table),
+		Key:                      map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:         aws.String("SET ended = :yes, #state = :state"),
+		ConditionExpression:      aws.String("#start = :start"),
+		ExpressionAttributeNames: map[string]string{"#start": "start", "#state": "state"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":yes": &types.AttributeValueMemberBOOL{Value: true}, ":state": &types.AttributeValueMemberB{Value: state}, ":start": &types.AttributeValueMemberS{Value: start},
+		},
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (d dynamo) active(ctx context.Context, phone string, since, untold int64) (int, error) {

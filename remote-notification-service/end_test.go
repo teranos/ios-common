@@ -1,0 +1,265 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	rnsv1 "github.com/teranos/ios-common/rns/v1"
+	sacred "github.com/teranos/sacred-error"
+	"google.golang.org/protobuf/types/known/structpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// 「[Opus 5.5] going is a start Apple took, with the activity's own token said by the phone: it can be ended.」
+func going(t *testing.T, s *service, calls interface {
+	Start(context.Context, *rnsv1.StartRequest) (*rnsv1.StartResponse, error)
+}, name string) string {
+	t.Helper()
+	started, err := calls.Start(context.Background(), starting(t, name, "garden"))
+	if err != nil {
+		t.Fatalf("it was not started: %v", err)
+	}
+	if said := s.hear(context.Background(), heard{Phone: "phone", Activity: started.GetStart(), Token: "its-own"}); said.Status != http.StatusOK {
+		t.Fatalf("the phone was answered %+v", said)
+	}
+	return started.GetStart()
+}
+
+func ending(t *testing.T, name string) *rnsv1.EndRequest {
+	t.Helper()
+	last, err := structpb.NewStruct(map[string]any{"createSurface": map[string]any{"surfaceId": "last"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &rnsv1.EndRequest{Activity: name, A2Ui: []*structpb.Struct{last}}
+}
+
+// 「[Fable 5.2] End takes the activity off the phone.」
+func TestAnEndTakesTheActivityOffThePhone(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	clock.t = clock.t.Add(time.Minute)
+	ended, err := calls.End(context.Background(), ending(t, "garden"))
+	if err != nil {
+		t.Fatalf("it was refused: %v", err)
+	}
+	if !ended.GetAt().AsTime().Equal(clock.t) || !k[caller+"/garden"].Ended {
+		t.Fatalf("answered %v, kept %+v", ended, k[caller+"/garden"])
+	}
+	told := a.told[len(a.told)-1]
+	if len(a.told) != 2 || told.Event != eventEnd || told.Token != "its-own" || told.Dismissal != clock.t.Unix() {
+		t.Fatalf("Apple was told %+v", a.told)
+	}
+	if string(told.State) != `{"a2ui":[{"createSurface":{"surfaceId":"last"}}],"head":["garden"]}` {
+		t.Fatalf("it displays %s last", told.State)
+	}
+	// 「[Fable 5.2] From the end on, the name is free.」
+	if _, err := calls.Start(context.Background(), starting(t, "garden", "garden")); err != nil {
+		t.Fatalf("the name was not free after its end: %v", err)
+	}
+}
+
+func TestAnEndOfWhatIsNotGoingSaysWhy(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, a := serviceAt(clock)
+	calls, _ := calling(t, s, clock)
+	registered(t, s, "phone")
+
+	_, err := calls.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_NEVER_STARTED)
+
+	going(t, s, calls, "garden")
+	if _, err := calls.End(context.Background(), ending(t, "garden")); err != nil {
+		t.Fatal(err)
+	}
+	_, err = calls.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_ENDED)
+
+	going(t, s, calls, "orchard")
+	clock.t = clock.t.Add(5 * time.Hour)
+	_, err = calls.End(context.Background(), ending(t, "orchard"))
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_PAST_ITS_TIME)
+
+	if len(a.told) != 3 {
+		t.Fatalf("Apple was told %d times", len(a.told))
+	}
+}
+
+func TestAnEndAtTheTimeItsStartGaveIsPastItsTime(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, _ := serviceAt(clock)
+	calls, _ := calling(t, s, clock)
+	registered(t, s, "phone")
+	gave := starting(t, "garden", "garden")
+	gave.Ends = timestamppb.New(clock.t.Add(time.Minute))
+	started, err := calls.Start(context.Background(), gave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.hear(context.Background(), heard{Phone: "phone", Activity: started.GetStart(), Token: "its-own"})
+	clock.t = clock.t.Add(time.Minute)
+	_, err = calls.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_PAST_ITS_TIME)
+}
+
+// 「[Fable 5.2] Where this names a start, the activity is ended only while it is that start.」
+func TestAnEndNamingAStartEndsThatStartOnly(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	first := going(t, s, calls, "garden")
+	if _, err := calls.End(context.Background(), ending(t, "garden")); err != nil {
+		t.Fatal(err)
+	}
+	second := going(t, s, calls, "garden")
+	named := ending(t, "garden")
+	named.Start = first
+	_, err := calls.End(context.Background(), named)
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_STARTED_ANEW)
+	if k[caller+"/garden"].Ended || len(a.told) != 3 {
+		t.Fatalf("the start going was ended by an end of the one before: kept %+v, Apple told %d times", k[caller+"/garden"], len(a.told))
+	}
+	named.Start = "another/garden#0000000000000000"
+	_, err = calls.End(context.Background(), named)
+	refusedWith(t, err, connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID)
+	named.Start = second
+	if _, err := calls.End(context.Background(), named); err != nil || !k[caller+"/garden"].Ended {
+		t.Fatalf("the start named was not ended: %v", err)
+	}
+}
+
+// 「[Fable 5.2] Until it is said, the activity cannot be fed, asked or ended.」
+func TestAnActivityWhoseTokenThePhoneHasNotSaidIsEndedAgainLater(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	started, err := calls.Start(context.Background(), starting(t, "garden", "garden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = calls.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN)
+	if k[caller+"/garden"].Ended || len(a.told) != 1 {
+		t.Fatalf("kept %+v, Apple told %d times", k[caller+"/garden"], len(a.told))
+	}
+	s.hear(context.Background(), heard{Phone: "phone", Activity: started.GetStart(), Token: "its-own"})
+	if _, err := calls.End(context.Background(), ending(t, "garden")); err != nil {
+		t.Fatalf("the same call made again was refused: %v", err)
+	}
+}
+
+func TestAnEndAppleDoesNotTakeLeavesTheActivityGoing(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	a.no = &refused{Status: 400, Reason: "BadPriority"}
+	_, err := calls.End(context.Background(), ending(t, "garden"))
+	made := refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
+	if !strings.Contains(made.Why(), "400 BadPriority") || k[caller+"/garden"].Ended {
+		t.Fatalf("it says %q, kept %+v", made.Why(), k[caller+"/garden"])
+	}
+	// 「[Opus 5.5] A token Apple says is gone is on no phone: the activity is over.」
+	a.no = &refused{Status: http.StatusGone, Reason: "Unregistered", Gone: true}
+	_, err = calls.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
+	if !k[caller+"/garden"].Ended {
+		t.Fatalf("an activity whose token is gone is kept going: %+v", k[caller+"/garden"])
+	}
+}
+
+func TestAnEndSaysWhatItDisplaysLast(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, a := serviceAt(clock)
+	calls, _ := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	_, err := calls.End(context.Background(), &rnsv1.EndRequest{Activity: "garden"})
+	refusedWith(t, err, connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID)
+	_, err = calls.End(context.Background(), &rnsv1.EndRequest{A2Ui: ending(t, "garden").GetA2Ui()})
+	refusedWith(t, err, connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID)
+	big, _ := structpb.NewStruct(map[string]any{"say": strings.Repeat("x", atMost)})
+	_, err = calls.End(context.Background(), &rnsv1.EndRequest{Activity: "garden", A2Ui: []*structpb.Struct{big}})
+	refusedWith(t, err, connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID)
+	if len(a.told) != 1 {
+		t.Fatalf("Apple was told %d times", len(a.told))
+	}
+}
+
+func TestOneCallersActivityIsNotAnotherCallersToEnd(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, _ := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	other, _ := calling(t, s, clock)
+	_, err := other.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_NEVER_STARTED)
+	if k[caller+"/garden"].Ended {
+		t.Fatal("another caller ended it")
+	}
+}
+
+func (b breaks) over(ctx context.Context, id, start string, state json.RawMessage) (bool, error) {
+	if err := b.failing("over"); err != nil {
+		return false, err
+	}
+	return b.kept.over(ctx, id, start, state)
+}
+
+// "if the service rejects, we need to see it as an error."
+// "we need to use cloudwatch for this, and not QNTX errors"
+func TestAnEndTheStoreFailsIsTheServicesFailureAndInCloudWatch(t *testing.T) {
+	var lines bytes.Buffer
+	written.SetOutput(&lines)
+	defer written.SetOutput(os.Stderr)
+	for _, call := range []string{"get", "over"} {
+		t.Run(call, func(t *testing.T) {
+			clock := &at{time.Unix(1_800_000_000, 0)}
+			s, k, _ := serviceAt(clock)
+			calls, _ := calling(t, s, clock)
+			registered(t, s, "phone")
+			going(t, s, calls, "garden")
+			s.store = breaks{kept: k, at: call}
+			lines.Reset()
+			_, err := calls.End(context.Background(), ending(t, "garden"))
+			made := refusedWith(t, err, connect.CodeInternal, rnsv1.Reason_REASON_FAILED)
+			if !strings.Contains(made.Why(), "the table did not answer") {
+				t.Fatalf("it says %q", made.Why())
+			}
+			var was sacred.Error
+			if err := json.Unmarshal(bytes.TrimSpace(lines.Bytes()), &was); err != nil || was.ID() != made.ID() {
+				t.Fatalf("the caller was answered %s, and CloudWatch has %q: %v", made.ID(), lines.String(), err)
+			}
+		})
+	}
+}
+
+// 「[Opus 5.5] A start cut off before Apple took it, once untold has passed, was never started: there is nothing to end.」
+func TestAStartCutOffBeforeAppleTookItIsNeverStartedToEnd(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	k[caller+"/garden"] = &activity{ID: caller + "/garden", Caller: caller, Phone: "phone", Started: clock.t.Unix(), Start: "cut0ff00cut0ff00", Expires: clock.t.Add(24 * time.Hour).Unix()}
+	_, err := calls.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN)
+	clock.t = clock.t.Add(untold)
+	_, err = calls.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_NEVER_STARTED)
+	if len(a.told) != 0 {
+		t.Fatalf("Apple was told %d times", len(a.told))
+	}
+}

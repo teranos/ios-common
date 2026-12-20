@@ -49,6 +49,8 @@ int run(string[] args)
     {
     case "start":
         return args.length != 3 ? refused("start", "nothing was started", "activity start takes one word, less than 8 characters") : start(name, args[2]);
+    case "end":
+        return args.length != 2 ? refused("end", "nothing was ended", "activity end takes nothing more") : end(name);
     default:
         return usage();
     }
@@ -56,7 +58,7 @@ int run(string[] args)
 
 int usage()
 {
-    refused("usage", "nothing was done", "activity start <word>");
+    refused("usage", "nothing was done", "activity start <word> | activity end");
     return 2;
 }
 
@@ -155,6 +157,27 @@ int start(string name, string word)
 
     StartResponse said;
     if (const failed = call("Start", starting(name, word, environment.get("ACTIVITY_PHONE", phoneDefault), Clock.currTime.toUnixTime), said))
+        return failed;
+    writeln(said.toJSONValue.toString);
+    return 0;
+}
+
+/// 「[Opus 5.5] What an end asks of the service, at now in unix seconds: what it displays last is the agent's」
+/// 「[Opus 5.5] name, with no time left.」
+EndRequest ending(string name, long now)
+{
+    auto asked = new EndRequest;
+    asked.activity = name;
+    asked.a2ui = [new Struct(surface(name, "", now))];
+    return asked;
+}
+
+int end(string name)
+{
+    import std.datetime.systime : Clock;
+
+    EndResponse said;
+    if (const failed = call("End", ending(name, Clock.currTime.toUnixTime), said))
         return failed;
     writeln(said.toJSONValue.toString);
     return 0;
@@ -263,6 +286,20 @@ unittest
     auto back = bytes.fromProtobuf!StartRequest;
     assert(back.word == "garden" && back.body_ == "Perf started" && back.ends.toUnixTime == asked.ends.toUnixTime);
     assert(back.a2ui[0].toJSONValue == displayed);
+}
+
+unittest
+{
+    import std.array : array;
+
+    auto asked = ending("Perf", 2000);
+    assert(asked.activity == "Perf" && asked.start.length == 0 && asked.unanswered.length == 0);
+    auto displayed = asked.a2ui[0].toJSONValue;
+    assert(displayed["createSurface"]["surfaceId"].str == "activity/Perf");
+    assert(displayed["createSurface"]["metadata"]["due"].floating == 2000, "no time left");
+    auto bytes = asked.toProtobuf.array;
+    auto back = bytes.fromProtobuf!EndRequest;
+    assert(back.activity == "Perf" && back.a2ui[0].toJSONValue == displayed);
 }
 
 unittest

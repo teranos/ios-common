@@ -1,0 +1,89 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	rnsv1 "github.com/teranos/ios-common/rns/v1"
+	"github.com/teranos/ios-common/rns/v1/rnsv1connect"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// 「[Fable 5.2] End takes the activity off the phone. From the end on, no press is taken.」
+// 「[Opus 5.5] Apple is told first, and the end is kept after: what Apple did not take changed nothing, and the」
+// 「[Opus 5.5] same call may be made again.」
+func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndResponse, error) {
+	const surface = rnsv1connect.ActivityServiceEndProcedure
+	caller, _ := ctx.Value(callerKey{}).(string)
+	name := said.GetActivity()
+	title := name + " was not ended"
+	now := s.now()
+	switch {
+	case caller == "":
+		return nil, refusal(connect.CodeUnauthenticated, origin.Make(not(surface, title, rnsv1.Reason_REASON_UNKNOWN, "a caller is known by its signature, and this call came with none checked")))
+	case name == "":
+		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, "an activity was not ended", rnsv1.Reason_REASON_INVALID, "an activity is named by the caller, and this names none")))
+	case len(said.GetA2Ui()) == 0:
+		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "an end says what it displays last, and this has no a2ui")))
+	}
+	id := caller + "/" + name
+	if named := said.GetStart(); named != "" && !strings.HasPrefix(named, id+"#") {
+		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "%s is no start of %s", named, name)))
+	}
+	kept, err := s.store.get(ctx, id)
+	if err != nil {
+		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "the activity was not read: %v", err)))
+	}
+	state, err := displayed(name, said.GetA2Ui())
+	if err != nil {
+		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "its a2ui did not marshal: %v", err)))
+	}
+	t := told{Event: eventEnd, State: state, Dismissal: now.Unix(), Priority: 10}
+	if body, err := t.body(now.Unix()); err != nil {
+		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "what Apple is to be told did not marshal: %v", err)))
+	} else if len(body) > atMost {
+		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "what Apple is to be told is %d bytes, and it takes %d at most", len(body), atMost)))
+	}
+	lasts := time.Duration(s.rules.MaxHours) * time.Hour
+	switch {
+	// 「[Opus 5.5] A start Apple never took, and no phone gave a token for, once untold has passed, was never started.」
+	case kept == nil || (!kept.Sent && kept.Started <= now.Add(-untold).Unix()):
+		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_NEVER_STARTED, "%s was never started here", name)))
+	case said.GetStart() != "" && said.GetStart() != id+"#"+kept.Start:
+		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_STARTED_ANEW, "%s was started anew since %s", name, said.GetStart())))
+	case kept.Ended:
+		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_ENDED, "%s was ended", name)))
+	case now.Sub(time.Unix(kept.Started, 0)) >= lasts:
+		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_PAST_ITS_TIME, "%s is past its %d hours", name, s.rules.MaxHours)))
+	case kept.Ends != 0 && kept.Ends <= now.Unix():
+		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_PAST_ITS_TIME, "%s ended at %s, the time its start gave", name, time.Unix(kept.Ends, 0).UTC().Format(time.RFC3339))))
+	// 「[Fable 5.2] Until it is said, the activity cannot be fed, asked or ended.」
+	case kept.Token == "":
+		return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_AGAIN, "%s's phone has not said the activity's own token yet", name)))
+	}
+	t.Token = kept.Token
+	if _, err := s.apple.send(ctx, t); err != nil {
+		var no *refused
+		if !errors.As(err, &no) {
+			return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_AGAIN, "%v", err)))
+		}
+		// 「[Opus 5.5] A token Apple says is gone is on no phone: the activity is over, and kept so.」
+		if no.Gone {
+			if _, err := s.store.over(ctx, id, kept.Start, state); err != nil {
+				return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_APPLE_REFUSED, "%v, and it was not kept as over: %v", no, err)))
+			}
+		}
+		return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_APPLE_REFUSED, "%v", no)))
+	}
+	ended, err := s.store.over(ctx, id, kept.Start, state)
+	switch {
+	case err != nil:
+		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, name+" was ended, and not kept so", rnsv1.Reason_REASON_FAILED, "Apple took the end, and it was not kept: %v", err)))
+	case !ended:
+		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_STARTED_ANEW, "Apple took the end of the start before, and %s was started anew since", name)))
+	}
+	return &rnsv1.EndResponse{At: timestamppb.New(now)}, nil
+}

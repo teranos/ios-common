@@ -60,6 +60,9 @@ type store interface {
 	keepToken(ctx context.Context, id, phone, start, token string) (bool, error)
 	// 「[Opus 5.5] markSent sets only Sent of the activity id, and only while it is the start named start.」
 	markSent(ctx context.Context, id, start string) error
+	// 「[Opus 5.5] over sets the activity id ended, with state what it displays last, only while it is the start」
+	// 「[Opus 5.5] named start: it answers whether it was that start.」
+	over(ctx context.Context, id, start string, state json.RawMessage) (bool, error)
 }
 
 type sender interface {

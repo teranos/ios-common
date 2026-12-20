@@ -66,6 +66,16 @@ func (k kept) markSent(_ context.Context, id, start string) error {
 	return nil
 }
 
+func (k kept) over(_ context.Context, id, start string, state json.RawMessage) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start {
+		return false, nil
+	}
+	a.Ended = true
+	a.State = state
+	return true, nil
+}
+
 func (k kept) active(_ context.Context, phone string, since, untold int64) (int, error) {
 	n := 0
 	for _, a := range k {
