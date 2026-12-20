@@ -78,12 +78,21 @@ func (k kept) over(_ context.Context, id, start, token string, state json.RawMes
 	return true, nil
 }
 
-func (k kept) keep(_ context.Context, a *activity) (bool, error) {
-	if was, ok := k[a.ID]; !ok || was.Start != a.Start || was.Ended {
+func (k kept) keep(_ context.Context, a *activity, read string) (bool, error) {
+	if was, ok := k[a.ID]; !ok || was.Start != a.Start || was.Ended || was.Token != read {
 		return false, nil
 	}
 	copied := *a
 	k[a.ID] = &copied
+	return true, nil
+}
+
+func (k kept) urgent(_ context.Context, id, start string, had int, at int64) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || len(a.Urgent) != had {
+		return false, nil
+	}
+	a.Urgent = append(a.Urgent, at)
 	return true, nil
 }
 

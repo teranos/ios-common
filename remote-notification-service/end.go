@@ -74,7 +74,13 @@ func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndRe
 			urgent++
 		}
 	}
+	// 「[Opus 5.5] The send at 10 is kept before Apple is told, in one step with the sends it was read with: an End」
+	// 「[Opus 5.5] that another took the hour's last one from meanwhile goes at 5.」
 	if urgent >= s.rules.MaxUrgentPerHour {
+		t.Priority = 5
+	} else if took, err := s.store.urgent(ctx, id, kept.Start, len(kept.Urgent), now.Unix()); err != nil {
+		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "its send at priority 10 was not kept, and Apple was not told: %v", err)))
+	} else if !took {
 		t.Priority = 5
 	}
 	if _, err := s.apple.send(ctx, t); err != nil {

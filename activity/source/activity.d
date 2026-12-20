@@ -205,12 +205,23 @@ EndRequest ending(string name, long now, string start)
     return asked;
 }
 
+/// 「[Opus 5.5] The start an end names, kept at at. An end names the start it ends: with none kept, the start going」
+/// 「[Opus 5.5] under the name may be another's. False, with why, where none is kept or it is not read.」
+bool startToEnd(string name, string at, out string start, out string why)
+{
+    if (!keptStart(at, start, why))
+        return false;
+    if (start.length == 0)
+        return fail(why, "no start of " ~ name ~ " is kept at " ~ at ~ ", so there is no start to end");
+    return true;
+}
+
 int end(string name, string at)
 {
     import std.datetime.systime : Clock;
 
     string start, why;
-    if (!keptStart(at, start, why))
+    if (!startToEnd(name, at, start, why))
         return refused("end", "nothing was ended", why);
     EndResponse said;
     if (const failed = call("End", ending(name, Clock.currTime.toUnixTime, start), said))
@@ -355,6 +366,8 @@ unittest
     assert(keptStart(startAt(home, "ses-1"), start, why) && start == "did:key:z/Perf#0");
     mkdirRecurse(startAt(home, "ses-2"));
     assert(!keptStart(startAt(home, "ses-2"), start, why) && why.canFind("was not read"), "one there and not read is said, not thrown");
+    assert(!startToEnd("Perf", startAt(home, "ses-none"), start, why) && why.canFind("no start of Perf is kept"), "with no start kept, nothing is ended");
+    assert(startToEnd("Perf", startAt(home, "ses-1"), start, why) && start == "did:key:z/Perf#0", "the start kept is the one ended");
 }
 
 unittest

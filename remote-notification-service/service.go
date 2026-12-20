@@ -64,9 +64,13 @@ type store interface {
 	// 「[Opus 5.5] given, only while that is its token still: it answers whether it was. Where state is given it」
 	// 「[Opus 5.5] is what it displays last; where none is, what it displayed stays.」
 	over(ctx context.Context, id, start, token string, state json.RawMessage) (bool, error)
-	// 「[Opus 5.5] keep writes a whole only while it is still the start a.Start and not ended: it answers whether it」
-	// 「[Opus 5.5] was. What was read before Apple was told is not written over an end or a start made meanwhile.」
-	keep(ctx context.Context, a *activity) (bool, error)
+	// 「[Opus 5.5] keep writes a whole only while it is still the start a.Start, not ended, and its token is read:」
+	// 「[Opus 5.5] it answers whether it was. What was read before Apple was told is not written over an end, a start」
+	// 「[Opus 5.5] made meanwhile, or a token the phone gave meanwhile.」
+	keep(ctx context.Context, a *activity, read string) (bool, error)
+	// 「[Opus 5.5] urgent keeps a send at priority 10 at at, only while it is the start named start, not ended, and」
+	// 「[Opus 5.5] holds the had sends at priority 10 it was read with: it answers whether it was kept.」
+	urgent(ctx context.Context, id, start string, had int, at int64) (bool, error)
 }
 
 type sender interface {
@@ -238,7 +242,13 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if errors.As(err, &no) {
 		why := err.Error()
 		if no.Gone || a.Event == eventStart {
-			if _, err := s.store.over(ctx, id, kept.Start, read, nil); err != nil {
+			// 「[Opus 5.5] The token Apple refused is t.Token: where one is kept, the activity is over only while that is」
+			// 「[Opus 5.5] its token. Where none is kept, the caller's is the only one it has.」
+			refusedToken := ""
+			if a.Event != eventStart && read != "" {
+				refusedToken = t.Token
+			}
+			if _, err := s.store.over(ctx, id, kept.Start, refusedToken, nil); err != nil {
 				why += fmt.Sprintf(", and it was not kept as over: %v", err)
 			}
 		}
@@ -261,12 +271,12 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	}
 	kept.State = a.State
 	kept.Ended = kept.Ended || a.Event == eventEnd
-	written, err := s.store.keep(ctx, kept)
+	written, err := s.store.keep(ctx, kept, read)
 	switch {
 	case err != nil:
 		return answer{Status: http.StatusInternalServerError, APNsID: sent, Why: fmt.Sprintf("Apple took it, and the activity was not kept: %v", err)}
 	case !written:
-		return answer{Status: http.StatusConflict, APNsID: sent, Why: fmt.Sprintf("Apple took it, and it was not kept: %s was ended or started anew while Apple was told", a.Activity)}
+		return answer{Status: http.StatusConflict, APNsID: sent, Why: fmt.Sprintf("Apple took it, and it was not kept: %s was ended, started anew, or given another token by its phone while Apple was told", a.Activity)}
 	}
 	return answer{Status: http.StatusOK, APNsID: sent}
 }

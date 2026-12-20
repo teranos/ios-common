@@ -159,17 +159,22 @@ func (d dynamo) over(ctx context.Context, id, start, token string, state json.Ra
 	return err == nil, err
 }
 
-func (d dynamo) keep(ctx context.Context, a *activity) (bool, error) {
+func (d dynamo) keep(ctx context.Context, a *activity, read string) (bool, error) {
 	item, err := attributevalue.MarshalMap(a)
 	if err != nil {
 		return false, err
 	}
+	condition := "#start = :start AND ended = :no AND #token = :read"
+	if read == "" {
+		condition = "#start = :start AND ended = :no AND (attribute_not_exists(#token) OR #token = :read)"
+	}
 	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName: aws.String(d.table), Item: item,
-		ConditionExpression:      aws.String("#start = :start AND ended = :no"),
-		ExpressionAttributeNames: map[string]string{"#start": "start"},
+		ConditionExpression:      aws.String(condition),
+		ExpressionAttributeNames: map[string]string{"#start": "start", "#token": "token"},
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":start": &types.AttributeValueMemberS{Value: a.Start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
+			":read": &types.AttributeValueMemberS{Value: read},
 		},
 	})
 	var not *types.ConditionalCheckFailedException
@@ -191,4 +196,31 @@ func (d dynamo) overdue(ctx context.Context, before, now int64) ([]*activity, er
 	return d.scan(ctx, "ended = :no AND (started <= :before OR (ends > :never AND ends <= :now))", map[string]types.AttributeValue{
 		":no": &types.AttributeValueMemberBOOL{Value: false}, ":before": number(before), ":never": number(0), ":now": number(now),
 	})
+}
+
+func (d dynamo) urgent(ctx context.Context, id, start string, had int, at int64) (bool, error) {
+	set, condition := "SET urgent = list_append(urgent, :at)", "#start = :start AND ended = :no AND size(urgent) = :had"
+	values := map[string]types.AttributeValue{
+		":start": &types.AttributeValueMemberS{Value: start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
+		":at": &types.AttributeValueMemberL{Value: []types.AttributeValue{number(at)}},
+	}
+	if had == 0 {
+		set, condition = "SET urgent = :at", "#start = :start AND ended = :no AND (attribute_not_exists(urgent) OR attribute_type(urgent, :null))"
+		values[":null"] = &types.AttributeValueMemberS{Value: "NULL"}
+	} else {
+		values[":had"] = number(int64(had))
+	}
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 aws.String(d.table),
+		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:          aws.String(set),
+		ConditionExpression:       aws.String(condition),
+		ExpressionAttributeNames:  map[string]string{"#start": "start"},
+		ExpressionAttributeValues: values,
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
 }

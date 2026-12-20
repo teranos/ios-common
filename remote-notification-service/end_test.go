@@ -226,7 +226,7 @@ func TestAnEndTheStoreFailsIsTheServicesFailureAndInCloudWatch(t *testing.T) {
 	var lines bytes.Buffer
 	written.SetOutput(&lines)
 	defer written.SetOutput(os.Stderr)
-	for _, call := range []string{"get", "over"} {
+	for _, call := range []string{"get", "urgent", "over"} {
 		t.Run(call, func(t *testing.T) {
 			clock := &at{time.Unix(1_800_000_000, 0)}
 			s, k, _ := serviceAt(clock)
@@ -308,7 +308,7 @@ func TestAnUpdateAppleWasToldWhileTheActivityEndedDoesNotUndoTheEnd(t *testing.T
 		}
 	}
 	said := s.ask(context.Background(), caller, update("garden"))
-	if said.Status != http.StatusConflict || said.APNsID == "" || !strings.Contains(said.Why, "ended or started anew") {
+	if said.Status != http.StatusConflict || said.APNsID == "" || !strings.Contains(said.Why, "was ended, started anew") {
 		t.Fatalf("answered %+v", said)
 	}
 	if !k[id].Ended || !strings.Contains(string(k[id].State), "last") {
@@ -380,5 +380,123 @@ func TestAnEndKeepsToTheHoursPriority(t *testing.T) {
 		if got := a.told[len(a.told)-1].Priority; got != want {
 			t.Fatalf("spent %v: the end went at %d", spent, got)
 		}
+	}
+}
+
+func (b breaks) urgent(ctx context.Context, id, start string, had int, at int64) (bool, error) {
+	if err := b.failing("urgent"); err != nil {
+		return false, err
+	}
+	return b.kept.urgent(ctx, id, start, had, at)
+}
+
+// 「[Opus 5.5] racing is the store as another call finds it: after reads the activity, the other call's write lands.」
+type racing struct {
+	kept
+	after func()
+}
+
+func (r racing) get(ctx context.Context, id string) (*activity, error) {
+	got, err := r.kept.get(ctx, id)
+	if got != nil {
+		r.after()
+	}
+	return got, err
+}
+
+// 「[Opus 5.5] An End keeps its send at 10 before Apple is told; one that another End took the hour's last from」
+// 「[Opus 5.5] meanwhile goes at 5.」
+func TestAnEndKeepsItsSendAtTenBeforeAppleIsTold(t *testing.T) {
+	for _, raced := range []bool{false, true} {
+		clock := &at{time.Unix(1_800_000_000, 0)}
+		s, k, a := serviceAt(clock)
+		calls, caller := calling(t, s, clock)
+		registered(t, s, "phone")
+		going(t, s, calls, "garden")
+		id := caller + "/garden"
+		k[id].Urgent = nil
+		for range s.rules.MaxUrgentPerHour - 1 {
+			k[id].Urgent = append(k[id].Urgent, clock.t.Unix())
+		}
+		if raced {
+			s.store = racing{kept: k, after: func() { k[id].Urgent = append(k[id].Urgent, clock.t.Unix()) }}
+		}
+		a.seen = func() {
+			a.seen = nil
+			if got := len(k[id].Urgent); got != s.rules.MaxUrgentPerHour {
+				t.Fatalf("raced %v: %d sends at 10 were kept as Apple was told", raced, got)
+			}
+		}
+		if _, err := calls.End(context.Background(), ending(t, "garden")); err != nil {
+			t.Fatal(err)
+		}
+		want := 10
+		if raced {
+			want = 5
+		}
+		if got := a.told[len(a.told)-1].Priority; got != want {
+			t.Fatalf("raced %v: the end went at %d", raced, got)
+		}
+	}
+}
+
+// 「[Opus 5.5] A token a caller gave, that Apple says is gone, is not the activity's: the activity goes on.」
+func TestAGoneTokenACallerGaveDoesNotEndTheActivity(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	id := caller + "/garden"
+	a.no = &refused{Status: http.StatusGone, Reason: "Unregistered", Gone: true}
+	given := update("garden")
+	given.Token = "a-callers-own"
+	if said := s.ask(context.Background(), caller, given); said.Status != http.StatusBadGateway {
+		t.Fatalf("answered %+v", said)
+	}
+	if k[id].Ended {
+		t.Fatalf("the activity was ended on a token not its own: %+v", k[id])
+	}
+}
+
+// 「[Opus 5.5] An update does not put back the token it read over one the phone gave while Apple was told.」
+func TestAnUpdateKeepsTheTokenThePhoneGaveWhileAppleWasTold(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	started := going(t, s, calls, "garden")
+	id := caller + "/garden"
+	a.seen = func() {
+		a.seen = nil
+		if said := s.hear(context.Background(), heard{Phone: "phone", Activity: started, Token: "its-next"}); said.Status != http.StatusOK {
+			t.Fatalf("the phone was answered %+v", said)
+		}
+	}
+	said := s.ask(context.Background(), caller, update("garden"))
+	if said.Status != http.StatusConflict || said.APNsID == "" || !strings.Contains(said.Why, "given another token") {
+		t.Fatalf("answered %+v", said)
+	}
+	if k[id].Token != "its-next" {
+		t.Fatalf("the token the phone gave was written over: %+v", k[id])
+	}
+}
+
+// 「[Opus 5.5] A start Apple did not take gives its name back only while it is that start.」
+func TestAStartAppleDidNotTakeDoesNotEndOneMadeAnewMeanwhile(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	id := caller + "/garden"
+	a.no = &refused{Status: http.StatusBadRequest, Reason: "BadDeviceToken"}
+	a.seen = func() {
+		a.seen = nil
+		k[id] = &activity{ID: id, Start: "anew", Sent: true, Token: "its-own"}
+	}
+	_, err := calls.Start(context.Background(), starting(t, "garden", "garden"))
+	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
+	if k[id].Start != "anew" || k[id].Ended {
+		t.Fatalf("the start made anew was ended: %+v", k[id])
 	}
 }
