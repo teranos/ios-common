@@ -214,13 +214,14 @@ int post(string url, ref const Key key, const(ubyte)[] said, string named, out i
     auto http = HTTP(url);
     http.method = HTTP.Method.post;
     http.addRequestHeader("authorization", value.idup);
-    http.addRequestHeader("content-type", "application/proto");
     http.addRequestHeader("connect-protocol-version", "1");
     http.operationTimeout = answersWithin;
     // 「[Opus 5.5] Never sent on: a redirect, to http:// above all, is answered as its status. In Phobos uint.max」
     // 「[Opus 5.5] sets curl's followlocation to 0 (std/net/curl.d, maxRedirects).」
     http.maxRedirects = uint.max;
-    http.postData = said;
+    // 「[Fable 5.2] The body's type is said here and nowhere else: Phobos says one of its own with the body it is」
+    // 「[Fable 5.2] given (std/net/curl.d, postData), and the service takes a call by its type.」
+    http.setPostData(said, "application/proto");
     ubyte[] got;
     http.onReceive = (ubyte[] data) { got ~= data; return data.length; };
     try
@@ -282,4 +283,52 @@ unittest
     assert(!sessionName(home, "..", name, why), "two dots are no session's id");
     mkdirRecurse(buildPath(home, ".qntx", "sessions", "ses-3", "name"));
     assert(!sessionName(home, "ses-3", name, why) && why.canFind("was not read"), "a name that is there and is not read is said, not thrown");
+}
+
+// 「[Fable 5.2] What the wire carries, asked of a listener here: one content type, the contract's, and the body as it was given.」
+unittest
+{
+    import core.thread : Thread;
+    import std.algorithm.searching : canFind, count;
+    import std.conv : to;
+    import std.socket : InternetAddress, TcpSocket;
+    import std.string : splitLines, toLower;
+
+    auto listener = new TcpSocket;
+    listener.bind(new InternetAddress("127.0.0.1", InternetAddress.PORT_ANY));
+    listener.listen(1);
+    const port = (cast(InternetAddress) listener.localAddress).port;
+    string heard;
+    auto serving = new Thread({
+        auto one = listener.accept();
+        char[4096] buf;
+        while (!heard.canFind("\r\n\r\n\x01\x02\x03"))
+        {
+            const n = one.receive(buf[]);
+            if (n <= 0)
+                break;
+            heard ~= buf[0 .. n].idup;
+        }
+        one.send("HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
+        one.close();
+    });
+    serving.start();
+    scope (exit)
+        listener.close();
+
+    Key key;
+    SacredError why;
+    scope (exit)
+        why.release();
+    int status;
+    ubyte[] answered;
+    const failed = post("http://127.0.0.1:" ~ port.to!string ~ activityService ~ "Start", key, [1, 2, 3], "Start", status, answered, why);
+    serving.join();
+    assert(failed == 0 && status == 200 && answered == cast(ubyte[]) "ok");
+    const said = heard.splitLines;
+    assert(said[0] == "POST /rns.v1.ActivityService/Start HTTP/1.1", said[0]);
+    assert(said.count!(l => l.toLower.canFind("content-type:")) == 1, "one content type: " ~ heard);
+    assert(said.canFind!(l => l.toLower == "content-type: application/proto"), "the contract's: " ~ heard);
+    assert(said.canFind!(l => l.toLower == "connect-protocol-version: 1"));
+    assert(said.canFind!(l => l.toLower.canFind("authorization: signed ")));
 }
