@@ -2,10 +2,14 @@
   "jobs": {
     "wall": {
       "name": "The island lets no failure go",
-      "runs-on": "macos-15",
+      "runs-on": "xcode-27",
       "steps": [
         {
           "uses": "actions/checkout@v5"
+        },
+        {
+          "name": "Xcode 27.2",
+          "run": "sudo xcode-select -s /Applications/Xcode_27.2.app\nxcodebuild -version\nxcrun --sdk iphoneos --show-sdk-version\n"
         },
         {
           "name": "Build the wall",

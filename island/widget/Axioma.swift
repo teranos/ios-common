@@ -510,7 +510,25 @@ private struct LockSlots: View {
     .font(Law.small)
     .padding(.horizontal, Law.lockAt)
     .frame(maxWidth: .infinity).frame(height: Law.slotOne)
+    .modifier(Glass())
   }
+}
+
+// 「[Opus 5.5] The lock screen as Apple recommends it, glass, where the phone has it (iOS 26); its ground before.」
+private struct Glass: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(iOS 26.0, *) {
+      content.glassEffect(.regular, in: .rect)
+    } else {
+      content
+    }
+  }
+}
+
+// 「[Opus 5.5] What the lock screen paints behind it: nothing where it is glass.」
+func lockGround(_ slots: Slots) -> Color {
+  if #available(iOS 26.0, *) { return .clear }
+  return slots.ground
 }
 
 // 「[Fable 5.2] Every island: the lock screen, the expanded island, the compact island and the smallest, each」
@@ -521,7 +539,7 @@ struct WaitsLiveActivity: Widget {
     ActivityConfiguration(for: WaitsAttributes.self) { context in
       let slots = slotsOf(context.state, context.attributes, activity: context.activityID, stale: context.isStale)
       LockSlots(slots: slots)
-        .activityBackgroundTint(slots.ground)
+        .activityBackgroundTint(lockGround(slots))
         .activitySystemActionForegroundColor(onDark)
         .widgetURL(slots.opens)
     } dynamicIsland: { context in

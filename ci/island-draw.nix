@@ -21,10 +21,11 @@
 
   jobs.draw = {
     name = "The island draws what waits, in the iPhone Simulator";
-    runs-on = "macos-15";
+    runs-on = (import ./xcode.nix).image;
     timeout-minutes = 45;
     steps = [
       { uses = "actions/checkout@v5"; }
+      (import ./xcode.nix).step
       { run = "brew install xcodegen"; }
       {
         name = "Boot an iPhone";

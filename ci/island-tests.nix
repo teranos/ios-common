@@ -23,10 +23,11 @@
 
   jobs.tests = {
     name = "The island, tested in the iPhone Simulator";
-    runs-on = "macos-15";
+    runs-on = (import ./xcode.nix).image;
     timeout-minutes = 60;
     steps = [
       { uses = "actions/checkout@v5"; }
+      (import ./xcode.nix).step
       {
         name = "Boot an iPhone";
         run = ''

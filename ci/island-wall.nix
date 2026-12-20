@@ -21,10 +21,11 @@
 
   jobs.wall = {
     name = "The island lets no failure go";
-    runs-on = "macos-15";
+    runs-on = (import ./xcode.nix).image;
     timeout-minutes = 30;
     steps = [
       { uses = "actions/checkout@v5"; }
+      (import ./xcode.nix).step
       {
         name = "Build the wall";
         working-directory = "ci/island-wall";
