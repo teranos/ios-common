@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	sacred "github.com/teranos/sacred-error"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
@@ -17,15 +19,17 @@ type dynamo struct {
 }
 
 func (d dynamo) get(ctx context.Context, id string) (*activity, error) {
+	// 「[Opus 5.5] Read as it stands now: a press just kept is never read as not made.」
 	got, err := d.db.GetItem(ctx, &dynamodb.GetItemInput{
 		TableName: aws.String(d.table), Key: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		ConsistentRead: aws.Bool(true),
 	})
 	if err != nil || got.Item == nil {
 		return nil, err
 	}
 	var a activity
 	if err := attributevalue.UnmarshalMap(got.Item, &a); err != nil {
-		return nil, fmt.Errorf("%s did not read back: %w", id, err)
+		return nil, sacred.Wrapf(err, "%s did not read back", id)
 	}
 	return &a, nil
 }
@@ -73,18 +77,38 @@ func (d dynamo) spend(ctx context.Context, id string, until int64) (bool, error)
 	return err == nil, err
 }
 
-func (d dynamo) keepToken(ctx context.Context, id, phone, start, token string) (bool, error) {
-	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:                aws.String(d.table),
-		Key:                      map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
-		UpdateExpression:         aws.String("SET #token = :token, sent = :sent"),
-		ConditionExpression:      aws.String("phone = :phone AND #start = :start"),
-		ExpressionAttributeNames: map[string]string{"#token": "token", "#start": "start"},
-		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":token": &types.AttributeValueMemberS{Value: token}, ":phone": &types.AttributeValueMemberS{Value: phone}, ":start": &types.AttributeValueMemberS{Value: start},
-			":sent": &types.AttributeValueMemberBOOL{Value: true},
-		},
+func (d dynamo) active(ctx context.Context, phone string, since, untold int64) (int, error) {
+	found, err := d.scan(ctx, "phone = :phone AND ended = :no AND started > :since AND (sent = :yes OR started > :untold)", map[string]types.AttributeValue{
+		":phone": &types.AttributeValueMemberS{Value: phone}, ":no": &types.AttributeValueMemberBOOL{Value: false}, ":since": number(since),
+		":yes": &types.AttributeValueMemberBOOL{Value: true}, ":untold": number(untold),
 	})
+	return len(found), err
+}
+
+func (d dynamo) overdue(ctx context.Context, before, now int64) ([]*activity, error) {
+	return d.scan(ctx, "ended = :no AND (started <= :before OR closes <= :now)", map[string]types.AttributeValue{
+		":no": &types.AttributeValueMemberBOOL{Value: false}, ":before": number(before), ":now": number(now),
+	})
+}
+
+// 「[Opus 5.5] swap is the one write of an activity: all of it, over the version it was read at. A row kept before」
+// 「[Opus 5.5] versions were counted, and one put whole, at version 0, are version 0.」
+func (d dynamo) swap(ctx context.Context, a *activity, was int64) (bool, error) {
+	item, err := attributevalue.MarshalMap(a)
+	if err != nil {
+		return false, err
+	}
+	input := &dynamodb.PutItemInput{
+		TableName: aws.String(d.table), Item: item,
+		ExpressionAttributeNames:  map[string]string{"#version": "version"},
+		ConditionExpression:       aws.String("attribute_not_exists(id) OR attribute_not_exists(#version) OR #version = :was"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{":was": number(0)},
+	}
+	if was != 0 {
+		input.ConditionExpression = aws.String("#version = :was")
+		input.ExpressionAttributeValues = map[string]types.AttributeValue{":was": number(was)}
+	}
+	_, err = d.db.PutItem(ctx, input)
 	var not *types.ConditionalCheckFailedException
 	if errors.As(err, &not) {
 		return false, nil
@@ -94,30 +118,4 @@ func (d dynamo) keepToken(ctx context.Context, id, phone, start, token string) (
 
 func number(n int64) types.AttributeValue {
 	return &types.AttributeValueMemberN{Value: fmt.Sprint(n)}
-}
-
-func (d dynamo) markSent(ctx context.Context, id, start string) error {
-	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName:                 aws.String(d.table),
-		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
-		UpdateExpression:          aws.String("SET sent = :sent"),
-		ConditionExpression:       aws.String("#start = :start"),
-		ExpressionAttributeNames:  map[string]string{"#start": "start"},
-		ExpressionAttributeValues: map[string]types.AttributeValue{":sent": &types.AttributeValueMemberBOOL{Value: true}, ":start": &types.AttributeValueMemberS{Value: start}},
-	})
-	return err
-}
-
-func (d dynamo) active(ctx context.Context, phone string, since, untold int64) (int, error) {
-	found, err := d.scan(ctx, "phone = :phone AND ended = :no AND started > :since AND (sent = :yes OR started > :untold)", map[string]types.AttributeValue{
-		":phone": &types.AttributeValueMemberS{Value: phone}, ":no": &types.AttributeValueMemberBOOL{Value: false}, ":since": number(since),
-		":yes": &types.AttributeValueMemberBOOL{Value: true}, ":untold": number(untold),
-	})
-	return len(found), err
-}
-
-func (d dynamo) overdue(ctx context.Context, before int64) ([]*activity, error) {
-	return d.scan(ctx, "ended = :no AND started <= :before", map[string]types.AttributeValue{
-		":no": &types.AttributeValueMemberBOOL{Value: false}, ":before": number(before),
-	})
 }

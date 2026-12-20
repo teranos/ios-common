@@ -60,7 +60,7 @@ resource "aws_dynamodb_table" "activities" {
 
 resource "aws_cloudwatch_log_group" "logs" {
   name              = "/aws/lambda/${var.name}"
-  retention_in_days = 14
+  retention_in_days = var.log_days
 }
 
 data "aws_iam_policy_document" "lambda_assumes" {
@@ -107,6 +107,31 @@ resource "aws_iam_role_policy" "service" {
 }
 
 # 「[Opus 5.5] A run has one second: its whole job is to be done well under it.」
+# 「[Opus 5.5] What the service and the phones' door both run with: the table, where errors go, and the rules both keep.」
+locals {
+  both = {
+    TABLE               = aws_dynamodb_table.activities.name
+    NAME                = var.name
+    ERRORS_NODE         = var.errors_node
+    SENTRY_DSN          = var.sentry_dsn
+    ERRORS_PER_DAY      = var.errors_per_day
+    ERRORS_FLUSH        = var.errors_flush
+    CHANGES             = var.changes
+    UNTOLD              = var.untold
+    PHONE_KEPT          = var.phone_kept
+    POLL                = var.poll
+    MAX_HOURS           = var.max_hours
+    MAX_ACTIVE          = var.max_active
+    MAX_URGENT_PER_HOUR = var.max_urgent_per_hour
+    BETWEEN             = var.between
+    QUEUE_LIVES         = var.queue_lives
+    QUEUED_AT_MOST      = var.queued_at_most
+    FOLLOW_UPS          = var.follow_ups
+    STAYS               = var.stays
+    KEPT                = var.kept
+  }
+}
+
 resource "aws_lambda_function" "service" {
   function_name    = var.name
   role             = aws_iam_role.service.arn
@@ -115,22 +140,18 @@ resource "aws_lambda_function" "service" {
   handler          = "bootstrap"
   filename         = local.zip
   source_code_hash = terraform_data.build.output
-  memory_size      = 128
-  timeout          = 10
+  memory_size      = var.memory
+  timeout          = var.service_timeout
 
   environment {
-    variables = {
-      TABLE               = aws_dynamodb_table.activities.name
-      BUNDLE_ID           = var.bundle_id
-      APNS_HOST           = var.apns_host
-      KEY_PARAMETER       = var.key_parameter
-      KEY_ID              = var.key_id
-      TEAM_ID             = var.team_id
-      MAX_HOURS           = var.max_hours
-      MAX_ACTIVE          = var.max_active
-      MAX_URGENT_PER_HOUR = var.max_urgent_per_hour
-      CALLERS             = join(",", var.callers)
-    }
+    variables = merge(local.both, {
+      BUNDLE_ID     = var.bundle_id
+      APNS_HOST     = var.apns_host
+      KEY_PARAMETER = var.key_parameter
+      KEY_ID        = var.key_id
+      TEAM_ID       = var.team_id
+      CALLERS       = join(",", var.callers)
+    })
   }
 
   depends_on = [aws_cloudwatch_log_group.logs, aws_iam_role_policy.service]
@@ -222,14 +243,13 @@ resource "aws_lambda_function" "phones" {
   handler          = "bootstrap"
   filename         = local.zip
   source_code_hash = terraform_data.build.output
-  memory_size      = 128
-  timeout          = 10
+  memory_size      = var.memory
+  timeout          = var.phones_timeout
 
   environment {
-    variables = {
-      TABLE                  = aws_dynamodb_table.activities.name
+    variables = merge(local.both, {
       PHONE_SECRET_PARAMETER = aws_ssm_parameter.phones.name
-    }
+    })
   }
 
   depends_on = [aws_cloudwatch_log_group.phones, aws_iam_role_policy.service]
@@ -237,7 +257,7 @@ resource "aws_lambda_function" "phones" {
 
 resource "aws_cloudwatch_log_group" "phones" {
   name              = "/aws/lambda/${var.name}-phones"
-  retention_in_days = 14
+  retention_in_days = var.log_days
 }
 
 resource "aws_lambda_function_url" "phones" {

@@ -10,13 +10,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strconv"
 	"sync"
 	"time"
+
+	sacred "github.com/teranos/sacred-error"
 )
 
 const (
@@ -31,7 +31,9 @@ const tokenLives = 40 * time.Minute
 const atMost = 4096
 
 const (
-	eventStart  = "start"
+	eventStart = "start"
+	// 「[Opus 5.5] answer is no push: the caller asks what was pressed on its activity.」
+	eventAnswer = "answer"
 	eventUpdate = "update"
 	eventEnd    = "end"
 )
@@ -59,15 +61,15 @@ type apns struct {
 func newAPNs(bundleID, at string, key appleKey, now func() time.Time) (*apns, error) {
 	block, _ := pem.Decode(key.P8)
 	if block == nil {
-		return nil, errors.New("the APNs key is no PEM, as Apple's .p8 is")
+		return nil, sacred.New("the APNs key is no PEM, as Apple's .p8 is")
 	}
 	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	if err != nil {
-		return nil, fmt.Errorf("the APNs key did not parse: %w", err)
+		return nil, sacred.Wrapf(err, "the APNs key did not parse")
 	}
 	signer, ok := parsed.(*ecdsa.PrivateKey)
 	if !ok {
-		return nil, fmt.Errorf("the APNs key is a %T, and Apple signs with an ECDSA key", parsed)
+		return nil, sacred.Newf("the APNs key is a %T, and Apple signs with an ECDSA key", parsed)
 	}
 	return &apns{bundleID: bundleID, at: at, client: &http.Client{Timeout: 3 * time.Second}, now: now, key: key, signer: signer}, nil
 }
@@ -87,7 +89,7 @@ func (a *apns) providerToken() (string, error) {
 	digest := sha256.Sum256([]byte(unsigned))
 	r, s, err := ecdsa.Sign(rand.Reader, a.signer, digest[:])
 	if err != nil {
-		return "", fmt.Errorf("the provider token was not signed: %w", err)
+		return "", sacred.Wrapf(err, "the provider token was not signed")
 	}
 	sig := make([]byte, 64)
 	r.FillBytes(sig[:32])
@@ -161,7 +163,7 @@ func (a *apns) send(ctx context.Context, t told) (string, error) {
 	req.Header.Set("content-type", "application/json")
 	answer, err := a.client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("Apple at %s was not reached: %w", a.at, err)
+		return "", sacred.Wrapf(err, "Apple at %s was not reached", a.at)
 	}
 	defer func() { _ = answer.Body.Close() }()
 	said, _ := io.ReadAll(io.LimitReader(answer.Body, 4096))
