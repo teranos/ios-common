@@ -128,7 +128,7 @@ func (d dynamo) markSent(ctx context.Context, id, start string) error {
 	return err
 }
 
-func (d dynamo) over(ctx context.Context, id, start, token string, state json.RawMessage) (bool, error) {
+func (d dynamo) over(ctx context.Context, id, start string, token *string, state json.RawMessage) (bool, error) {
 	set, condition := "SET ended = :yes", "#start = :start"
 	names := map[string]string{"#start": "start"}
 	values := map[string]types.AttributeValue{
@@ -139,10 +139,13 @@ func (d dynamo) over(ctx context.Context, id, start, token string, state json.Ra
 		names["#state"] = "state"
 		values[":state"] = &types.AttributeValueMemberB{Value: state}
 	}
-	if token != "" {
+	if token != nil {
 		condition += " AND #token = :token"
+		if *token == "" {
+			condition = "#start = :start AND (attribute_not_exists(#token) OR #token = :token)"
+		}
 		names["#token"] = "token"
-		values[":token"] = &types.AttributeValueMemberS{Value: token}
+		values[":token"] = &types.AttributeValueMemberS{Value: *token}
 	}
 	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName:                 aws.String(d.table),
@@ -159,7 +162,7 @@ func (d dynamo) over(ctx context.Context, id, start, token string, state json.Ra
 	return err == nil, err
 }
 
-func (d dynamo) keep(ctx context.Context, a *activity, read string) (bool, error) {
+func (d dynamo) keep(ctx context.Context, a *activity, read string, had int) (bool, error) {
 	item, err := attributevalue.MarshalMap(a)
 	if err != nil {
 		return false, err
@@ -168,14 +171,22 @@ func (d dynamo) keep(ctx context.Context, a *activity, read string) (bool, error
 	if read == "" {
 		condition = "#start = :start AND ended = :no AND (attribute_not_exists(#token) OR #token = :read)"
 	}
+	values := map[string]types.AttributeValue{
+		":start": &types.AttributeValueMemberS{Value: a.Start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
+		":read": &types.AttributeValueMemberS{Value: read},
+	}
+	if had == 0 {
+		condition += " AND (attribute_not_exists(urgent) OR attribute_type(urgent, :null))"
+		values[":null"] = &types.AttributeValueMemberS{Value: "NULL"}
+	} else {
+		condition += " AND size(urgent) = :had"
+		values[":had"] = number(int64(had))
+	}
 	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName: aws.String(d.table), Item: item,
-		ConditionExpression:      aws.String(condition),
-		ExpressionAttributeNames: map[string]string{"#start": "start", "#token": "token"},
-		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":start": &types.AttributeValueMemberS{Value: a.Start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
-			":read": &types.AttributeValueMemberS{Value: read},
-		},
+		ConditionExpression:       aws.String(condition),
+		ExpressionAttributeNames:  map[string]string{"#start": "start", "#token": "token"},
+		ExpressionAttributeValues: values,
 	})
 	var not *types.ConditionalCheckFailedException
 	if errors.As(err, &not) {
@@ -217,6 +228,25 @@ func (d dynamo) urgent(ctx context.Context, id, start string, had int, at int64)
 		ConditionExpression:       aws.String(condition),
 		ExpressionAttributeNames:  map[string]string{"#start": "start"},
 		ExpressionAttributeValues: values,
+	})
+	var not *types.ConditionalCheckFailedException
+	if errors.As(err, &not) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (d dynamo) unurgent(ctx context.Context, id, start string, had int, at int64) (bool, error) {
+	place := fmt.Sprintf("urgent[%d]", had)
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                aws.String(d.table),
+		Key:                      map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:         aws.String("REMOVE " + place),
+		ConditionExpression:      aws.String("#start = :start AND " + place + " = :at"),
+		ExpressionAttributeNames: map[string]string{"#start": "start"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":start": &types.AttributeValueMemberS{Value: start}, ":at": number(at),
+		},
 	})
 	var not *types.ConditionalCheckFailedException
 	if errors.As(err, &not) {

@@ -167,10 +167,15 @@ func TestAnEndAppleDoesNotTakeLeavesTheActivityGoing(t *testing.T) {
 	registered(t, s, "phone")
 	going(t, s, calls, "garden")
 	a.no = &refused{Status: 400, Reason: "BadPriority"}
+	urgent := len(k[caller+"/garden"].Urgent)
 	_, err := calls.End(context.Background(), ending(t, "garden"))
 	made := refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
 	if !strings.Contains(made.Why(), "400 BadPriority") || k[caller+"/garden"].Ended {
 		t.Fatalf("it says %q, kept %+v", made.Why(), k[caller+"/garden"])
+	}
+	// 「[Opus 5.5] Its send at 10 is given back: what Apple did not take changed nothing.」
+	if a.told[len(a.told)-1].Priority != 10 || len(k[caller+"/garden"].Urgent) != urgent {
+		t.Fatalf("sent at %d, and %d sends at 10 are kept where %d were", a.told[len(a.told)-1].Priority, len(k[caller+"/garden"].Urgent), urgent)
 	}
 	// 「[Opus 5.5] A token Apple says is gone is on no phone: the activity is over.」
 	a.no = &refused{Status: http.StatusGone, Reason: "Unregistered", Gone: true}
@@ -213,7 +218,7 @@ func TestOneCallersActivityIsNotAnotherCallersToEnd(t *testing.T) {
 	}
 }
 
-func (b breaks) over(ctx context.Context, id, start, token string, state json.RawMessage) (bool, error) {
+func (b breaks) over(ctx context.Context, id, start string, token *string, state json.RawMessage) (bool, error) {
 	if err := b.failing("over"); err != nil {
 		return false, err
 	}
@@ -498,5 +503,45 @@ func TestAStartAppleDidNotTakeDoesNotEndOneMadeAnewMeanwhile(t *testing.T) {
 	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
 	if k[id].Start != "anew" || k[id].Ended {
 		t.Fatalf("the start made anew was ended: %+v", k[id])
+	}
+}
+
+// 「[Opus 5.5] An update read before an End kept its send at 10 does not write it away: the End's send stays kept.」
+func TestAnUpdateDoesNotWriteAwayASendAtTenAnEndKeptMeanwhile(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	going(t, s, calls, "garden")
+	id := caller + "/garden"
+	a.seen = func() {
+		a.seen = nil
+		if took, err := s.store.urgent(context.Background(), id, k[id].Start, len(k[id].Urgent), clock.t.Unix()+1); err != nil || !took {
+			t.Fatalf("the End's send at 10 was not kept: %v %v", took, err)
+		}
+	}
+	urgent := len(k[id].Urgent)
+	said := s.ask(context.Background(), caller, update("garden"))
+	if said.Status != http.StatusConflict || said.APNsID == "" || !strings.Contains(said.Why, "sent at 10 by an End") {
+		t.Fatalf("answered %+v", said)
+	}
+	if len(k[id].Urgent) != urgent+1 {
+		t.Fatalf("the End's send at 10 was written away: %v", k[id].Urgent)
+	}
+}
+
+// 「[Opus 5.5] Where no token is kept, a Gone token a caller gave ends the activity only while the phone has given」
+// 「[Opus 5.5] none: one the phone gave while Apple was told is the activity's, and it goes on.」
+func TestAGoneTokenWithNoneKeptDoesNotEndATokenThePhoneGaveMeanwhile(t *testing.T) {
+	s, k, a := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	s.ask(context.Background(), "caller", start("garden"))
+	a.no = &refused{Status: http.StatusGone, Reason: "Unregistered", Gone: true}
+	a.seen = func() {
+		a.seen = nil
+		k["caller/garden"].Token = "the-phones"
+	}
+	said := s.ask(context.Background(), "caller", update("garden"))
+	if said.Status != http.StatusBadGateway || k["caller/garden"].Ended || k["caller/garden"].Token != "the-phones" {
+		t.Fatalf("answered %+v, kept %+v", said, k["caller/garden"])
 	}
 }

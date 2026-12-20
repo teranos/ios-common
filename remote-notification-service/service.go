@@ -61,17 +61,24 @@ type store interface {
 	// 「[Opus 5.5] markSent sets only Sent of the activity id, and only while it is the start named start.」
 	markSent(ctx context.Context, id, start string) error
 	// 「[Opus 5.5] over sets the activity id ended only while it is the start named start, and, where token is」
-	// 「[Opus 5.5] given, only while that is its token still: it answers whether it was. Where state is given it」
-	// 「[Opus 5.5] is what it displays last; where none is, what it displayed stays.」
-	over(ctx context.Context, id, start, token string, state json.RawMessage) (bool, error)
-	// 「[Opus 5.5] keep writes a whole only while it is still the start a.Start, not ended, and its token is read:」
-	// 「[Opus 5.5] it answers whether it was. What was read before Apple was told is not written over an end, a start」
-	// 「[Opus 5.5] made meanwhile, or a token the phone gave meanwhile.」
-	keep(ctx context.Context, a *activity, read string) (bool, error)
+	// 「[Opus 5.5] given, only while that is its token still, "" being none kept: it answers whether it was. Where」
+	// 「[Opus 5.5] state is given it is what it displays last; where none is, what it displayed stays.」
+	over(ctx context.Context, id, start string, token *string, state json.RawMessage) (bool, error)
+	// 「[Opus 5.5] keep writes a whole only while it is still the start a.Start, not ended, its token is read, and it」
+	// 「[Opus 5.5] holds the had sends at priority 10 it was read with: it answers whether it was. What was read」
+	// 「[Opus 5.5] before Apple was told is not written over an end, a start made meanwhile, a token the phone gave」
+	// 「[Opus 5.5] meanwhile, or a send at 10 an End kept meanwhile.」
+	keep(ctx context.Context, a *activity, read string, had int) (bool, error)
 	// 「[Opus 5.5] urgent keeps a send at priority 10 at at, only while it is the start named start, not ended, and」
 	// 「[Opus 5.5] holds the had sends at priority 10 it was read with: it answers whether it was kept.」
 	urgent(ctx context.Context, id, start string, had int, at int64) (bool, error)
+	// 「[Opus 5.5] unurgent takes back the send at priority 10 that urgent kept at place had, while it is the start」
+	// 「[Opus 5.5] named start and that send is there: what Apple did not take changed nothing.」
+	unurgent(ctx context.Context, id, start string, had int, at int64) (bool, error)
 }
+
+// 「[Opus 5.5] holding is the token an activity is over only while it holds: "" holds while it has none.」
+func holding(token string) *string { return &token }
 
 type sender interface {
 	send(ctx context.Context, t told) (string, error)
@@ -158,6 +165,10 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if err != nil {
 		return refuse(http.StatusInternalServerError, "the activity was not read: %v", err)
 	}
+	had := 0
+	if kept != nil {
+		had = len(kept.Urgent)
+	}
 	lasts := time.Duration(s.rules.MaxHours) * time.Hour
 	// 「[Opus 5.5] read is the activity's token as it was kept when read: a gone token ends it only while it is that one.」
 	read := ""
@@ -243,10 +254,13 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		why := err.Error()
 		if no.Gone || a.Event == eventStart {
 			// 「[Opus 5.5] The token Apple refused is t.Token: where one is kept, the activity is over only while that is」
-			// 「[Opus 5.5] its token. Where none is kept, the caller's is the only one it has.」
-			refusedToken := ""
-			if a.Event != eventStart && read != "" {
-				refusedToken = t.Token
+			// 「[Opus 5.5] its token. Where none is kept, the caller's is the only one it has, while the phone gives none.」
+			var refusedToken *string
+			if a.Event != eventStart {
+				refusedToken = holding("")
+				if read != "" {
+					refusedToken = holding(t.Token)
+				}
 			}
 			if _, err := s.store.over(ctx, id, kept.Start, refusedToken, nil); err != nil {
 				why += fmt.Sprintf(", and it was not kept as over: %v", err)
@@ -257,7 +271,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if err != nil {
 		why := err.Error()
 		if a.Event == eventStart {
-			if _, err := s.store.over(ctx, id, start, "", nil); err != nil {
+			if _, err := s.store.over(ctx, id, start, nil, nil); err != nil {
 				why += fmt.Sprintf(", and it was not kept as over: %v", err)
 			}
 		}
@@ -271,12 +285,12 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	}
 	kept.State = a.State
 	kept.Ended = kept.Ended || a.Event == eventEnd
-	written, err := s.store.keep(ctx, kept, read)
+	written, err := s.store.keep(ctx, kept, read, had)
 	switch {
 	case err != nil:
 		return answer{Status: http.StatusInternalServerError, APNsID: sent, Why: fmt.Sprintf("Apple took it, and the activity was not kept: %v", err)}
 	case !written:
-		return answer{Status: http.StatusConflict, APNsID: sent, Why: fmt.Sprintf("Apple took it, and it was not kept: %s was ended, started anew, or given another token by its phone while Apple was told", a.Activity)}
+		return answer{Status: http.StatusConflict, APNsID: sent, Why: fmt.Sprintf("Apple took it, and it was not kept: %s was ended, started anew, given another token by its phone, or sent at 10 by an End while Apple was told", a.Activity)}
 	}
 	return answer{Status: http.StatusOK, APNsID: sent}
 }
@@ -291,7 +305,7 @@ func (s *service) endOverdue(ctx context.Context) error {
 	}
 	var failed []error
 	for _, one := range over {
-		gone := ""
+		var gone *string
 		if one.Token != "" {
 			_, err := s.apple.send(ctx, told{Token: one.Token, Event: eventEnd, State: one.State, Dismissal: now.Unix(), Priority: 10})
 			var no *refused
@@ -300,7 +314,7 @@ func (s *service) endOverdue(ctx context.Context) error {
 				continue
 			}
 			if err != nil {
-				gone = one.Token
+				gone = holding(one.Token)
 			}
 		}
 		// 「[Opus 5.5] Kept over only while it is the start read: one started anew meanwhile is not this one's to end.」

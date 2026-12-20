@@ -85,21 +85,30 @@ func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndRe
 	}
 	if _, err := s.apple.send(ctx, t); err != nil {
 		var no *refused
-		if !errors.As(err, &no) {
-			return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_AGAIN, "%v", err)))
+		gone := errors.As(err, &no) && no.Gone
+		// 「[Opus 5.5] What Apple did not take changed nothing: its send at 10 is given back, and where it could」
+		// 「[Opus 5.5] not be, the refusal says that too.」
+		back := ""
+		if t.Priority == 10 && !gone {
+			if _, err := s.store.unurgent(ctx, id, kept.Start, len(kept.Urgent), now.Unix()); err != nil {
+				back = ", and its send at priority 10 was not given back: " + err.Error()
+			}
+		}
+		if no == nil {
+			return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_AGAIN, "%v%s", err, back)))
 		}
 		// 「[Opus 5.5] A token Apple says is gone is on no phone: the activity is over, and kept so, with what it」
 		// 「[Opus 5.5] displayed. Only while that is its token still: one the phone said since is not the one gone.」
 		if no.Gone {
-			if _, err := s.store.over(ctx, id, kept.Start, kept.Token, nil); err != nil {
+			if _, err := s.store.over(ctx, id, kept.Start, holding(kept.Token), nil); err != nil {
 				return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_APPLE_REFUSED, "%v, and it was not kept as over: %v", no, err)))
 			}
 		}
-		return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_APPLE_REFUSED, "%v", no)))
+		return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_APPLE_REFUSED, "%v%s", no, back)))
 	}
 	// 「[Fable 5.2] When Apple took it.」
 	took := s.now()
-	ended, err := s.store.over(ctx, id, kept.Start, "", state)
+	ended, err := s.store.over(ctx, id, kept.Start, nil, state)
 	switch {
 	case err != nil:
 		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, name+" was ended, and not kept so", rnsv1.Reason_REASON_FAILED, "Apple took the end, and it was not kept: %v", err)))

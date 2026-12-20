@@ -121,7 +121,7 @@ func (s *service) Start(ctx context.Context, said *rnsv1.StartRequest) (*rnsv1.S
 		// 「[Fable 5.2] the refusal says that too.」
 		// 「[Opus 5.5] Only while it is this start: one made under the name meanwhile is not given back.」
 		given := ""
-		if _, err := s.store.over(ctx, id, start, "", nil); err != nil {
+		if _, err := s.store.over(ctx, id, start, nil, nil); err != nil {
 			given = ", and its name was not given back, so it stays taken a while: " + err.Error()
 		}
 		var no *refused

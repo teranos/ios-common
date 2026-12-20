@@ -66,9 +66,9 @@ func (k kept) markSent(_ context.Context, id, start string) error {
 	return nil
 }
 
-func (k kept) over(_ context.Context, id, start, token string, state json.RawMessage) (bool, error) {
+func (k kept) over(_ context.Context, id, start string, token *string, state json.RawMessage) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Start != start || (token != "" && a.Token != token) {
+	if !ok || a.Start != start || (token != nil && a.Token != *token) {
 		return false, nil
 	}
 	a.Ended = true
@@ -78,8 +78,8 @@ func (k kept) over(_ context.Context, id, start, token string, state json.RawMes
 	return true, nil
 }
 
-func (k kept) keep(_ context.Context, a *activity, read string) (bool, error) {
-	if was, ok := k[a.ID]; !ok || was.Start != a.Start || was.Ended || was.Token != read {
+func (k kept) keep(_ context.Context, a *activity, read string, had int) (bool, error) {
+	if was, ok := k[a.ID]; !ok || was.Start != a.Start || was.Ended || was.Token != read || len(was.Urgent) != had {
 		return false, nil
 	}
 	copied := *a
@@ -93,6 +93,15 @@ func (k kept) urgent(_ context.Context, id, start string, had int, at int64) (bo
 		return false, nil
 	}
 	a.Urgent = append(a.Urgent, at)
+	return true, nil
+}
+
+func (k kept) unurgent(_ context.Context, id, start string, had int, at int64) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || len(a.Urgent) <= had || a.Urgent[had] != at {
+		return false, nil
+	}
+	a.Urgent = append(a.Urgent[:had:had], a.Urgent[had+1:]...)
 	return true, nil
 }
 
