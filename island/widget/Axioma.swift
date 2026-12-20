@@ -514,7 +514,7 @@ private struct LockSlots: View {
 }
 
 // 「[Fable 5.2] Every island: the lock screen, the expanded island, the compact island and the smallest, each」
-// 「[Fable 5.2] of one Slots. The compact island and the smallest are 1a, the mark.」
+// 「[Fable 5.2] of one Slots.」 「[Opus 5.5] The compact island is 1a, the mark, and the start's word; the smallest is 1a.」
 @available(iOS 17.2, *)
 struct WaitsLiveActivity: Widget {
   var body: some WidgetConfiguration {
@@ -539,7 +539,8 @@ struct WaitsLiveActivity: Widget {
       } compactLeading: {
         markDrawn.font(.system(size: Law.markSize, design: .monospaced)).foregroundColor(slots.markColour)
       } compactTrailing: {
-        EmptyView()
+        // 「[Opus 5.5] The start's word, where the start gave one.」
+        Text(context.attributes.word ?? "").font(Law.small).foregroundColor(.white).lineLimit(1).minimumScaleFactor(Law.least)
       } minimal: {
         markDrawn.font(.system(size: Law.minimalMark, design: .monospaced)).foregroundColor(slots.markColour)
       }

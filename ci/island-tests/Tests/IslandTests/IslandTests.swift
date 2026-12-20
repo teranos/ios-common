@@ -196,3 +196,18 @@ final class TheIslandDrawsAFullDayAsRowsAndALink: XCTestCase {
         XCTAssertEqual(state.linked("qntx")?.absoluteString, "qntx://sentry-day")
     }
 }
+
+// "and the island shows it when its in the smallest state."
+final class TheStartsWordIsTheIslands: XCTestCase {
+  // 「[Opus 5.5] The attributes as remote-notification-service starts an activity (remote-notification-service/start.go).」
+  func testTheWordIsReadAsTheStartGaveIt() throws {
+    let started = #"{"waits": "activity/ANTELOPE", "kind": "activity", "title": "", "word": "proof", "activity": "did:key:z/ANTELOPE#0"}"#
+    let attributes = try JSONDecoder().decode(WaitsAttributes.self, from: Data(started.utf8))
+    XCTAssertEqual(attributes.word, "proof")
+    XCTAssertEqual(attributes.activity, "did:key:z/ANTELOPE#0")
+
+    // 「[Opus 5.5] What the node starts carries no word.」
+    let node = try JSONDecoder().decode(WaitsAttributes.self, from: Data(#"{"waits": "collected/a", "kind": "collected", "title": ""}"#.utf8))
+    XCTAssertNil(node.word)
+  }
+}
