@@ -19,7 +19,24 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
+	sacred "github.com/teranos/sacred-error"
 )
+
+// "The ERROR is never collapsed, dropped, swallowed, truncated or suppressed;"
+// "it lands in front of the user, contextually at the exact point of interaction as it happens."
+// 「[Opus 5.5] origin makes the Error of every request this service could not do, and of every schedule pass that」
+// 「[Opus 5.5] failed: what the caller was answered, sent to the node and to Sentry.」
+var origin = sacred.From("remote-notification-service")
+
+// 「[Opus 5.5] flushed is how long a failure may take to leave before the answer does.」
+var flushed time.Duration
+
+// 「[Opus 5.5] failed puts what did not happen in front of the person, by the node and Sentry, before the answer」
+// 「[Opus 5.5] leaves: once this returns, the Lambda may be frozen.」
+func failed(surface, title, why string) {
+	sacred.Shown(origin.Make(sacred.What{Severity: sacred.Err, Context: sacred.Context{Surface: surface}, Title: title, Why: why}), nil)
+	sacred.Flush(flushed)
+}
 
 // 「[Opus 5.5] A call is either a caller's, through the function URL, or the schedule's, once a minute, to end what is past」
 // 「[Opus 5.5] its hours. Each is done in one pass and returns: nothing here waits.」
@@ -36,7 +53,11 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 		if in.End != "overdue" {
 			return nil, fmt.Errorf("a call is a caller's or the schedule's, and this is neither")
 		}
-		return nil, s.endOverdue(ctx)
+		if err := s.endOverdue(ctx); err != nil {
+			failed("schedule", "what was past its time was not all ended", err.Error())
+			return nil, err
+		}
+		return nil, nil
 	}
 	said := answer{Status: http.StatusBadRequest}
 	body := []byte(in.Body)
@@ -63,6 +84,9 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 			what = "press"
 		}
 		heardAt(heardLine{Phone: h.Phone, Activity: h.Activity, What: what, Status: said.Status, Why: said.Why})
+		if said.Status >= http.StatusInternalServerError {
+			failed("phones "+what, fmt.Sprintf("the phone's %s for %s was not taken", what, h.Activity), said.Why)
+		}
 		return reply(said), nil
 	}
 	var a asked
@@ -76,6 +100,9 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 		said = s.ask(ctx, caller, a)
 	}
 	heardAt(heardLine{Caller: caller, Activity: a.Activity, What: a.Event, Status: said.Status, APNsID: said.APNsID, Why: said.Why})
+	if said.Status >= http.StatusInternalServerError {
+		failed("activity "+a.Event, fmt.Sprintf("the %s of %s was not done", a.Event, a.Activity), said.Why)
+	}
 	return reply(said), nil
 }
 
@@ -120,8 +147,21 @@ func atLeastOne(name string) int {
 	return n
 }
 
+// 「[Opus 5.5] lasting is the duration name is set to, as Go writes one: 6s, 5m, 8760h.」
+func lasting(name string) time.Duration {
+	d, err := time.ParseDuration(need(name))
+	if err != nil || d <= 0 {
+		log.Fatalf("%s is %q, and it is a duration above 0, as 6s or 5m", name, os.Getenv(name))
+	}
+	return d
+}
+
 func main() {
 	ctx := context.Background()
+	flushed = lasting("ERRORS_FLUSH")
+	if err := sacred.Report(sacred.Reporting{Node: need("ERRORS_NODE"), DSN: need("SENTRY_DSN"), ServerName: need("NAME"), PerDay: atLeastOne("ERRORS_PER_DAY")}); err != nil {
+		log.Fatalf("errors would not reach anyone: %v", err)
+	}
 	cfg, err := config.LoadDefaultConfig(ctx)
 	if err != nil {
 		log.Fatalf("AWS's configuration was not loaded: %v", err)
@@ -133,7 +173,9 @@ func main() {
 		if err != nil {
 			log.Fatalf("the phones' secret was not read: %v", err)
 		}
-		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value)}
+		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value), rules: rules{
+			Changes: atLeastOne("CHANGES"), Untold: lasting("UNTOLD"), PhoneKept: lasting("PHONE_KEPT"), Poll: lasting("POLL"),
+		}}
 		lambda.Start(s.handle)
 		return
 	}
@@ -151,7 +193,12 @@ func main() {
 		log.Fatal(err)
 	}
 	s := &service{
-		rules:   rules{MaxHours: atLeastOne("MAX_HOURS"), MaxActive: atLeastOne("MAX_ACTIVE"), MaxUrgentPerHour: atLeastOne("MAX_URGENT_PER_HOUR")},
+		rules: rules{
+			MaxHours: atLeastOne("MAX_HOURS"), MaxActive: atLeastOne("MAX_ACTIVE"), MaxUrgentPerHour: atLeastOne("MAX_URGENT_PER_HOUR"),
+			Between: lasting("BETWEEN"), QueueLives: lasting("QUEUE_LIVES"), QueuedAtMost: lasting("QUEUED_AT_MOST"),
+			FollowUps: atLeastOne("FOLLOW_UPS"), Stays: lasting("STAYS"), Changes: atLeastOne("CHANGES"),
+			Untold: lasting("UNTOLD"), Kept: lasting("KEPT"), PhoneKept: lasting("PHONE_KEPT"), Poll: lasting("POLL"),
+		},
 		store:   store,
 		callers: strings.Split(need("CALLERS"), ","),
 		apple:   apple,
