@@ -52,5 +52,37 @@
         }
       ];
     };
+    # "here is the shape, the contract of what is on the boundary and people will care about when using the rns"
+    # 「[Fable 5.2] buf checks proto/rns: it builds, lints, is formatted, and breaks no caller of main's.」
+    # 「[Fable 5.2] rns/ is what proto/rns generates, and nothing else: generated again here, it is the same.」
+    rns = {
+      runs-on = "ubuntu-latest";
+      steps = [
+        { uses = "actions/checkout@v5"; }
+        {
+          uses = "actions/setup-go@v6";
+          "with".go-version-file = "rns/go.mod";
+        }
+        {
+          uses = "bufbuild/buf-action@v1";
+          "with" = {
+            version = "1.76.0";
+            lint = true;
+            format = true;
+            push = false;
+            pr_comment = false;
+          };
+        }
+        {
+          working-directory = "rns";
+          run = ''
+            go generate ./...
+            git diff --exit-code -- .
+            test -z "$(git status --porcelain -- .)"
+            go vet ./...
+          '';
+        }
+      ];
+    };
   };
 }
