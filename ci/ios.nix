@@ -27,7 +27,7 @@
         python3 "$IOS_COMMON/export-island.py"
       '',
   env ? { },
-  # ci/xcode.nix
+  # 「[Opus 5.5] ci/xcode.nix」
   xcode ? (import ./xcode.nix).version,
 }:
 let
