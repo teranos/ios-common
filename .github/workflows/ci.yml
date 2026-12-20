@@ -1,5 +1,20 @@
 {
   "jobs": {
+    "activity": {
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v5"
+        },
+        {
+          "uses": "cachix/install-nix-action@v31"
+        },
+        {
+          "run": "nix develop -c sh -c 'dub test && dub build'",
+          "working-directory": "activity"
+        }
+      ]
+    },
     "rns": {
       "runs-on": "ubuntu-latest",
       "steps": [
@@ -25,6 +40,24 @@
         {
           "run": "go generate ./...\ngit diff --exit-code -- .\ntest -z \"$(git status --porcelain -- .)\"\ngo vet ./...\n",
           "working-directory": "rns"
+        }
+      ]
+    },
+    "service": {
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v5"
+        },
+        {
+          "uses": "actions/setup-go@v6",
+          "with": {
+            "go-version-file": "remote-notification-service/go.mod"
+          }
+        },
+        {
+          "run": "test -z \"$(gofmt -l .)\"\ngo vet ./...\ngo test ./...\n",
+          "working-directory": "remote-notification-service"
         }
       ]
     },

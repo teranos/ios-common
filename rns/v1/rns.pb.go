@@ -158,7 +158,8 @@ func (Reason) EnumDescriptor() ([]byte, []int) {
 
 type StartRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 「[Fable 5.2] The caller's name for it.」
+	// "oh, right, name of agent does go in 1B"
+	// 「[Fable 5.2] The caller's name for it. The island shows it beside what it displays.」
 	Activity string `protobuf:"bytes,1,opt,name=activity,proto3" json:"activity,omitempty"`
 	// 「[Fable 5.2] The phone it starts on.」
 	Phone string `protobuf:"bytes,2,opt,name=phone,proto3" json:"phone,omitempty"`

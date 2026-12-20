@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/teranos/ios-common/rns/v1/rnsv1connect"
 )
 
 // 「[Opus 5.5] rules are what this service refuses a caller over. A refusal is the caller's error: it asked too often, too」
@@ -37,14 +39,20 @@ type activity struct {
 	Ended   bool            `dynamodbav:"ended"`
 	Urgent  []int64         `dynamodbav:"urgent"`
 	Expires int64           `dynamodbav:"expires"`
+	// 「[Fable 5.2] Ends is when the service ends it, where its start gave a time. 0 where it gave none.」
+	Ends int64 `dynamodbav:"ends"`
 }
 
 type store interface {
 	get(ctx context.Context, id string) (*activity, error)
 	put(ctx context.Context, a *activity) error
+	// 「[Fable 5.2] begin keeps a as a start, in one step, only where nothing of its name is going: it answers whether」
+	// 「[Fable 5.2] it was kept. A start never sent, started at or before untold, is not going.」
+	begin(ctx context.Context, a *activity, untold int64) (bool, error)
 	// 「[Opus 5.5] active counts the phone's activities going since since; one never sent and started before untold is not going.」
 	active(ctx context.Context, phone string, since, untold int64) (int, error)
-	overdue(ctx context.Context, before int64) ([]*activity, error)
+	// 「[Fable 5.2] overdue are the activities going that started at or before before, or whose own end is at or before now.」
+	overdue(ctx context.Context, before, now int64) ([]*activity, error)
 	// 「[Opus 5.5] spend keeps id until the moment given, and answers whether it was not kept already.」
 	spend(ctx context.Context, id string, until int64) (bool, error)
 	// 「[Opus 5.5] keepToken sets only the token of the activity id, and only while it is the start on phone named start:」
@@ -59,6 +67,8 @@ type sender interface {
 }
 
 type service struct {
+	// 「[Fable 5.2] A call of the contract this service is not built to yet answers as Connect's unimplemented.」
+	rnsv1connect.UnimplementedActivityServiceHandler
 	rules rules
 	store store
 	apple sender
@@ -202,9 +212,15 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 	if a.Event == eventStart {
 		// 「[Opus 5.5] A start is kept before Apple is told: the phone may hand its token for it as soon as the」
 		// 「[Opus 5.5] activity is up, and finds its start. It is not written again after, so that token stays.」
+		// 「[Fable 5.2] Kept and found free in one step, as the contract's Start keeps one: a start said either way」
+		// 「[Fable 5.2] never goes over the other's.」
 		kept.State = a.State
-		if err := s.store.put(ctx, kept); err != nil {
+		began, err := s.store.begin(ctx, kept, now.Add(-untold).Unix())
+		switch {
+		case err != nil:
 			return refuse(http.StatusInternalServerError, "the start was not kept, and Apple was not told: %v", err)
+		case !began:
+			return refuse(http.StatusConflict, "%s is started already", a.Activity)
 		}
 	}
 	sent, err := s.apple.send(ctx, t)
@@ -241,7 +257,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 // 「[Opus 5.5] cannot be reached, and is only marked over.」
 func (s *service) endOverdue(ctx context.Context) error {
 	now := s.now()
-	over, err := s.store.overdue(ctx, now.Add(-time.Duration(s.rules.MaxHours)*time.Hour).Unix())
+	over, err := s.store.overdue(ctx, now.Add(-time.Duration(s.rules.MaxHours)*time.Hour).Unix(), now.Unix())
 	if err != nil {
 		return err
 	}

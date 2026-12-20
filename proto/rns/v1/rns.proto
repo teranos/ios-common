@@ -77,7 +77,8 @@ service PhoneService {
 }
 
 message StartRequest {
-  // 「[Fable 5.2] The caller's name for it.」
+  // "oh, right, name of agent does go in 1B"
+  // 「[Fable 5.2] The caller's name for it. The island shows it beside what it displays.」
   string activity = 1;
   // 「[Fable 5.2] The phone it starts on.」
   string phone = 2;

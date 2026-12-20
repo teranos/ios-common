@@ -1,0 +1,341 @@
+// "Small cli for getting Live Activities to start, be fed, and stopped."
+// "Designed for use by agents."
+// "An active activity can serve as a form of communication between an afk human and an agent."
+//
+// 「[Fable 5.2] Every command is one call of remote-notification-service's contract (proto/rns), signed by」
+// 「[Fable 5.2] ~/.qntx/key as dq signs. What the service answers is printed as JSON; what it refused is」
+// 「[Fable 5.2] printed as the Error it made, exit 1.」
+// "but in reality the service should own this"
+module activity;
+
+import core.time : seconds;
+import std.json;
+import std.process : environment;
+import std.stdio : writeln;
+
+import dq.sign : defaultKeyPath, Key, readKey;
+import google.protobuf;
+import google.protobuf.struct_ : Struct;
+import google.protobuf.timestamp : Timestamp;
+import rns.v1.rns;
+import sacred_error : SacredError;
+import shown : failed, passed, refused, refusedBy, shown;
+
+/// 「[Opus 5.5] Where the service is, and the phone it reaches.」
+enum serviceDefault = "https://gslfpfzwf4dls5ske3sdxu5i4m0wpmnf.lambda-url.eu-central-1.on.aws";
+enum phoneDefault = "operator";
+
+/// 「[Fable 5.2] The contract's ActivityService, as Connect paths it: its calls are named after it.」
+enum activityService = "/rns.v1.ActivityService/";
+
+/// 「[Opus 5.5] The caller cant go longer than 25 minutes.」
+enum lastsSeconds = 25 * 60;
+
+/// 「[Fable 5.2] How long the service is given to answer one call.」
+enum answersWithin = 20.seconds;
+
+enum catalog = "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json";
+
+/// 「[Opus 5.5] The command line, as main is given it.」
+int run(string[] args)
+{
+    if (args.length < 2)
+        return usage();
+    string name, why;
+    const session = environment.get("CLAUDE_CODE_SESSION_ID", "");
+    if (!sessionName(environment.get("HOME", ""), session, name, why))
+        return refused("session", "this session has no activity", why);
+    switch (args[1])
+    {
+    case "start":
+        return args.length != 3 ? refused("start", "nothing was started", "activity start takes one word, less than 8 characters") : start(name, args[2]);
+    default:
+        return usage();
+    }
+}
+
+int usage()
+{
+    refused("usage", "nothing was done", "activity start <word>");
+    return 2;
+}
+
+// "the activity name will be derived from the Agent name"
+/// 「[Opus 5.5] The name the session was given, as ground keeps it: the first line of」
+/// 「[Opus 5.5] ~/.qntx/sessions/<session>/name (Ground-Code source/naming.d).」
+bool sessionName(string home, string session, out string name, out string why)
+{
+    import std.algorithm : all;
+    import std.ascii : isAlphaNum;
+    import std.file : exists, FileException, readText;
+    import std.path : buildPath;
+    import std.string : lineSplitter, strip;
+    import std.utf : UTFException;
+
+    if (session.length == 0)
+        return fail(why, "CLAUDE_CODE_SESSION_ID is not set, so this is no agent session's");
+    if (!session.all!(c => isAlphaNum(c) || c == '-' || c == '_'))
+        return fail(why, "CLAUDE_CODE_SESSION_ID " ~ session ~ " is no session's id");
+    const at = buildPath(home, ".qntx", "sessions", session, "name");
+    if (!exists(at))
+        return fail(why, at ~ " is not there: the session has no name yet, and ground name gives it one");
+    string kept;
+    // 「[Fable 5.2] There and not read, or let go of between the look and the read: said as why, never thrown.」
+    try
+        kept = readText(at);
+    catch (FileException e)
+        return fail(why, at ~ " was not read: " ~ e.msg);
+    catch (UTFException e)
+        return fail(why, at ~ " is no text: " ~ e.msg);
+    foreach (line; kept.lineSplitter)
+    {
+        name = line.strip;
+        break;
+    }
+    if (name.length == 0)
+        return fail(why, at ~ " names nobody");
+    if (!name.all!(c => isAlphaNum(c) || c == '-' || c == '_' || c == '.'))
+        return fail(why, at ~ " names " ~ name ~ ", which is no activity's name");
+    return true;
+}
+
+bool fail(out string why, string said)
+{
+    why = said;
+    return false;
+}
+
+/// 「[Opus 5.5] The island's A2UI surface. What the island draws of it (island/widget/IslandWidget.swift, Read)」
+/// 「[Opus 5.5] is the Pill's title and the lead Approval's says: the Pill's title is what it was fed, the」
+/// 「[Opus 5.5] agent's name until then.」
+JSONValue surface(string name, string text, long due)
+{
+    JSONValue approval = parseJSON(`{"id":"waits","component":"Approval","checks":[],"value":{"@path":"/stands"},"says":"","options":[]}`);
+    approval["title"] = text.length ? text : name;
+    approval["action"] = parseJSON(`{"event":{"name":"decided","context":{"stands":{"@path":"/stands"}}}}`);
+    approval["action"]["event"]["context"]["waits"] = "activity/" ~ name;
+
+    JSONValue create = parseJSON(`{"components":[{"id":"root","component":"Pill","child":"waits","title":{"@path":"/title"}}]}`);
+    create["surfaceId"] = "activity/" ~ name;
+    create["catalogId"] = catalog;
+    create["components"].array ~= approval;
+    JSONValue data = ["title": text.length ? text : name];
+    create["dataModel"] = data;
+    JSONValue metadata = ["due": due];
+    create["metadata"] = metadata;
+
+    JSONValue message = ["version": "1.0"];
+    message["createSurface"] = create;
+    return message;
+}
+
+// "when a start happens, perhaps you can give it one single word, less than 8 characters,"
+// "which is what you start it with."
+/// 「[Fable 5.2] What a start asks of the service, at now in unix seconds.」
+StartRequest starting(string name, string word, string phone, long now)
+{
+    import std.datetime.systime : SysTime;
+
+    const due = now + lastsSeconds;
+    auto asked = new StartRequest;
+    asked.activity = name;
+    asked.phone = phone;
+    asked.word = word;
+    asked.title = name;
+    asked.body_ = name ~ " started";
+    asked.a2ui = [new Struct(surface(name, "", due))];
+    // "When the time expires, it's gone"
+    asked.ends = Timestamp(SysTime.fromUnixTime(due));
+    return asked;
+}
+
+int start(string name, string word)
+{
+    import std.datetime.systime : Clock;
+
+    StartResponse said;
+    if (const failed = call("Start", starting(name, word, environment.get("ACTIVITY_PHONE", phoneDefault), Clock.currTime.toUnixTime), said))
+        return failed;
+    writeln(said.toJSONValue.toString);
+    return 0;
+}
+
+/// 「[Fable 5.2] One call of the contract, signed for the service alone and said in protobuf. 0 where the」
+/// 「[Fable 5.2] service did what was asked, with its answer in said; otherwise 1, the Error printed whole.」
+int call(Asked, Said)(string named, Asked asked, out Said said)
+{
+    import std.algorithm.searching : endsWith, startsWith;
+    import std.array : array;
+    import std.conv : to;
+
+    string service = environment.get("ACTIVITY_SERVICE", serviceDefault);
+    // 「[Opus 5.5] What is signed and what was fed never cross the wire in the clear.」
+    if (!service.startsWith("https://"))
+        return refused(named, "the service was not asked", "ACTIVITY_SERVICE is " ~ service ~ ", and activity speaks to the service over https alone");
+    while (service.endsWith("/"))
+        service = service[0 .. $ - 1];
+    char[4096] path;
+    Key key;
+    SacredError why;
+    scope (exit)
+        why.release();
+    if (!defaultKeyPath(path[], why) || !readKey(path.ptr, key, why))
+        return why.made ? passed(why, "activity key") : failed("key", "the service was not asked", "the key was not read, and there was no memory to say why");
+
+    int status;
+    ubyte[] answered;
+    if (const failed = post(service ~ activityService ~ named, key, asked.toProtobuf.array, named, status, answered, why))
+        return failed;
+    if (status != 200)
+    {
+        auto no = refusedBy(named, status, cast(const(char)[]) answered);
+        // 「[Opus 5.5] The service's own Error is in the service's CloudWatch already; any other answer is activity's finding.」
+        return shown(no, no.source != "remote-notification-service");
+    }
+    try
+        said = answered.fromProtobuf!Said;
+    catch (ProtobufException e)
+        return failed(named, "what the service answered was not read", "the service answered 200 with " ~ answered.length.to!string ~ " bytes that are no " ~ Said.stringof ~ ": " ~ e.msg);
+    return 0;
+}
+
+/// 「[Fable 5.2] One POST of a Connect unary call (https://connectrpc.com/docs/protocol#unary-request), with the」
+/// 「[Fable 5.2] status and the bytes it was answered with.」
+int post(string url, ref const Key key, const(ubyte)[] said, string named, out int status, out ubyte[] answered, ref SacredError why)
+{
+    import dq.sign : authorization;
+    import std.net.curl : CurlException, HTTP;
+
+    char[2048] buf;
+    char[] value;
+    if (!authorization(buf[], url, "activity", key, value, why))
+        return why.made ? passed(why, "activity sign") : failed("sign", "the service was not asked", "it was not signed, and there was no memory to say why");
+
+    auto http = HTTP(url);
+    http.method = HTTP.Method.post;
+    http.addRequestHeader("authorization", value.idup);
+    http.addRequestHeader("connect-protocol-version", "1");
+    http.operationTimeout = answersWithin;
+    // 「[Opus 5.5] Never sent on: a redirect, to http:// above all, is answered as its status. In Phobos uint.max」
+    // 「[Opus 5.5] sets curl's followlocation to 0 (std/net/curl.d, maxRedirects).」
+    http.maxRedirects = uint.max;
+    // 「[Fable 5.2] The body's type is said here and nowhere else: Phobos says one of its own with the body it is」
+    // 「[Fable 5.2] given (std/net/curl.d, postData), and the service takes a call by its type.」
+    http.setPostData(said, "application/proto");
+    ubyte[] got;
+    http.onReceive = (ubyte[] data) { got ~= data; return data.length; };
+    try
+        http.perform();
+    catch (CurlException e)
+        return failed(named, "the service was not asked", "the service was not reached: " ~ e.msg);
+    status = http.statusLine.code;
+    answered = got;
+    return 0;
+}
+
+unittest
+{
+    auto create = surface("Perf", "building", 100)["createSurface"];
+    assert(create["surfaceId"].str == "activity/Perf");
+    assert(create["metadata"]["due"].integer == 100);
+    assert(create["components"][1]["title"].str == "building");
+    assert(create["components"][1]["options"].array.length == 0);
+    assert(create["dataModel"]["title"].str == "building", "what it was fed is the Pill's title, which is drawn");
+    assert(create["components"][1]["says"].str == "");
+    assert(surface("Perf", "", 100)["createSurface"]["dataModel"]["title"].str == "Perf", "the agent's name until it is fed");
+}
+
+unittest
+{
+    import std.array : array;
+
+    auto asked = starting("Perf", "garden", "phone", 1000);
+    assert(asked.activity == "Perf" && asked.phone == "phone" && asked.word == "garden", "the word goes as it was given: the service owns its rule");
+    assert(asked.title == "Perf" && asked.body_ == "Perf started");
+    assert(asked.ends.toUnixTime == 1000 + lastsSeconds, "it ends when its time expires");
+    assert(asked.a2ui.length == 1);
+    auto displayed = asked.a2ui[0].toJSONValue;
+    assert(displayed["createSurface"]["surfaceId"].str == "activity/Perf");
+    assert(displayed["createSurface"]["metadata"]["due"].floating == 1000 + lastsSeconds);
+
+    // 「[Fable 5.2] As the wire carries it: read back from its bytes, it is the start that was asked.」
+    auto bytes = asked.toProtobuf.array;
+    auto back = bytes.fromProtobuf!StartRequest;
+    assert(back.word == "garden" && back.body_ == "Perf started" && back.ends.toUnixTime == asked.ends.toUnixTime);
+    assert(back.a2ui[0].toJSONValue == displayed);
+}
+
+unittest
+{
+    import std.algorithm.searching : canFind;
+    import std.file : mkdirRecurse, rmdirRecurse, tempDir, write;
+    import std.path : buildPath;
+
+    const home = buildPath(tempDir, "activity-name");
+    mkdirRecurse(buildPath(home, ".qntx", "sessions", "ses-1"));
+    scope (exit)
+        rmdirRecurse(home);
+    write(buildPath(home, ".qntx", "sessions", "ses-1", "name"), "Perf\nhttps://laye.ground.institute\nuser\n");
+    string name, why;
+    assert(sessionName(home, "ses-1", name, why) && name == "Perf");
+    assert(!sessionName(home, "ses-2", name, why), "a session with no name");
+    assert(!sessionName(home, "", name, why), "no session");
+    assert(!sessionName(home, "..", name, why), "two dots are no session's id");
+    mkdirRecurse(buildPath(home, ".qntx", "sessions", "ses-3", "name"));
+    assert(!sessionName(home, "ses-3", name, why) && why.canFind("was not read"), "a name that is there and is not read is said, not thrown");
+}
+
+// 「[Fable 5.2] What the wire carries, asked of a listener here: one content type, the contract's, and the body as it was given.」
+unittest
+{
+    import core.thread : Thread;
+    import std.algorithm.searching : canFind, count;
+    import std.conv : to;
+    import std.socket : InternetAddress, Socket, SocketOption, SocketOptionLevel, SocketSet, TcpSocket;
+    import std.string : splitLines, toLower;
+
+    auto listener = new TcpSocket;
+    listener.bind(new InternetAddress("127.0.0.1", InternetAddress.PORT_ANY));
+    listener.listen(1);
+    const port = (cast(InternetAddress) listener.localAddress).port;
+    string heard;
+    // 「[Opus 5.5] The listener waits as long as the call does, and no longer: a call that never comes is a failed」
+    // 「[Opus 5.5] test, not one that never ends.」
+    auto serving = new Thread({
+        auto waiting = new SocketSet;
+        waiting.add(listener);
+        if (Socket.select(waiting, null, null, answersWithin) <= 0)
+            return;
+        auto one = listener.accept();
+        one.setOption(SocketOptionLevel.SOCKET, SocketOption.RCVTIMEO, answersWithin);
+        char[4096] buf;
+        while (!heard.canFind("\r\n\r\n\x01\x02\x03"))
+        {
+            const n = one.receive(buf[]);
+            if (n <= 0)
+                break;
+            heard ~= buf[0 .. n].idup;
+        }
+        one.send("HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
+        one.close();
+    });
+    serving.start();
+    scope (exit)
+        listener.close();
+
+    Key key;
+    SacredError why;
+    scope (exit)
+        why.release();
+    int status;
+    ubyte[] answered;
+    const failed = post("http://127.0.0.1:" ~ port.to!string ~ activityService ~ "Start", key, [1, 2, 3], "Start", status, answered, why);
+    serving.join();
+    assert(failed == 0 && status == 200 && answered == cast(ubyte[]) "ok");
+    const said = heard.splitLines;
+    assert(said[0] == "POST /rns.v1.ActivityService/Start HTTP/1.1", said[0]);
+    assert(said.count!(l => l.toLower.canFind("content-type:")) == 1, "one content type: " ~ heard);
+    assert(said.canFind!(l => l.toLower == "content-type: application/proto"), "the contract's: " ~ heard);
+    assert(said.canFind!(l => l.toLower == "connect-protocol-version: 1"));
+    assert(said.canFind!(l => l.toLower.canFind("authorization: signed ")));
+}

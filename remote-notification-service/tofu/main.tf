@@ -140,6 +140,8 @@ resource "aws_lambda_function" "service" {
 resource "aws_lambda_function_url" "service" {
   function_name      = aws_lambda_function.service.function_name
   authorization_type = "NONE"
+  # 「[Fable 5.2] aws-lambda-go's lambdaurl serves a function URL with an http.Handler in this mode only.」
+  invoke_mode = "RESPONSE_STREAM"
 }
 
 resource "aws_lambda_permission" "url" {

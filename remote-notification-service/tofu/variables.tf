@@ -64,3 +64,8 @@ variable "write_capacity" {
   type    = number
   default = 5
 }
+
+variable "alarm_email" {
+  type        = string
+  description = "Where CloudWatch's alarms on the service are mailed."
+}

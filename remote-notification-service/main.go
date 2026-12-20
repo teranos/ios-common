@@ -5,7 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -13,34 +13,113 @@ import (
 	"strings"
 	"time"
 
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
+	"github.com/aws/aws-lambda-go/lambdaurl"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
+	rnsv1 "github.com/teranos/ios-common/rns/v1"
+	"github.com/teranos/ios-common/rns/v1/rnsv1connect"
 )
 
 // 「[Opus 5.5] A call is either a caller's, through the function URL, or the schedule's, once a minute, to end what is past」
 // 「[Opus 5.5] its hours. Each is done in one pass and returns: nothing here waits.」
-type invoked struct {
-	RequestContext *events.LambdaFunctionURLRequestContext `json:"requestContext"`
-	Headers        map[string]string                       `json:"headers"`
-	Body           string                                  `json:"body"`
-	IsBase64       bool                                    `json:"isBase64Encoded"`
-	End            string                                  `json:"end"`
+func (s *service) invoked() func(context.Context, json.RawMessage) (any, error) {
+	serve := lambdaurl.Wrap(s.calls())
+	return func(ctx context.Context, raw json.RawMessage) (any, error) {
+		return s.one(ctx, raw, serve)
+	}
 }
 
-func (s *service) handle(ctx context.Context, in invoked) (any, error) {
+func (s *service) one(ctx context.Context, raw json.RawMessage, serve func(context.Context, *events.LambdaFunctionURLRequest) (*events.LambdaFunctionURLStreamingResponse, error)) (any, error) {
+	var in struct {
+		RequestContext json.RawMessage `json:"requestContext"`
+		End            string          `json:"end"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return nil, failed(origin.Make(not("invoked", "what invoked the service was not done", rnsv1.Reason_REASON_FAILED, "what invoked this is no JSON object: %v", err)))
+	}
 	if in.RequestContext == nil {
 		if in.End != "overdue" {
-			return nil, fmt.Errorf("a call is a caller's or the schedule's, and this is neither")
+			return nil, failed(origin.Make(not("invoked", "what invoked the service was not done", rnsv1.Reason_REASON_FAILED, "a call is a caller's or the schedule's, and this is neither")))
 		}
-		return nil, s.endOverdue(ctx)
+		if err := s.endOverdue(ctx); err != nil {
+			return nil, failed(origin.Make(not("schedule", "what is past its time was not all ended", rnsv1.Reason_REASON_FAILED, "%v", err)))
+		}
+		return nil, nil
 	}
+	var request events.LambdaFunctionURLRequest
+	if err := json.Unmarshal(raw, &request); err != nil {
+		return nil, failed(origin.Make(not("invoked", "what invoked the service was not done", rnsv1.Reason_REASON_FAILED, "the function URL's request did not read: %v", err)))
+	}
+	return serve(ctx, &request)
+}
+
+// 「[Fable 5.2] calls is what a caller reaches: the contract's calls as Connect serves them, each let in by its」
+// 「[Fable 5.2] signature, and beside them what callers said before the contract, until every call is built to it.」
+func (s *service) calls() http.Handler {
+	server := connect.NewServer()
+	rnsv1connect.RegisterActivityServiceHandler(server, s)
+	contract := http.NewServeMux()
+	connecthttp.Mount(contract, server)
+	mux := http.NewServeMux()
+	mux.Handle("/"+rnsv1connect.ActivityServiceName+"/", s.signed(contract))
+	mux.HandleFunc("/", s.before)
+	return mux
+}
+
+// 「[Fable 5.2] signed lets a call in by the signature dq put on it, and refuses any other as the contract says.」
+func (s *service) signed(next http.Handler) http.Handler {
+	refuses := connecthttp.NewErrorWriter()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		caller, unknown := s.signer(r.Context(), r.Header.Get("Authorization"), "https://"+r.Host)
+		if unknown != nil {
+			refused := refusal(connect.CodeUnauthenticated, origin.Make(not(r.URL.Path, "the call was not let in", rnsv1.Reason_REASON_UNKNOWN, "%v", unknown)))
+			if err := refuses.Write(w, r, refused); err != nil {
+				log.Printf("the refusal of %s was not written: %v", r.URL.Path, err)
+			}
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller)))
+	})
+}
+
+// 「[Fable 5.2] before answers what a caller says the way it was said before the contract.」
+func (s *service) before(w http.ResponseWriter, r *http.Request) {
+	said := answer{Status: http.StatusBadRequest}
+	var a asked
+	body, err := io.ReadAll(r.Body)
+	caller, unknown := s.signer(r.Context(), r.Header.Get("Authorization"), "https://"+r.Host)
+	switch {
+	case unknown != nil:
+		said = refuse(http.StatusForbidden, "%v", unknown)
+	case err != nil:
+		said = refuse(http.StatusBadRequest, "the body was not read: %v", err)
+	case json.Unmarshal(body, &a) != nil:
+		said = refuse(http.StatusBadRequest, "the body is no JSON object of what Apple is to be told")
+	default:
+		said = s.ask(r.Context(), caller, a)
+	}
+	if said.Status != http.StatusOK {
+		log.Printf("refused %s %s %s: %d %s", caller, a.Activity, a.Event, said.Status, said.Why)
+	}
+	told, _ := json.Marshal(said)
+	w.Header().Set("content-type", "application/json")
+	w.WriteHeader(said.Status)
+	if _, err := w.Write(told); err != nil {
+		log.Printf("the answer to %s %s was not written: %v", caller, a.Activity, err)
+	}
+}
+
+// 「[Opus 5.5] The phone's door is this same program, started with the phones' secret: it hears phones, and sends nothing.」
+func (s *service) door(ctx context.Context, in events.LambdaFunctionURLRequest) (events.LambdaFunctionURLResponse, error) {
 	said := answer{Status: http.StatusBadRequest}
 	body := []byte(in.Body)
-	if in.IsBase64 {
+	if in.IsBase64Encoded {
 		decoded, err := base64.StdEncoding.DecodeString(in.Body)
 		if err != nil {
 			said.Why = "the body did not decode: " + err.Error()
@@ -48,33 +127,17 @@ func (s *service) handle(ctx context.Context, in invoked) (any, error) {
 		}
 		body = decoded
 	}
-	if s.phones != "" {
-		var h heard
-		switch {
-		case json.Unmarshal(body, &h) != nil:
-			said = refuse(http.StatusBadRequest, "the body is no JSON object of what the phone says")
-		case subtle.ConstantTimeCompare([]byte(in.Headers["authorization"]), []byte("Bearer "+PhoneSecret(s.phones, h.Phone))) != 1:
-			said = refuse(http.StatusForbidden, "a phone is known by the secret it was given, and this has none or another")
-		default:
-			said = s.hear(ctx, h)
-		}
-		if said.Status != http.StatusOK {
-			log.Printf("refused the phone %s %s: %d %s", h.Phone, h.Activity, said.Status, said.Why)
-		}
-		return reply(said), nil
-	}
-	var a asked
-	caller, unknown := s.signer(ctx, in.Headers["authorization"], "https://"+in.RequestContext.DomainName)
+	var h heard
 	switch {
-	case unknown != nil:
-		said = refuse(http.StatusForbidden, "%v", unknown)
-	case json.Unmarshal(body, &a) != nil:
-		said = refuse(http.StatusBadRequest, "the body is no JSON object of what Apple is to be told")
+	case json.Unmarshal(body, &h) != nil:
+		said = refuse(http.StatusBadRequest, "the body is no JSON object of what the phone says")
+	case subtle.ConstantTimeCompare([]byte(in.Headers["authorization"]), []byte("Bearer "+PhoneSecret(s.phones, h.Phone))) != 1:
+		said = refuse(http.StatusForbidden, "a phone is known by the secret it was given, and this has none or another")
 	default:
-		said = s.ask(ctx, caller, a)
+		said = s.hear(ctx, h)
 	}
 	if said.Status != http.StatusOK {
-		log.Printf("refused %s %s %s: %d %s", caller, a.Activity, a.Event, said.Status, said.Why)
+		log.Printf("refused the phone %s %s: %d %s", h.Phone, h.Activity, said.Status, said.Why)
 	}
 	return reply(said), nil
 }
@@ -114,7 +177,7 @@ func main() {
 			log.Fatalf("the phones' secret was not read: %v", err)
 		}
 		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value)}
-		lambda.Start(s.handle)
+		lambda.Start(s.door)
 		return
 	}
 	// 「[Opus 5.5] The key is read once, when this instance starts: each read is a decryption.」
@@ -137,5 +200,5 @@ func main() {
 		apple:   apple,
 		now:     time.Now,
 	}
-	lambda.Start(s.handle)
+	lambda.Start(s.invoked())
 }
