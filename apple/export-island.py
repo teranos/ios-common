@@ -53,6 +53,8 @@ for app in (archive / 'Products/Applications').glob('*.app'):
     for bundle, said, binary in [(app.name, info, app / info['CFBundleExecutable']),
                                  ('IslandWidget.appex', widget,
                                   app / 'PlugIns/IslandWidget.appex' / widget['CFBundleExecutable'])]:
+        if not str(said.get('IslandNode', '')).startswith('https://'):
+            raise SystemExit(bundle + ' names no IslandNode: its failures would never reach the node')
         if not str(said.get('IslandSentry', '')).startswith('https://'):
             raise SystemExit(bundle + ' names no IslandSentry: the island would send its failures nowhere')
         if b'SentrySDK' not in binary.read_bytes():

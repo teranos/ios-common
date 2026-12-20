@@ -135,9 +135,21 @@ enum ServiceTokens {
     }
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     guard status == 200 else {
-      throw Island.failed(
-        "the service did not take the press", "it answered \(status): \(String(decoding: answered, as: UTF8.self))",
-        region: "press")
+      throw Island.received("remote-notification-service", errorOf(answered), hop: "island press")
+    }
+  }
+
+  /// 「[Opus 5.5] The Error the service answers with, under error; an answer with none is given whole, and receive」
+  /// 「[Opus 5.5] makes it the island's own finding with the answer as its raw.」
+  static func errorOf(_ answered: Data) -> Data {
+    do {
+      // 「[Opus 5.5] An answer that is no JSON is no Error: given whole, it is kept whole as the raw.」
+      guard let said = try JSONSerialization.jsonObject(with: answered) as? [String: Any],
+        let error = said["error"], JSONSerialization.isValidJSONObject(error)
+      else { return answered }
+      return try JSONSerialization.data(withJSONObject: error)
+    } catch {
+      return answered
     }
   }
 
@@ -151,9 +163,7 @@ enum ServiceTokens {
       let (answered, response) = try await URLSession.shared.data(for: request)
       let status = (response as? HTTPURLResponse)?.statusCode ?? 0
       if status == 200 { return .taken }
-      Island.failed(
-        "the service was not handed a token", "it answered \(status): \(String(decoding: answered, as: UTF8.self))",
-        region: "tokens")
+      Island.received("remote-notification-service", errorOf(answered), hop: "island tokens")
       if status == 404 { return .notGoing }
     } catch {
       Island.failed("the service was not handed a token", from: error, region: "tokens")

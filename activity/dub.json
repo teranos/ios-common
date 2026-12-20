@@ -11,7 +11,7 @@
     "dependencies": {
         "dq": {
             "repository": "git+https://github.com/teranos/dq.git",
-            "version": "3db490330fe8b5b1daddffe218ae096cd2652700"
+            "version": "3a3f056278eaf03ffd5b3e3e167719c7e3551656"
         }
     }
 }

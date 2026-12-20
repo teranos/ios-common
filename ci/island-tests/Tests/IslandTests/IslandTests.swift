@@ -74,6 +74,31 @@ final class ANodesErrorCrossesTheIslandWhole: XCTestCase {
     }
 }
 
+final class TheServicesErrorIsTheOneItMade: XCTestCase {
+    // "The ERROR is never collapsed, dropped, swallowed, truncated or suppressed;"
+    func testWhatTheServiceRefusedIsReceivedAsItMadeIt() throws {
+        let made = Origin("remote-notification-service").make(
+            What(
+                severity: .warn, context: Context(surface: "phones press"), title: "the phone's press for a was not taken",
+                why: "a phone is known by the secret it was given, and this has none or another",
+                code: Code(domain: "remote-notification-service", reason: "403")))
+        let answered = try JSONSerialization.data(
+            withJSONObject: ["error": JSONSerialization.jsonObject(with: JSONEncoder().encode(made))])
+        let out = Island.received("remote-notification-service", ServiceTokens.errorOf(answered), hop: "island press")
+        XCTAssertEqual(out.source, "remote-notification-service")
+        XCTAssertEqual(out.id, made.id)
+        XCTAssertEqual(out.why, made.why)
+        XCTAssertEqual(out.trace, ["island press"])
+    }
+
+    func testAnAnswerWithNoErrorIsTheIslandsFindingWithTheAnswerWhole() {
+        let out = Island.received(
+            "remote-notification-service", ServiceTokens.errorOf(Data("Internal Server Error".utf8)), hop: "island press")
+        XCTAssertEqual(out.source, "island")
+        XCTAssertEqual(out.raw, "Internal Server Error")
+    }
+}
+
 final class APressAsksTheNodeAndNothingElse: XCTestCase {
     func testAPathOutsideTheNodesAPIIsRefused() async {
         for path in ["/auth/logout", "/api/../auth/logout", "/api//evil", "https://evil.example/api/x", "/api/x@evil"] {

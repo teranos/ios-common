@@ -54,14 +54,14 @@ int run(string[] args)
     string name, why;
     const session = environment.get("CLAUDE_CODE_SESSION_ID", "");
     if (!sessionName(environment.get("HOME", ""), session, name, why))
-        return refused(why);
+        return refused("session", "this session has no activity", why);
     switch (args[1])
     {
     case "start":
-        return args.length < 3 ? refused("activity start takes one word, less than 8 characters") : start(session,
+        return args.length < 3 ? refused("start", "nothing was started", "activity start takes one word, less than 8 characters") : start(session,
                 name, args[2]);
     case "feed":
-        return args.length < 3 ? refused("activity feed takes what it is fed, as {\"text\": ...}") : feed(session,
+        return args.length < 3 ? refused("feed", "nothing was fed", "activity feed takes what it is fed, as {\"text\": ...}") : feed(session,
                 name, args[2]);
     case "approval":
         return approval(session, name);
@@ -74,17 +74,10 @@ int run(string[] args)
 
 int usage()
 {
-    stderr.writeln("activity start <word> | activity feed '{\"text\": \"...\"}' | activity approval | activity end");
+    refused("usage", "nothing was done", "activity start <word> | activity feed '{\"text\": \"...\"}' | activity approval | activity end");
     return 2;
 }
 
-/// 「[Opus 5.5] An error is printed whole, where it is met, and the command fails.」
-int refused(string why)
-{
-    JSONValue said = ["why": why];
-    stderr.writeln(said.toString);
-    return 1;
-}
 
 // "the activity name will be derived from the Agent name"
 /// 「[Opus 5.5] The name the session was given, as ground keeps it: the first line of」
@@ -240,7 +233,7 @@ int start(string session, string name, string word)
     // "only one activity at a time per agent session"
     // 「[Opus 5.5] One past its time is gone: the service ends it, and a start ends it first where it has not yet.」
     if (readStanding(session, was) && Clock.currTime.toUnixTime < was.due)
-        return refused(name ~ " has an activity started already; activity end stops it");
+        return refused("start", "nothing was started", name ~ " has an activity started already; activity end stops it");
     Standing s = Standing(Clock.currTime.toUnixTime + lastsSeconds, "");
     JSONValue asked = ask(name, "start");
     asked["phone"] = environment.get("ACTIVITY_PHONE", phoneDefault);
@@ -268,14 +261,14 @@ int feed(string session, string name, string fed)
 {
     Standing s;
     if (!readStanding(session, s))
-        return refused(name ~ " has no activity started; activity start starts one");
+        return refused("feed", "nothing was fed", name ~ " has no activity started; activity start starts one");
     JSONValue j;
     try
         j = parseJSON(fed);
     catch (JSONException e)
-        return refused("activity feed takes JSON, as {\"text\": ...}, and this is none: " ~ e.msg);
+        return refused("feed", "nothing was fed", "activity feed takes JSON, as {\"text\": ...}, and this is none: " ~ e.msg);
     if (j.type != JSONType.object || "text" !in j || j["text"].type != JSONType.string || j["text"].str.length == 0)
-        return refused("activity feed takes {\"text\": ...}, with text");
+        return refused("feed", "nothing was fed", "activity feed takes {\"text\": ...}, with text");
     const text = j["text"].str;
     const mine = named();
     JSONValue asked = ask(name, "update");
@@ -320,7 +313,7 @@ int approval(string session, string name)
 
     Standing s;
     if (!readStanding(session, s))
-        return refused(name ~ " has no activity started; activity start starts one");
+        return refused("approval", "no approval was asked", name ~ " has no activity started; activity start starts one");
     // 「[Opus 5.5] last is when this run is over, ending included: its time, or, past it already, the ending alone.」
     // 「[Opus 5.5] No sleep, request or retry of it waits past last; asking stops early enough to end by then.」
     const began = Clock.currTime.toUnixTime;
@@ -348,10 +341,10 @@ int approval(string session, string name)
         // 「[Opus 5.5] Kept before it is sent: a run cut off after can tell its answer from any other.」
         auto hold = held(session);
         if (!readStanding(session, s))
-            return refused(name ~ " has no activity started; activity start starts one");
+            return refused("approval", "no approval was asked", name ~ " has no activity started; activity start starts one");
         // "for an approval a feed needs to have been displayed first."
         if (!s.feed.length)
-            return refused(name ~ " shows no feed displayed yet; a feed says what is approved, first");
+            return refused("approval", "no approval was asked", name ~ " shows no feed displayed yet; a feed says what is approved, first");
         if (!s.asking || !s.proposal.length)
             s.proposal = named();
         s.asking = true;
@@ -586,14 +579,14 @@ int send(JSONValue asked, out JSONValue said, out int status, long until)
     const url = environment.get("ACTIVITY_SERVICE", serviceDefault);
     // 「[Opus 5.5] What is signed and what was fed never cross the wire in the clear.」
     if (!url.startsWith("https://"))
-        return refused("ACTIVITY_SERVICE is " ~ url ~ ", and activity speaks to the service over https alone");
+        return refused("service", "the service was not asked", "ACTIVITY_SERVICE is " ~ url ~ ", and activity speaks to the service over https alone");
     char[4096] path;
     Key key;
     SacredError why;
     scope (exit)
         why.release();
     if (!defaultKeyPath(path[], why) || !readKey(path.ptr, key, why))
-        return refused(why.made ? why.title.idup ~ ": " ~ why.why.idup : "the key was not read, and there was no memory to say why");
+        return why.made ? passed(why, "activity key") : failed("key", "the service was not asked", "the key was not read, and there was no memory to say why");
 
     // 「[Opus 5.5] Too early is the phone not having said the activity's own token yet: asked again, a」
     // 「[Opus 5.5] minute at most, each time signed anew.」
@@ -602,7 +595,7 @@ int send(JSONValue asked, out JSONValue said, out int status, long until)
 
     const now = Clock.currTime.toUnixTime;
     if (until > 0 && left(until) <= Duration.zero)
-        return refused("its time ran out before the service was asked: " ~ asked["event"].str);
+        return failed(asked["event"].str, "the service was not asked", "its time ran out before the service was asked: " ~ asked["event"].str);
     const last = until > 0 && until < now + 60 ? until : now + 60;
     while (true)
     {
@@ -616,7 +609,8 @@ int send(JSONValue asked, out JSONValue said, out int status, long until)
         }
         if (status != 200)
         {
-            stderr.writeln(answered.length ? answered.idup : `{"why":"the service answered ` ~ status.to!string ~ `"}`);
+            auto no = answeredBy(asked["event"].str, answered.length ? answered : "the service answered " ~ status.to!string ~ " and said nothing");
+            shown(no, no.source != "remote-notification-service");
             // 「[Opus 5.5] Printed as it came; read as well, where it is JSON, for what the refusal says.」
             try
                 said = parseJSON(answered.length ? answered : "{}");
@@ -627,7 +621,7 @@ int send(JSONValue asked, out JSONValue said, out int status, long until)
         try
             said = parseJSON(answered.length ? answered : "{}");
         catch (JSONException e)
-            return refused("the service answered no JSON: " ~ answered.idup);
+            return failed(asked["event"].str, "what the service answered was not read", "the service answered no JSON: " ~ answered.idup);
         return 0;
     }
 }
@@ -658,7 +652,7 @@ int sendOnce(string url, ref const Key key, JSONValue asked, out int status, out
     char[2048] buf;
     char[] value;
     if (!authorization(buf[], url, "activity", key, value, why))
-        return refused(why.made ? why.title.idup ~ ": " ~ why.why.idup : "it was not signed, and there was no memory to say why");
+        return why.made ? passed(why, "activity sign") : failed("sign", "the service was not asked", "it was not signed, and there was no memory to say why");
 
     auto http = HTTP(url);
     http.method = HTTP.Method.post;
@@ -668,7 +662,7 @@ int sendOnce(string url, ref const Key key, JSONValue asked, out int status, out
     // 「[Opus 5.5] timeout against a service that never answered (34 to 125ms): none left is no request.」
     const remains = until > 0 ? left(until) - 250.msecs : 20.seconds;
     if (remains < 1.msecs)
-        return refused("its time ran out before the service was asked: " ~ asked["event"].str);
+        return failed(asked["event"].str, "the service was not asked", "its time ran out before the service was asked: " ~ asked["event"].str);
     http.operationTimeout = remains < 20.seconds ? remains : 20.seconds;
     // 「[Opus 5.5] Never sent on: a redirect, to http:// above all, is answered as its status. In Phobos uint.max」
     // 「[Opus 5.5] sets curl's followlocation to 0 (std/net/curl.d, maxRedirects).」
@@ -679,7 +673,7 @@ int sendOnce(string url, ref const Key key, JSONValue asked, out int status, out
     try
         http.perform();
     catch (CurlException e)
-        return refused("the service was not reached: " ~ e.msg);
+        return failed(asked["event"].str, "the service was not asked", "the service was not reached: " ~ e.msg);
     status = http.statusLine.code;
     answered = got;
     return 0;
@@ -690,6 +684,7 @@ import core.time : Duration, msecs, seconds;
 
 import dq.sign : defaultKeyPath, Key, readKey;
 import sacred_error : SacredError;
+import shown : answeredBy, failed, passed, refused, shown;
 
 unittest
 {

@@ -195,7 +195,9 @@ def the_island(path, lines, island):
         if not all(service.values()) or not service["url"].startswith("https://"):
             raise SystemExit("ISLAND_SERVICE_URL, _SECRET and _PHONE name the service's phone door together, over https")
         of_the_app["RemoteNotificationService"] = service
-    of_the_widget = {"IslandSentry": sentry, "IslandRelease": island["release"], "IslandMark": island["mark"],
+    # "The ERROR is never collapsed, dropped, swallowed, truncated or suppressed;"
+    # 「[Opus 5.5] The widget's failures go to the node first, as the app's do, and to Sentry when it does not take them.」
+    of_the_widget = {"IslandNode": node, "IslandSentry": sentry, "IslandRelease": island["release"], "IslandMark": island["mark"],
                      "IslandName": island["name"], "IslandAccent": island["accent"]}
 
     embed = lines.index(EMBED_AFTER)
