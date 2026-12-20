@@ -19,9 +19,9 @@
 |---|---|---|---|
 | 1 | The contract | The boundary is written once, as Connect. buf generates the service's interface and its client, and refuses a change that breaks a caller. | #43, merged |
 | 2 | Start | `activity start` starts an activity through the contract, with its one word. What the service refuses a caller, or fails at, is in CloudWatch before the caller is answered: so it is for every call after. An email comes when the service is outside CloudWatch's recommended bounds. | #44, merged |
-| 3 | End | `activity end` ends it. | |
-| 4 | Feed | `activity feed` feeds it. The service keeps the 6 seconds and the queue of 1. | |
-| 5 | Ask | `activity ask` asks a proposal of the feed displayed, one at a time. | |
+| 3 | End | `activity end` ends it. | #46, merged |
+| 4 | Feed | `activity feed` feeds it. The service keeps the 6 seconds and the queue of 1. | #47 |
+| 5 | Ask | `activity ask` asks a proposal of the feed displayed, one at a time. | #47 |
 | 6 | RegisterPhone, RegisterActivity | The island says its tokens through the contract, and what the phones' door refuses is in CloudWatch as well. A token that arrives for an activity already over ends it on the phone. | |
 | 7 | Press, Answer | The island's press is the answer, `activity ask` reads it, and the activity stays its 5 minutes. An end can be said only while it is unanswered. | |
 | 8 | The word | The island shows the start's word in its smallest state. | |
