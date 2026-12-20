@@ -78,8 +78,8 @@ github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
 github.com/teranos/ios-common/rns v0.0.0-20261220134733-ae2065480a22 h1:0Pe1Y1tfjMBauoAM88Vvattfi+OqwAAocja2gwGI5i0=
 github.com/teranos/ios-common/rns v0.0.0-20261220134733-ae2065480a22/go.mod h1:29W+EhzdBbn7+9+UhnJUXwBYzWYEaNLxJL625/eAKMk=
-github.com/teranos/sacred-error v0.0.0-20261220145843-b1a8dfa50754 h1:q43XHpquqOfq24PAUVUgmPAi4OEgh8688yTIO45xwHQ=
-github.com/teranos/sacred-error v0.0.0-20261220145843-b1a8dfa50754/go.mod h1:zYimbAEJMg8EcYmxGTbwMniD0PDQse0OWdwGh5UOiqU=
+github.com/teranos/sacred-error v0.0.0-20261220123152-f686667a376e h1:DjAORRWyZ6OgFqiG8/BB67oYd34y3Yb6K8sLpZJjf4o=
+github.com/teranos/sacred-error v0.0.0-20261220123152-f686667a376e/go.mod h1:zYimbAEJMg8EcYmxGTbwMniD0PDQse0OWdwGh5UOiqU=
 github.com/yuin/goldmark v1.1.27/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=
 github.com/yuin/goldmark v1.2.1/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=
 go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=

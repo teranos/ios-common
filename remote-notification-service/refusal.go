@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"time"
+	"os"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectproto"
@@ -21,59 +21,33 @@ import (
 
 var origin = sacred.From("remote-notification-service")
 
-// 「[Opus 5.5] flushed is how long a failure may take to leave before the answer does.」
-var flushed time.Duration
+// "we need to use cloudwatch for this, and not QNTX errors"
+// 「[Opus 5.5] written is this Lambda's log, which CloudWatch keeps: each Error is one line of it, the Error whole as」
+// 「[Opus 5.5] JSON and nothing before it, so its fields are read there as they are.」
+var written = log.New(os.Stderr, "", 0)
 
-// 「[Opus 5.5] show and flush are sacred-error's, swapped only by a test.」
-var show, flush = sacred.Shown, sacred.Flush
-
-// 「[Opus 5.5] unleft is the line an Error that went bad is written whole in, to this Lambda's log, when its report」
-// 「[Opus 5.5] did not leave: never dropped, and read where the requests are.」
-type unleft struct {
-	At    string       `json:"at"`
-	Error sacred.Error `json:"unleft"`
-	Why   string       `json:"why"`
-}
-
-// 「[Opus 5.5] reported hands an Error that went bad to the node and Sentry before the answer leaves, and writes it」
-// 「[Opus 5.5] whole to the log where it did not leave.」
-// 「[Fable 5.2] flush waits for the hand-over to the node, and for Sentry where the node did not take it」
-// 「[Fable 5.2] (sacred-error, Flush): once this returns the Lambda may be frozen.」
-func reported(made sacred.Error) {
-	why := ""
-	switch {
-	case !show(made, nil):
-		why = "it was not reported: no reporting was started, one under its id was already, or today's budget was spent"
-	case !flush(flushed):
-		why = "it had not left within " + flushed.String() + " (ERRORS_FLUSH)"
-	default:
-		return
-	}
-	line, err := json.Marshal(unleft{At: time.Now().UTC().Format(time.RFC3339Nano), Error: made, Why: why})
+// 「[Opus 5.5] wrote writes the Error to CloudWatch before the answer leaves.」
+func wrote(made sacred.Error) {
+	whole, err := json.Marshal(made)
 	if err != nil {
-		log.Print("the Error ", made.ID(), " was not written whole, and ", why, ": ", err)
+		written.Printf("%s, and the Error of it was not written whole: %v", made.Error(), err)
 		return
 	}
-	log.Print(string(line))
+	written.Print(string(whole))
 }
 
 // 「[Fable 5.2] failed is what the service could not do for no caller, as the schedule's pass: made where it broke,」
-// 「[Fable 5.2] reported, and returned as the error it is.」
+// 「[Fable 5.2] written to CloudWatch, and returned as the error it is.」
 func failed(made sacred.Error) error {
-	reported(made)
+	wrote(made)
 	return made
 }
 
 // 「[Fable 5.2] not is what was not done on surface, and the Reason the contract names for it. What the service」
-// 「[Fable 5.2] refuses a caller, and what broke here, is an error. A call no caller signed is nobody's, and warns:」
-// 「[Fable 5.2] the service's address is open to anyone, and what anyone sends it is not sent on to the node.」
+// 「[Fable 5.2] refuses a caller, and what broke here, is an error.」
 func not(surface, title string, reason rnsv1.Reason, why string, args ...any) sacred.What {
-	severity := sacred.Err
-	if reason == rnsv1.Reason_REASON_UNKNOWN {
-		severity = sacred.Warn
-	}
 	return sacred.What{
-		Severity: severity,
+		Severity: sacred.Err,
 		Context:  sacred.Context{Surface: surface},
 		Title:    title,
 		Why:      fmt.Sprintf(why, args...),
@@ -82,17 +56,9 @@ func not(surface, title string, reason rnsv1.Reason, why string, args ...any) sa
 }
 
 // 「[Fable 5.2] refusal is made as Connect's error of code, with the details sacred-error writes an Error as for」
-// 「[Fable 5.2] A2A: the reason, and the Error whole. It is logged as it leaves, and an error is with the node and」
-// 「[Fable 5.2] Sentry before the caller is answered.」
+// 「[Fable 5.2] A2A: the reason, and the Error whole. CloudWatch has it before the caller is answered.」
 func refusal(code connect.Code, made sacred.Error) error {
-	if made.Severity() == sacred.Err {
-		reported(made)
-	}
-	if whole, err := json.Marshal(made); err != nil {
-		log.Printf("refused: %s, and the Error of it did not marshal: %v", made.Error(), err)
-	} else {
-		log.Printf("refused: %s", whole)
-	}
+	wrote(made)
 	refused := connect.NewError(code, made.Title())
 	said, err := made.AsA2A()
 	if err != nil {

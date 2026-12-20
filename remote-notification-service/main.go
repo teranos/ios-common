@@ -24,7 +24,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	rnsv1 "github.com/teranos/ios-common/rns/v1"
 	"github.com/teranos/ios-common/rns/v1/rnsv1connect"
-	sacred "github.com/teranos/sacred-error"
 )
 
 // 「[Opus 5.5] A call is either a caller's, through the function URL, or the schedule's, once a minute, to end what is past」
@@ -156,15 +155,6 @@ func need(name string) string {
 	return v
 }
 
-// 「[Opus 5.5] lasting is the duration name is set to, as Go writes one: 6s, 5m, 8760h.」
-func lasting(name string) time.Duration {
-	d, err := time.ParseDuration(need(name))
-	if err != nil || d <= 0 {
-		log.Fatalf("%s is %q, and it is a duration above 0, as 6s or 5m", name, os.Getenv(name))
-	}
-	return d
-}
-
 func atLeastOne(name string) int {
 	n, err := strconv.Atoi(need(name))
 	if err != nil || n < 1 {
@@ -189,11 +179,6 @@ func main() {
 		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value)}
 		lambda.Start(s.door)
 		return
-	}
-	// 「[Fable 5.2] Before anything is asked of it, the service knows where its errors go: the node first, Sentry behind it.」
-	flushed = lasting("ERRORS_FLUSH")
-	if err := sacred.Report(sacred.Reporting{Node: need("ERRORS_NODE"), DSN: need("SENTRY_DSN"), ServerName: need("NAME"), PerDay: atLeastOne("ERRORS_PER_DAY")}); err != nil {
-		log.Fatalf("errors would not reach anyone: %v", err)
 	}
 	// 「[Opus 5.5] The key is read once, when this instance starts: each read is a decryption.」
 	key, err := ssm.NewFromConfig(cfg).GetParameter(ctx, &ssm.GetParameterInput{Name: aws.String(need("KEY_PARAMETER")), WithDecryption: aws.Bool(true)})

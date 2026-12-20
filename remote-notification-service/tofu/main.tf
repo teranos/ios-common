@@ -18,6 +18,8 @@ locals {
   key_parameter_arn = "arn:aws:ssm:${data.aws_region.here.region}:${data.aws_caller_identity.here.account_id}:parameter/${trimprefix(var.key_parameter, "/")}"
   source            = "${path.module}/.."
   zip               = "${path.module}/build/${var.name}.zip"
+  # 「[Opus 5.5] Lambda Insights' extension for arm64, as AWS publishes it (Lambda-Insights-extension-versionsARM).」
+  insights = "arn:aws:lambda:${data.aws_region.here.region}:580247275435:layer:LambdaInsightsExtension-Arm64:31"
   source_hash = sha256(join("", [
     for f in sort(concat(tolist(fileset(local.source, "*.go")), ["go.mod", "go.sum"])) : filesha256("${local.source}/${f}")
   ]))
@@ -117,6 +119,7 @@ resource "aws_lambda_function" "service" {
   source_code_hash = terraform_data.build.output
   memory_size      = 128
   timeout          = 10
+  layers           = [local.insights]
 
   environment {
     variables = {
@@ -130,15 +133,10 @@ resource "aws_lambda_function" "service" {
       MAX_ACTIVE          = var.max_active
       MAX_URGENT_PER_HOUR = var.max_urgent_per_hour
       CALLERS             = join(",", var.callers)
-      NAME                = var.name
-      ERRORS_NODE         = var.errors_node
-      SENTRY_DSN          = var.sentry_dsn
-      ERRORS_PER_DAY      = var.errors_per_day
-      ERRORS_FLUSH        = var.errors_flush
     }
   }
 
-  depends_on = [aws_cloudwatch_log_group.logs, aws_iam_role_policy.service]
+  depends_on = [aws_cloudwatch_log_group.logs, aws_iam_role_policy.service, aws_iam_role_policy_attachment.insights]
 }
 
 # 「[Opus 5.5] A caller is known by the signature dq puts on its request, which the service checks itself.」
@@ -231,6 +229,7 @@ resource "aws_lambda_function" "phones" {
   source_code_hash = terraform_data.build.output
   memory_size      = 128
   timeout          = 10
+  layers           = [local.insights]
 
   environment {
     variables = {
@@ -239,7 +238,7 @@ resource "aws_lambda_function" "phones" {
     }
   }
 
-  depends_on = [aws_cloudwatch_log_group.phones, aws_iam_role_policy.service]
+  depends_on = [aws_cloudwatch_log_group.phones, aws_iam_role_policy.service, aws_iam_role_policy_attachment.insights]
 }
 
 resource "aws_cloudwatch_log_group" "phones" {
