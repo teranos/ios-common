@@ -558,12 +558,37 @@ struct WaitsLiveActivity: Widget {
         markDrawn.font(.system(size: Law.markSize, design: .monospaced)).foregroundColor(slots.markColour)
       } compactTrailing: {
         // 「[Opus 5.5] The start's word, where the start gave one.」
-        Text(context.attributes.word ?? "").font(Law.small).foregroundColor(.white).lineLimit(1).minimumScaleFactor(Law.least)
+        TheWord(word: context.attributes.word)
       } minimal: {
         markDrawn.font(.system(size: Law.minimalMark, design: .monospaced)).foregroundColor(slots.markColour)
       }
       .contentMargins(.all, 0, for: .expanded)
       .widgetURL(slots.opens)
+    }
+  }
+}
+
+// "no text in it"
+// 「[Opus 5.5] Where the Dynamic Island is limited in width, the trailing side is left empty and the system hides it;」
+// 「[Opus 5.5] that is known from iOS 27. Below the island's Widget, so the Mac drawing (ci/island-fast) does not take it.」
+private struct TheWord: View {
+  let word: String?
+  var body: some View {
+    if #available(iOS 27.0, *) {
+      TheWordUnlessLimited(word: word)
+    } else {
+      Text(word ?? "").font(Law.small).foregroundColor(.white).lineLimit(1).minimumScaleFactor(Law.least)
+    }
+  }
+}
+
+@available(iOS 27.0, *)
+private struct TheWordUnlessLimited: View {
+  @Environment(\.isDynamicIslandLimitedInWidth) private var limited
+  let word: String?
+  var body: some View {
+    if !limited {
+      Text(word ?? "").font(Law.small).foregroundColor(.white).lineLimit(1).minimumScaleFactor(Law.least)
     }
   }
 }
