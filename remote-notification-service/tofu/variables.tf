@@ -55,6 +55,18 @@ variable "max_urgent_per_hour" {
   description = "The most priority 10 sends to one Live Activity in an hour. Priority 5 is not counted."
 }
 
+variable "feed_seconds" {
+  type        = number
+  default     = 6
+  description = "you need to give it at least 6 seconds, before you decide to start the 1st feed"
+}
+
+variable "max_follow_ups" {
+  type        = number
+  default     = 6
+  description = "max 6x stall break"
+}
+
 variable "read_capacity" {
   type    = number
   default = 5

@@ -49,6 +49,10 @@ int run(string[] args)
     {
     case "start":
         return args.length != 3 ? refused("start", "nothing was started", "activity start takes one word, less than 8 characters") : start(name, args[2], startAt(environment.get("HOME", ""), session));
+    case "feed":
+        return args.length != 3 ? refused("feed", "nothing was fed", "activity feed takes what it displays, as one argument") : feed(name, args[2], sessionAt(environment.get("HOME", ""), session));
+    case "ask":
+        return args.length != 3 ? refused("ask", "nothing was asked", "activity ask takes its yes or no question, as one argument") : ask(name, args[2], sessionAt(environment.get("HOME", ""), session));
     case "end":
         return args.length != 2 ? refused("end", "nothing was ended", "activity end takes nothing more") : end(name, startAt(environment.get("HOME", ""), session));
     default:
@@ -58,7 +62,7 @@ int run(string[] args)
 
 int usage()
 {
-    refused("usage", "nothing was done", "activity start <word> | activity end");
+    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end");
     return 2;
 }
 
@@ -110,10 +114,18 @@ bool fail(out string why, string said)
 /// 「[Opus 5.5] The island's A2UI surface. What the island draws of it (island/widget/IslandWidget.swift, Read)」
 /// 「[Opus 5.5] is the Pill's title and the lead Approval's says: the Pill's title is what it was fed, the」
 /// 「[Opus 5.5] agent's name until then.」
-JSONValue surface(string name, string text, long due)
+JSONValue surface(string name, string text, long due, bool asking = false)
 {
     JSONValue approval = parseJSON(`{"id":"waits","component":"Approval","checks":[],"value":{"@path":"/stands"},"says":"","options":[]}`);
     approval["title"] = text.length ? text : name;
+    // "the only configuration we will allow … is the mode where 4a and 4d are available, it will be a binary choice one"
+    // 「[Opus 5.5] Pressed, it stands (island/shared/Shown.swift, Leaves): the agent goes on feeding it.」
+    if (asking)
+    {
+        approval["says"] = name ~ " asks";
+        approval["options"].array ~= parseJSON(`{"label":"yes","means":"yes","steps":[{"says":"Approved","settles":"stands"}]}`);
+        approval["options"].array ~= parseJSON(`{"label":"no","means":"no","steps":[{"says":"Denied","settles":"stands"}]}`);
+    }
     approval["action"] = parseJSON(`{"event":{"name":"decided","context":{"stands":{"@path":"/stands"}}}}`);
     approval["action"]["event"]["context"]["waits"] = "activity/" ~ name;
 
@@ -153,17 +165,117 @@ StartRequest starting(string name, string word, string phone, long now)
 
 int start(string name, string word, string at)
 {
+    import std.conv : to;
     import std.datetime.systime : Clock;
     import std.file : FileException, write;
+    import std.path : buildPath, dirName;
 
+    auto asked = starting(name, word, environment.get("ACTIVITY_PHONE", phoneDefault), Clock.currTime.toUnixTime);
     StartResponse said;
-    if (const failed = call("Start", starting(name, word, environment.get("ACTIVITY_PHONE", phoneDefault), Clock.currTime.toUnixTime), said))
+    if (const failed = call("Start", asked, said))
         return failed;
     writeln(said.toJSONValue.toString);
     try
         write(at, said.start);
     catch (FileException e)
         return refused("start", name ~ " was started, and its start was not kept for its end", at ~ " was not written: " ~ e.msg);
+    // 「[Opus 5.5] What it displays carries its end: each feed and ask after says the same one.」
+    const ends = buildPath(dirName(at), "ends");
+    try
+        write(ends, asked.ends.toUnixTime.to!string);
+    catch (FileException e)
+        return refused("start", name ~ " was started, and its end was not kept for its feeds", ends ~ " was not written: " ~ e.msg);
+    return 0;
+}
+
+/// 「[Opus 5.5] The folder ground keeps the session's own files in: its name, its start, its end, what it fed.」
+string sessionAt(string home, string session)
+{
+    import std.path : buildPath;
+
+    return buildPath(home, ".qntx", "sessions", session);
+}
+
+/// 「[Opus 5.5] The end the start was given, kept in the session at at. False, with why, where none is kept or it」
+/// 「[Opus 5.5] is no time.」
+bool endsAt(string at, out long due, out string why)
+{
+    import std.conv : ConvException, to;
+    import std.path : buildPath;
+
+    const kept = buildPath(at, "ends");
+    string said;
+    if (!keptStart(kept, said, why))
+        return false;
+    if (said.length == 0)
+        return fail(why, "no end is kept at " ~ kept ~ ": activity start keeps one");
+    try
+        due = said.to!long;
+    catch (ConvException e)
+        return fail(why, kept ~ " holds " ~ said ~ ", which is no time: " ~ e.msg);
+    return true;
+}
+
+/// 「[Opus 5.5] What a feed asks of the service: it is named by what it displays, so an ask names it the same.」
+FeedRequest feeding(string name, string text, long due)
+{
+    auto asked = new FeedRequest;
+    asked.activity = name;
+    asked.name = text;
+    asked.a2ui = [new Struct(surface(name, text, due))];
+    return asked;
+}
+
+// "and you need to give it at least 6 seconds, before you decide to start the 1st feed"
+// "and a feed has a queue of 1"
+/// 「[Opus 5.5] The service holds the call until it is displayed, or will never be.」
+int feed(string name, string text, string at)
+{
+    import std.file : FileException, write;
+    import std.path : buildPath;
+
+    long due;
+    string why;
+    if (!endsAt(at, due, why))
+        return refused("feed", "nothing was fed", why);
+    FeedResponse said;
+    if (const failed = call("Feed", feeding(name, text, due), said))
+        return failed;
+    writeln(said.toJSONValue.toString);
+    const fed = buildPath(at, "fed");
+    try
+        write(fed, text);
+    catch (FileException e)
+        return refused("feed", name ~ " was fed, and what it displays was not kept for an ask", fed ~ " was not written: " ~ e.msg);
+    return 0;
+}
+
+/// 「[Opus 5.5] What an ask asks of the service: the question, of the feed displayed, with yes and no to press.」
+AskRequest asking(string name, string question, string of, long due)
+{
+    auto asked = new AskRequest;
+    asked.activity = name;
+    asked.proposal = question;
+    asked.of = of;
+    asked.a2ui = [new Struct(surface(name, question, due, true))];
+    return asked;
+}
+
+// "same rule for approval, but for an approval a feed needs to have been displayed first."
+int ask(string name, string question, string at)
+{
+    import std.path : buildPath;
+
+    long due;
+    string of, why;
+    if (!endsAt(at, due, why))
+        return refused("ask", "nothing was asked", why);
+    if (!keptStart(buildPath(at, "fed"), of, why))
+        return refused("ask", "nothing was asked", why);
+    AskResponse said;
+    if (const failed = call("Ask", asking(name, question, of, due), said))
+        return failed;
+    writeln(said.toJSONValue.toString);
     return 0;
 }
 
@@ -443,4 +555,44 @@ unittest
     assert(said.canFind!(l => l.toLower == "content-type: application/proto"), "the contract's: " ~ heard);
     assert(said.canFind!(l => l.toLower == "connect-protocol-version: 1"));
     assert(said.canFind!(l => l.toLower.canFind("authorization: signed ")));
+}
+
+// 「[Opus 5.5] A feed is named by what it displays; an ask asks yes or no of the feed it names.」
+unittest
+{
+    import std.array : array;
+
+    auto fed = feeding("Perf", "building", 3000);
+    assert(fed.activity == "Perf" && fed.name == "building");
+    auto shown = fed.a2ui[0].toJSONValue["createSurface"];
+    assert(shown["components"][1]["title"].str == "building" && shown["components"][1]["options"].array.length == 0);
+    assert(shown["metadata"]["due"].floating == 3000, "the end its start was given");
+    auto bytes = fed.toProtobuf.array;
+    assert(bytes.fromProtobuf!FeedRequest.name == "building");
+
+    auto asked = asking("Perf", "Restart K's QNTX now?", "building", 3000);
+    assert(asked.activity == "Perf" && asked.proposal == "Restart K's QNTX now?" && asked.of == "building");
+    auto question = asked.a2ui[0].toJSONValue["createSurface"]["components"][1];
+    assert(question["title"].str == "Restart K's QNTX now?" && question["says"].str == "Perf asks");
+    assert(question["options"].array.length == 2 && question["options"][0]["label"].str == "yes" && question["options"][1]["label"].str == "no");
+}
+
+// 「[Opus 5.5] The end a start kept is what each feed and ask says; none kept, nothing is fed.」
+unittest
+{
+    import std.algorithm.searching : canFind;
+    import std.file : mkdirRecurse, rmdirRecurse, tempDir, write;
+    import std.path : buildPath;
+
+    const home = buildPath(tempDir, "activity-ends");
+    mkdirRecurse(sessionAt(home, "ses-1"));
+    scope (exit)
+        rmdirRecurse(home);
+    long due;
+    string why;
+    assert(!endsAt(sessionAt(home, "ses-1"), due, why) && why.canFind("no end is kept"));
+    write(buildPath(sessionAt(home, "ses-1"), "ends"), "3000");
+    assert(endsAt(sessionAt(home, "ses-1"), due, why) && due == 3000);
+    write(buildPath(sessionAt(home, "ses-1"), "ends"), "soon");
+    assert(!endsAt(sessionAt(home, "ses-1"), due, why) && why.canFind("no time"));
 }

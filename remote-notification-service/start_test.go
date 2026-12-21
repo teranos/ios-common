@@ -161,9 +161,14 @@ func TestAStartIsGivenOneSingleWordOfLessThanEightCharacters(t *testing.T) {
 	s, _, a := serviceAt(clock)
 	calls, _ := calling(t, s, clock)
 	registered(t, s, "phone")
-	for _, word := range []string{"", "two words", "eightchr"} {
+	for _, word := range []string{"", "two words"} {
 		_, err := calls.Start(context.Background(), starting(t, "garden", word))
 		refusedWith(t, err, connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID)
+	}
+	// "why not with MAX8CHAR"
+	for _, word := range []string{"eightchr", "BLOODHOUND"} {
+		_, err := calls.Start(context.Background(), starting(t, "garden", word))
+		refusedWith(t, err, connect.CodeInvalidArgument, rnsv1.Reason_REASON_MAX8CHAR)
 	}
 	if len(a.told) != 0 {
 		t.Fatalf("Apple was told %d times of a start with no such word", len(a.told))
@@ -297,7 +302,7 @@ func TestACallTheServiceIsNotBuiltToYetIsUnimplemented(t *testing.T) {
 	clock := &at{time.Unix(1_800_000_000, 0)}
 	s, _, _ := serviceAt(clock)
 	calls, _ := calling(t, s, clock)
-	_, err := calls.Feed(context.Background(), &rnsv1.FeedRequest{Activity: "garden", Name: "first"})
+	_, err := calls.Answer(context.Background(), &rnsv1.AnswerRequest{Activity: "garden"})
 	if connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("answered %v", err)
 	}
@@ -415,6 +420,13 @@ func (b breaks) failing(call string) error {
 		return errors.New("the table did not answer")
 	}
 	return nil
+}
+
+func (b breaks) current(ctx context.Context, id string) (*activity, error) {
+	if err := b.failing("current"); err != nil {
+		return nil, err
+	}
+	return b.kept.current(ctx, id)
 }
 
 func (b breaks) get(ctx context.Context, id string) (*activity, error) {

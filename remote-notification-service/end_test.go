@@ -231,7 +231,7 @@ func TestAnEndTheStoreFailsIsTheServicesFailureAndInCloudWatch(t *testing.T) {
 	var lines bytes.Buffer
 	written.SetOutput(&lines)
 	defer written.SetOutput(os.Stderr)
-	for _, call := range []string{"get", "urgent", "over"} {
+	for _, call := range []string{"current", "urgent", "over"} {
 		t.Run(call, func(t *testing.T) {
 			clock := &at{time.Unix(1_800_000_000, 0)}
 			s, k, _ := serviceAt(clock)
@@ -402,6 +402,10 @@ func (b breaks) urgent(ctx context.Context, id, start string, had int, sends, at
 type racing struct {
 	kept
 	after func()
+}
+
+func (r racing) current(ctx context.Context, id string) (*activity, error) {
+	return r.get(ctx, id)
 }
 
 func (r racing) get(ctx context.Context, id string) (*activity, error) {

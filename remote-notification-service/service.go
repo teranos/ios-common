@@ -22,6 +22,13 @@ type rules struct {
 	MaxHours         int
 	MaxActive        int
 	MaxUrgentPerHour int
+	// "you need to give it at least 6 seconds, before you decide to start the 1st feed"
+	// "and another 6 sec before you put something else on it,"
+	// 「[Fable 5.2] The 6 seconds are a setting, counted from the last thing displayed, the start included.」
+	FeedEvery time.Duration
+	// "max 6x stall break"
+	// 「[Fable 5.2] A proposal asked after an answer follows it up, while the activity still stays; how often is a setting.」
+	MaxFollowUps int
 }
 
 // 「[Opus 5.5] activity is one Live Activity a caller started here, as it is kept between calls.」
@@ -44,6 +51,23 @@ type activity struct {
 	Expires int64 `dynamodbav:"expires"`
 	// 「[Fable 5.2] Ends is when the service ends it, where its start gave a time. 0 where it gave none.」
 	Ends int64 `dynamodbav:"ends"`
+	// 「[Opus 5.5] Put is when Apple took the last feed, in unix milliseconds: the next feed's 6 seconds count」
+	// 「[Opus 5.5] from it, or from Started where none was fed.」
+	Put int64 `dynamodbav:"put"`
+	// "and a feed has a queue of 1"
+	// 「[Opus 5.5] Queued is the ticket of the feed in that queue: a newer feed takes its place.」
+	Queued string `dynamodbav:"queued"`
+	// 「[Opus 5.5] Sending is the ticket of the feed on its way to Apple, since SendingAt in unix milliseconds.」
+	Sending   string `dynamodbav:"sending"`
+	SendingAt int64  `dynamodbav:"sending_at"`
+	// 「[Opus 5.5] Fed is the name of the feed displayed since the last proposal, "" where none was.」
+	Fed string `dynamodbav:"fed"`
+	// 「[Opus 5.5] Asked is the proposal asked last, since AskedAt in unix milliseconds, and Answered what was」
+	// 「[Opus 5.5] pressed on it, "" until it is. FollowUps counts the proposals asked after an answer.」
+	Asked     string `dynamodbav:"asked"`
+	AskedAt   int64  `dynamodbav:"asked_at"`
+	Answered  string `dynamodbav:"answered"`
+	FollowUps int    `dynamodbav:"followups"`
 }
 
 type store interface {
@@ -78,6 +102,30 @@ type store interface {
 	// 「[Opus 5.5] unurgent gives back a send at priority 10 at at, wherever it is now, while it is the start named」
 	// 「[Opus 5.5] start: what Apple did not take changed nothing. It answers whether one was there to give back.」
 	unurgent(ctx context.Context, id, start string, at int64) (bool, error)
+	// 「[Opus 5.5] current reads the activity id with every write answered before it.」
+	current(ctx context.Context, id string) (*activity, error)
+	// 「[Opus 5.5] queue puts the feed ticket in the queue of 1, in place of any there, only while it is the start」
+	// 「[Opus 5.5] named start and not ended: it answers whether it was.」
+	queue(ctx context.Context, id, start, ticket string) (bool, error)
+	// 「[Opus 5.5] unqueue takes the feed ticket out of the queue, where it is still there.」
+	unqueue(ctx context.Context, id, ticket string) error
+	// 「[Opus 5.5] reserve takes the feed ticket out of the queue and on its way to Apple at now, in one step, only」
+	// 「[Opus 5.5] while it is the start named start, not ended, ticket is the one waiting, no other feed is on its」
+	// 「[Opus 5.5] way since after stale, and nothing was displayed after latest: the activity as taken, or nil.」
+	reserve(ctx context.Context, id, start, ticket string, latest, stale, now int64) (*activity, error)
+	// 「[Opus 5.5] unput takes the feed ticket off its way, where it is still on it: Apple did not take it.」
+	unput(ctx context.Context, id, ticket string) error
+	// 「[Opus 5.5] fed keeps the feed ticket as displayed at at, with state, only while it is the start named」
+	// 「[Opus 5.5] start, not ended, and that feed is the one on its way: it answers whether it was.」
+	fed(ctx context.Context, id, start, ticket, name string, state json.RawMessage, at int64) (bool, error)
+	// 「[Opus 5.5] reserveAsk takes a proposal on its way to Apple at now, as ticket, in one step, only while it is」
+	// 「[Opus 5.5] the start named start, not ended, the feed of displayed since the last proposal, no feed queued」
+	// 「[Opus 5.5] or on its way since after stale, nothing displayed after latest, and what was asked and answered」
+	// 「[Opus 5.5] is still as read: the activity as taken, or nil.」
+	reserveAsk(ctx context.Context, id, start, ticket, of string, read *activity, latest, stale, now int64) (*activity, error)
+	// 「[Opus 5.5] asked keeps the proposal ticket as asked at at, with state, only while it is the start named」
+	// 「[Opus 5.5] start, not ended, and that proposal is the one on its way: it answers whether it was.」
+	asked(ctx context.Context, id, start, ticket, proposal string, state json.RawMessage, at int64, followUp bool) (bool, error)
 }
 
 // 「[Opus 5.5] holding is the token an activity is over only while it holds: "" holds while it has none.」
@@ -94,6 +142,8 @@ type service struct {
 	store store
 	apple sender
 	now   func() time.Time
+	// 「[Opus 5.5] wait waits d, or until ctx is done: a feed waits its turn, and an End a feed on its way.」
+	wait func(ctx context.Context, d time.Duration) error
 	// 「[Opus 5.5] phones is the secret a phone gives at the phone's door. Set, this run is that door and nothing else.」
 	phones string
 	// 「[Opus 5.5] callers are the did:keys whose signature lets a request in.」

@@ -78,12 +78,81 @@ func (k kept) over(_ context.Context, id, start string, token *string, state jso
 	return true, nil
 }
 
+func (k kept) current(ctx context.Context, id string) (*activity, error) {
+	return k.get(ctx, id)
+}
+
+func (k kept) queue(_ context.Context, id, start, ticket string) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended {
+		return false, nil
+	}
+	a.Queued = ticket
+	return true, nil
+}
+
+func (k kept) unqueue(_ context.Context, id, ticket string) error {
+	if a, ok := k[id]; ok && a.Queued == ticket {
+		a.Queued = ""
+	}
+	return nil
+}
+
+func (k kept) reserve(_ context.Context, id, start, ticket string, latest, stale, now int64) (*activity, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || a.Queued != ticket || (a.Sending != "" && a.SendingAt > stale) || a.Put > latest || a.Started > latest/1000 {
+		return nil, nil
+	}
+	a.Queued, a.Sending, a.SendingAt = "", ticket, now
+	copied := *a
+	return &copied, nil
+}
+
+func (k kept) unput(_ context.Context, id, ticket string) error {
+	if a, ok := k[id]; ok && a.Sending == ticket {
+		a.Sending = ""
+	}
+	return nil
+}
+
+func (k kept) fed(_ context.Context, id, start, ticket, name string, state json.RawMessage, at int64) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || a.Sending != ticket {
+		return false, nil
+	}
+	a.State, a.Put, a.Sending, a.Fed = state, at, "", name
+	return true, nil
+}
+
+func (k kept) reserveAsk(_ context.Context, id, start, ticket, of string, read *activity, latest, stale, now int64) (*activity, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || a.Fed != of || a.Fed == "" || a.Queued != "" || (a.Sending != "" && a.SendingAt > stale) ||
+		a.Put > latest || a.Started > latest/1000 || a.Asked != read.Asked || a.Answered != read.Answered {
+		return nil, nil
+	}
+	a.Sending, a.SendingAt = ticket, now
+	copied := *a
+	return &copied, nil
+}
+
+func (k kept) asked(_ context.Context, id, start, ticket, proposal string, state json.RawMessage, at int64, followUp bool) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || a.Sending != ticket {
+		return false, nil
+	}
+	a.State, a.Put, a.Asked, a.AskedAt, a.Answered, a.Fed, a.Sending = state, at, proposal, at, "", "", ""
+	if followUp {
+		a.FollowUps++
+	}
+	return true, nil
+}
+
 func (k kept) keep(_ context.Context, a *activity, read string, sends int64) (bool, error) {
 	if was, ok := k[a.ID]; !ok || was.Start != a.Start || was.Ended || was.Token != read || was.Sends != sends {
 		return false, nil
 	}
-	copied := *a
-	k[a.ID] = &copied
+	was := k[a.ID]
+	was.State, was.Ended, was.Token, was.Urgent, was.Sends = a.State, a.Ended, a.Token, a.Urgent, a.Sends
 	return true, nil
 }
 
@@ -157,7 +226,8 @@ func (c *at) now() time.Time { return c.t }
 
 func serviceAt(clock *at) (*service, kept, *apple) {
 	k, a := kept{}, &apple{}
-	return &service{rules: rules{MaxHours: 5, MaxActive: 3, MaxUrgentPerHour: 4}, store: k, apple: a, now: clock.now}, k, a
+	return &service{rules: rules{MaxHours: 5, MaxActive: 3, MaxUrgentPerHour: 4, FeedEvery: 6 * time.Second, MaxFollowUps: 6}, store: k, apple: a, now: clock.now,
+		wait: func(_ context.Context, d time.Duration) error { clock.t = clock.t.Add(d); return nil }}, k, a
 }
 
 func start(name string) asked {

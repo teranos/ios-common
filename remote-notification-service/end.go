@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	rnsv1 "github.com/teranos/ios-common/rns/v1"
@@ -33,10 +32,11 @@ func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndRe
 	if named := said.GetStart(); named != "" && !strings.HasPrefix(named, id+"#") {
 		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "%s is no start of %s", named, name)))
 	}
-	kept, err := s.store.get(ctx, id)
-	if err != nil {
-		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "the activity was not read: %v", err)))
+	kept, no := s.settled(ctx, id)
+	if no != nil {
+		return nil, refusal(no.code, origin.Make(not(surface, title, no.reason, "%s", no.why)))
 	}
+	now = s.now()
 	state, err := displayed(name, said.GetA2Ui())
 	if err != nil {
 		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "its a2ui did not marshal: %v", err)))
@@ -47,41 +47,12 @@ func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndRe
 	} else if len(body) > atMost {
 		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "what Apple is to be told is %d bytes, and it takes %d at most", len(body), atMost)))
 	}
-	lasts := time.Duration(s.rules.MaxHours) * time.Hour
-	switch {
-	// 「[Opus 5.5] A start Apple never took, and no phone gave a token for, once untold has passed, was never started.」
-	case kept == nil || (!kept.Sent && kept.Started <= now.Add(-untold).Unix()):
-		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_NEVER_STARTED, "%s was never started here", name)))
-	case said.GetStart() != "" && said.GetStart() != id+"#"+kept.Start:
-		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_STARTED_ANEW, "%s was started anew since %s", name, said.GetStart())))
-	case kept.Ended:
-		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_ENDED, "%s was ended", name)))
-	case now.Sub(time.Unix(kept.Started, 0)) >= lasts:
-		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_PAST_ITS_TIME, "%s is past its %d hours", name, s.rules.MaxHours)))
-	case kept.Ends != 0 && kept.Ends <= now.Unix():
-		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_PAST_ITS_TIME, "%s ended at %s, the time its start gave", name, time.Unix(kept.Ends, 0).UTC().Format(time.RFC3339))))
-	// 「[Fable 5.2] Until it is said, the activity cannot be fed, asked or ended.」
-	case kept.Token == "":
-		return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_AGAIN, "%s's phone has not said the activity's own token yet", name)))
+	if no := s.standing(name, id, said.GetStart(), kept, now); no != nil {
+		return nil, refusal(no.code, origin.Make(not(surface, title, no.reason, "%s", no.why)))
 	}
 	t.Token = kept.Token
-	// 「[Opus 5.5] At priority 10 only while the hour's are not spent (rules, MaxUrgentPerHour), as every send」
-	// 「[Opus 5.5] here; past them the end goes at 5, and still goes.」
-	hourAgo := now.Add(-time.Hour).Unix()
-	urgent := 0
-	for _, at := range kept.Urgent {
-		if at > hourAgo {
-			urgent++
-		}
-	}
-	// 「[Opus 5.5] The send at 10 is kept before Apple is told, in one step with the sends it was read with: an End」
-	// 「[Opus 5.5] that another took the hour's last one from meanwhile goes at 5.」
-	if urgent >= s.rules.MaxUrgentPerHour {
-		t.Priority = 5
-	} else if took, err := s.store.urgent(ctx, id, kept.Start, len(kept.Urgent), kept.Sends, now.Unix()); err != nil {
+	if t.Priority, err = s.priority(ctx, id, kept, now); err != nil {
 		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "its send at priority 10 was not kept, and Apple was not told: %v", err)))
-	} else if !took {
-		t.Priority = 5
 	}
 	if _, err := s.apple.send(ctx, t); err != nil {
 		var no *refused
@@ -90,12 +61,7 @@ func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndRe
 		// 「[Opus 5.5] the phone may have said another meanwhile, and where it could not be, the refusal says that too.」
 		back := ""
 		if t.Priority == 10 {
-			switch given, err := s.store.unurgent(ctx, id, kept.Start, now.Unix()); {
-			case err != nil:
-				back = ", and its send at priority 10 was not given back: " + err.Error()
-			case !given:
-				back = ", and its send at priority 10 was not found to give back"
-			}
+			back = s.giveBack(ctx, id, kept.Start, now)
 		}
 		if no == nil {
 			return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_AGAIN, "%v%s", err, back)))
