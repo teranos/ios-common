@@ -23,21 +23,12 @@
 
   jobs.tests = {
     name = "The island, tested in the iPhone Simulator";
-    runs-on = "macos-15";
+    runs-on = (import ./xcode.nix).image;
     timeout-minutes = 60;
     steps = [
       { uses = "actions/checkout@v5"; }
-      {
-        name = "Boot an iPhone";
-        run = ''
-          RUNTIME=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS")] | sort_by(.version) | last | .identifier')
-          UDID=$(xcrun simctl list devices available -j | jq -r --arg rt "$RUNTIME" '[.devices[$rt][] | select(.name | startswith("iPhone"))] | first | .udid')
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          echo "runtime: $RUNTIME"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
-        '';
-      }
+      (import ./xcode.nix).step
+      (import ./xcode.nix).boot
       {
         name = "Test the island";
         working-directory = "ci/island-tests";

@@ -62,6 +62,11 @@ struct WaitsAttributes: ActivityAttributes {
   // What sort of thing waits, which its mark is drawn by.
   var kind: String
   var title: String
+  // "when a start happens, perhaps you can give it one single word, less than 8 characters,"
+  // "and the island shows it when its in the smallest state."
+  // 「[Opus 5.5] The start's word, as remote-notification-service starts it: the right side of the smallest island.」
+  // 「[Opus 5.5] None where the node started it.」
+  var word: String?
 }
 
 @available(iOS 17.2, *)

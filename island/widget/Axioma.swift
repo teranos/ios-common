@@ -510,18 +510,36 @@ private struct LockSlots: View {
     .font(Law.small)
     .padding(.horizontal, Law.lockAt)
     .frame(maxWidth: .infinity).frame(height: Law.slotOne)
+    .modifier(Glass())
   }
 }
 
+// 「[Opus 5.5] The lock screen as Apple recommends it, glass, where the phone has it (iOS 26); its ground before.」
+private struct Glass: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(iOS 26.0, *) {
+      content.glassEffect(.regular, in: .rect)
+    } else {
+      content
+    }
+  }
+}
+
+// 「[Opus 5.5] What the lock screen paints behind it: nothing where it is glass.」
+func lockGround(_ slots: Slots) -> Color {
+  if #available(iOS 26.0, *) { return .clear }
+  return slots.ground
+}
+
 // 「[Fable 5.2] Every island: the lock screen, the expanded island, the compact island and the smallest, each」
-// 「[Fable 5.2] of one Slots. The compact island and the smallest are 1a, the mark.」
+// 「[Fable 5.2] of one Slots.」 「[Opus 5.5] The compact island is 1a, the mark, and the start's word; the smallest is 1a.」
 @available(iOS 17.2, *)
 struct WaitsLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: WaitsAttributes.self) { context in
       let slots = slotsOf(context.state, context.attributes, activity: context.activityID, stale: context.isStale)
       LockSlots(slots: slots)
-        .activityBackgroundTint(slots.ground)
+        .activityBackgroundTint(lockGround(slots))
         .activitySystemActionForegroundColor(onDark)
         .widgetURL(slots.opens)
     } dynamicIsland: { context in
@@ -539,12 +557,38 @@ struct WaitsLiveActivity: Widget {
       } compactLeading: {
         markDrawn.font(.system(size: Law.markSize, design: .monospaced)).foregroundColor(slots.markColour)
       } compactTrailing: {
-        EmptyView()
+        // 「[Opus 5.5] The start's word, where the start gave one.」
+        TheWord(word: context.attributes.word)
       } minimal: {
         markDrawn.font(.system(size: Law.minimalMark, design: .monospaced)).foregroundColor(slots.markColour)
       }
       .contentMargins(.all, 0, for: .expanded)
       .widgetURL(slots.opens)
+    }
+  }
+}
+
+// "no text in it"
+// 「[Opus 5.5] Where the Dynamic Island is limited in width, the trailing side is left empty and the system hides it;」
+// 「[Opus 5.5] that is known from iOS 27. Below the island's Widget, so the Mac drawing (ci/island-fast) does not take it.」
+private struct TheWord: View {
+  let word: String?
+  var body: some View {
+    if #available(iOS 27.0, *) {
+      TheWordUnlessLimited(word: word)
+    } else {
+      Text(word ?? "").font(Law.small).foregroundColor(.white).lineLimit(1).minimumScaleFactor(Law.least)
+    }
+  }
+}
+
+@available(iOS 27.0, *)
+private struct TheWordUnlessLimited: View {
+  @Environment(\.isDynamicIslandLimitedInWidth) private var limited
+  let word: String?
+  var body: some View {
+    if !limited {
+      Text(word ?? "").font(Law.small).foregroundColor(.white).lineLimit(1).minimumScaleFactor(Law.least)
     }
   }
 }

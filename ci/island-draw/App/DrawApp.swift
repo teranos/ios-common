@@ -158,6 +158,16 @@ private func choiceAsANodeSaysIt() async {
 struct DrawApp: App {
   init() {
     let arguments = ProcessInfo.processInfo.arguments
+    // 「[Opus 5.5] Every activity ended, so the next UI test installs over an app with none standing.」
+    if arguments.contains("end") {
+      Task { @MainActor in
+        for standing in Activity<WaitsAttributes>.activities {
+          await standing.end(nil, dismissalPolicy: .immediate)
+        }
+        said.log("DRAW ended \(Activity<WaitsAttributes>.activities.count, privacy: .public) standing")
+      }
+      return
+    }
     if arguments.contains("choice") {
       Task { @MainActor in await choiceAsANodeSaysIt() }
       return

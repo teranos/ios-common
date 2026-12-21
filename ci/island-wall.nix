@@ -21,10 +21,11 @@
 
   jobs.wall = {
     name = "The island lets no failure go";
-    runs-on = "macos-15";
+    runs-on = (import ./xcode.nix).image;
     timeout-minutes = 30;
     steps = [
       { uses = "actions/checkout@v5"; }
+      (import ./xcode.nix).step
       {
         name = "Build the wall";
         working-directory = "ci/island-wall";
@@ -52,7 +53,7 @@
         name = "The axioma is the one agreed to";
         run = ''
           shasum -a 256 island/widget/Axioma.swift
-          echo "c5669a6b1f1e59c279bbad6dad464bea5af18c038db294b5a1af5198f3652ef1  island/widget/Axioma.swift" | shasum -a 256 -c -
+          echo "de7a23d787bb546f6869528ca7e98490b94b328155d48a856c15ef878b29c9a4  island/widget/Axioma.swift" | shasum -a 256 -c -
         '';
       }
       {

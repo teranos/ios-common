@@ -21,22 +21,13 @@
 
   jobs.draw = {
     name = "The island draws what waits, in the iPhone Simulator";
-    runs-on = "macos-15";
+    runs-on = (import ./xcode.nix).image;
     timeout-minutes = 45;
     steps = [
       { uses = "actions/checkout@v5"; }
+      (import ./xcode.nix).step
       { run = "brew install xcodegen"; }
-      {
-        name = "Boot an iPhone";
-        run = ''
-          RUNTIME=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS")] | sort_by(.version) | last | .identifier')
-          UDID=$(xcrun simctl list devices available -j | jq -r --arg rt "$RUNTIME" '[.devices[$rt][] | select(.name | startswith("iPhone"))] | first | .udid')
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          echo "runtime: $RUNTIME"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
-        '';
-      }
+      (import ./xcode.nix).boot
       {
         name = "Draw it";
         working-directory = "ci/island-draw";
