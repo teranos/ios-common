@@ -39,9 +39,14 @@ grep -F "DRAW" seen/log.txt
 # 「[Opus 5.5] test's own launch of it is then killed with it and gets no process (run 50672552649,」
 # 「[Opus 5.5] seen/lock-process.txt: "Activity ended" at 20:14:45.227, "terminate for debugging launch request"」
 # 「[Opus 5.5] at 20:14:45.663, "did not return a process handle nor launch error" at 20:14:46.048).」
+# 「[Opus 5.5] Taken off, the app lost its leave to show Live Activities, and the next tests drew the system's」
+# 「[Opus 5.5] "Allow Live Activities from IslandDraw?" instead (run 50686823214). Its activities are ended」
+# 「[Opus 5.5] instead, and it is stopped, so nothing stands for the install to end.」
 uninstalled() {
-  xcrun simctl uninstall "$UDID" nl.sbvh.islanddraw.app
+  xcrun simctl launch --terminate-running-process "$UDID" nl.sbvh.islanddraw.app end
   sleep 5
+  xcrun simctl terminate "$UDID" nl.sbvh.islanddraw.app || true
+  sleep 2
 }
 
 # "i get to see a live simulated pic of it sent via mail"
