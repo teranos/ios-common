@@ -124,6 +124,11 @@ func (s *service) Answer(ctx context.Context, said *rnsv1.AnswerRequest) (*rnsv1
 		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_NEVER_STARTED, "%s was never started", name)))
 	}
 	read := &rnsv1.AnswerResponse{Start: id + "#" + k.Start, Proposal: k.Asked}
+	// "From the end on, no press is taken." (rns.proto)
+	// 「[Opus 5.5] Over and unanswered, nothing will answer it: the caller reading it is told so, and stops.」
+	if k.Ended && k.Answered == "" {
+		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_ENDED, "%s was ended, and %q was not answered", id+"#"+k.Start, k.Asked)))
+	}
 	if k.Answered == "" {
 		return read, nil
 	}

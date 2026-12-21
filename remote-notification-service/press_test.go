@@ -325,3 +325,21 @@ func TestAnEndOfWhatIsAnsweredIsRefusedAndTheServiceEndsItAfterItsTime(t *testin
 		t.Fatalf("after its time it was not ended: %v, %+v", err, a.told[told:])
 	}
 }
+
+// "From the end on, no press is taken." (rns.proto)
+func TestAnAnswerOfWhatEndedUnansweredSaysItEnded(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, _ := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	askedOf(t, s, calls, "garden", "Restart?")
+	if read, err := calls.Answer(context.Background(), &rnsv1.AnswerRequest{Activity: "garden"}); err != nil || read.GetAnswer() != nil {
+		t.Fatalf("while it is going and unanswered, Answer read %v, %v", read, err)
+	}
+	clock.t = clock.t.Add(time.Duration(s.rules.MaxHours)*time.Hour + time.Minute)
+	if err := s.endOverdue(context.Background()); err != nil || !k[caller+"/garden"].Ended {
+		t.Fatalf("it was not ended: %v", err)
+	}
+	_, err := calls.Answer(context.Background(), &rnsv1.AnswerRequest{Activity: "garden"})
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_ENDED)
+}
