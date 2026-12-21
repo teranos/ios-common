@@ -428,6 +428,9 @@ func PhoneSecret(service, phone string) string {
 
 func phoneID(phone string) string { return "phone:" + phone }
 
+// 「[Opus 5.5] overID is the id a token is kept under that came for a start not going: the start as the service named it.」
+func overID(named string) string { return "over:" + named }
+
 // 「[Opus 5.5] withActivity names the activity in its attributes, so the phone can say the token Apple gives it for this one.」
 func withActivity(attributes json.RawMessage, id string) (json.RawMessage, error) {
 	var held map[string]json.RawMessage
@@ -480,7 +483,13 @@ func (s *service) hear(ctx context.Context, h heard) answer {
 	case err != nil:
 		return refuse(http.StatusInternalServerError, "the activity's token was not kept: %v", err)
 	case !was:
-		return refuse(http.StatusNotFound, "%s is not the start going on %s here", h.Activity, h.Phone)
+		// "A token that arrives for an activity already over ends it on the phone."
+		// 「[Opus 5.5] PhoneService never speaks to Apple: it keeps the token as an activity over, and ActivityService's」
+		// 「[Opus 5.5] next scheduled call ends it on the phone.」
+		over := &activity{ID: overID(h.Activity), Phone: h.Phone, Start: h.Activity[at+1:], Token: h.Token, State: json.RawMessage(`{"a2ui":[]}`), Expires: now.Add(time.Hour).Unix()}
+		if err := s.store.put(ctx, over); err != nil {
+			return refuse(http.StatusInternalServerError, "%s is not the start going on %s here, and its token was not kept to end it: %v", h.Activity, h.Phone, err)
+		}
 	}
 	return answer{Status: http.StatusOK}
 }

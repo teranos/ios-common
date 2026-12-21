@@ -267,3 +267,38 @@ func TestAPressThroughThePhonesDoorReadsAsThePhoneReadsIt(t *testing.T) {
 		t.Fatalf("the press read %s (%v); kept %+v", raw, err, k[caller+"/garden"])
 	}
 }
+
+// "A token that arrives for an activity already over ends it on the phone."
+func TestATokenForAStartThatIsOverEndsItOnThePhone(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	start := askedOf(t, s, calls, "garden", "Restart?")
+	going := *k[caller+"/garden"]
+	earlier := caller + "/garden#0000000000000000"
+	if said := s.hear(context.Background(), heard{Phone: "phone", Activity: earlier, Token: "the-earlier-starts"}); said.Status != http.StatusOK {
+		t.Fatalf("the token of a start that is over was answered %+v", said)
+	}
+	told := len(a.told)
+	if err := s.endOverdue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.told) != told+1 {
+		t.Fatalf("Apple was told %+v", a.told[told:])
+	}
+	end := a.told[told]
+	if end.Token != "the-earlier-starts" || end.Event != eventEnd || end.Dismissal != clock.now().Unix() || end.Priority != 10 || string(end.State) != `{"a2ui":[]}` {
+		t.Fatalf("Apple was told %+v", end)
+	}
+	if !k[overID(earlier)].Ended {
+		t.Fatalf("the start that is over was not kept ended: %+v", k[overID(earlier)])
+	}
+	if now := k[caller+"/garden"]; now.Ended || now.Token != going.Token || now.Start != going.Start || start == earlier {
+		t.Fatalf("the start going was touched: %+v", now)
+	}
+	// 「[Opus 5.5] Ended once, it is not ended again on the next call.」
+	if err := s.endOverdue(context.Background()); err != nil || len(a.told) != told+1 {
+		t.Fatalf("ended again: %v, %+v", err, a.told[told:])
+	}
+}

@@ -432,11 +432,12 @@ func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
 	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusConflict || len(a.told) != 1 {
 		t.Fatalf("before the phone said the activity's token: answered %+v", said)
 	}
-	if said := s.hear(ctx, heard{Phone: "other", Activity: "caller/garden#" + k["caller/garden"].Start, Token: "its-own"}); said.Status != http.StatusNotFound {
-		t.Fatalf("another phone was answered %+v", said)
+	// "A token that arrives for an activity already over ends it on the phone."
+	if said := s.hear(ctx, heard{Phone: "other", Activity: "caller/garden#" + k["caller/garden"].Start, Token: "another-phones"}); said.Status != http.StatusOK || k["caller/garden"].Token != "" {
+		t.Fatalf("another phone was answered %+v; kept %+v", said, k["caller/garden"])
 	}
-	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden#0000000000000000", Token: "its-own"}); said.Status != http.StatusNotFound {
-		t.Fatalf("a token of an earlier start was answered %+v", said)
+	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden#0000000000000000", Token: "an-earlier-starts"}); said.Status != http.StatusOK || k["caller/garden"].Token != "" {
+		t.Fatalf("a token of an earlier start was answered %+v; kept %+v", said, k["caller/garden"])
 	}
 	if said := s.hear(ctx, heard{Phone: "phone", Activity: "caller/garden#" + k["caller/garden"].Start, Token: "its-own"}); said.Status != http.StatusOK {
 		t.Fatalf("the phone was answered %+v", said)
