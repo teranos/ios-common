@@ -110,13 +110,57 @@ enum ServiceTokens {
     case taken, notGoing, refused
   }
 
+  /// 「[Opus 5.5] A press on an activity the service started, by the name it gave it: the service keeps it as the」
+  /// 「[Opus 5.5] answer its caller reads. Throws the SacredError of what it answered when it did not.」
+  static func pressed(_ activity: String, _ action: Any) async throws {
+    guard let door else {
+      throw Island.failed(
+        "the service names no door here", "pressed on \(activity), and this build names no RemoteNotificationService",
+        region: "press")
+    }
+    // 「[Fable 5.2] Press is the person's answer.」 PhoneService/Press, as the contract (proto/rns/v1/rns.proto) says it.
+    let context = ((action as? [String: Any])?["action"] as? [String: Any])?["context"] as? [String: Any]
+    let proposal = context?["proposal"] as? String ?? ""
+    let option = (context?["stands"] as? [String: Any])?["option"] as? String ?? ""
+    var request = URLRequest(url: door.url.appendingPathComponent("rns.v1.PhoneService/Press"))
+    request.httpMethod = "POST"
+    request.timeoutInterval = 20
+    request.setValue("Bearer \(door.secret)", forHTTPHeaderField: "authorization")
+    request.setValue("application/json", forHTTPHeaderField: "content-type")
+    let answered: Data
+    let response: URLResponse
+    do {
+      request.httpBody = try JSONSerialization.data(withJSONObject: [
+        "phone": door.phone, "start": activity, "proposal": proposal, "option": option, "action": action,
+      ])
+      (answered, response) = try await URLSession.shared.data(for: request)
+    } catch {
+      throw Island.failed("the service was not reached with a press", from: error, region: "press")
+    }
+    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    guard status == 200 else {
+      throw Island.failed(
+        "the service did not take the press", "it answered \(status): \(String(decoding: answered, as: UTF8.self))",
+        region: "press")
+    }
+  }
+
+  /// 「[Opus 5.5] Hands a token by the contract: RegisterActivity where it is an activity's, by the name the service gave」
+  /// 「[Opus 5.5] the start, else RegisterPhone. The contract answers not_found as 404, which the service says of a start」
+  /// 「[Opus 5.5] not going.」
   private static func said(_ body: [String: String], to door: Door) async -> Said {
-    var request = URLRequest(url: door.url)
+    var said = ["phone": body["phone"] ?? "", "token": body["token"] ?? ""]
+    var call = "rns.v1.PhoneService/RegisterPhone"
+    if let start = body["activity"] {
+      said["start"] = start
+      call = "rns.v1.PhoneService/RegisterActivity"
+    }
+    var request = URLRequest(url: door.url.appendingPathComponent(call))
     request.httpMethod = "POST"
     request.setValue("Bearer \(door.secret)", forHTTPHeaderField: "authorization")
     request.setValue("application/json", forHTTPHeaderField: "content-type")
     do {
-      request.httpBody = try JSONSerialization.data(withJSONObject: body)
+      request.httpBody = try JSONSerialization.data(withJSONObject: said)
       let (answered, response) = try await URLSession.shared.data(for: request)
       let status = (response as? HTTPURLResponse)?.statusCode ?? 0
       if status == 200 { return .taken }

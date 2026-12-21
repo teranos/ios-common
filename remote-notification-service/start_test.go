@@ -298,16 +298,6 @@ func TestARefusalCarriesTheErrorMadeWhereItHappened(t *testing.T) {
 	}
 }
 
-func TestACallTheServiceIsNotBuiltToYetIsUnimplemented(t *testing.T) {
-	clock := &at{time.Unix(1_800_000_000, 0)}
-	s, _, _ := serviceAt(clock)
-	calls, _ := calling(t, s, clock)
-	_, err := calls.Answer(context.Background(), &rnsv1.AnswerRequest{Activity: "garden"})
-	if connect.CodeOf(err) != connect.CodeUnimplemented {
-		t.Fatalf("answered %v", err)
-	}
-}
-
 // 「[Fable 5.2] What Lambda hands this program for a call through the function URL reaches the contract, and」
 // 「[Fable 5.2] what the schedule hands it still ends what is overdue.」
 func TestTheFunctionURLReachesTheContract(t *testing.T) {

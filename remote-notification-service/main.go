@@ -133,6 +133,8 @@ func (s *service) door(ctx context.Context, in events.LambdaFunctionURLRequest) 
 		said = refuse(http.StatusBadRequest, "the body is no JSON object of what the phone says")
 	case subtle.ConstantTimeCompare([]byte(in.Headers["authorization"]), []byte("Bearer "+PhoneSecret(s.phones, h.Phone))) != 1:
 		said = refuse(http.StatusForbidden, "a phone is known by the secret it was given, and this has none or another")
+	case len(h.Action) > 0:
+		said = s.pressed(ctx, h)
 	default:
 		said = s.hear(ctx, h)
 	}
@@ -188,7 +190,7 @@ func main() {
 			log.Fatalf("the phones' secret was not read: %v", err)
 		}
 		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value)}
-		lambda.Start(s.door)
+		lambda.Start(s.phoneDoor())
 		return
 	}
 	// 「[Opus 5.5] The key is read once, when this instance starts: each read is a decryption.」
@@ -206,7 +208,8 @@ func main() {
 	}
 	s := &service{
 		rules: rules{MaxHours: atLeastOne("MAX_HOURS"), MaxActive: atLeastOne("MAX_ACTIVE"), MaxUrgentPerHour: atLeastOne("MAX_URGENT_PER_HOUR"),
-			FeedEvery: time.Duration(atLeastOne("FEED_SECONDS")) * time.Second, MaxFollowUps: atLeastOne("MAX_FOLLOW_UPS")},
+			FeedEvery: time.Duration(atLeastOne("FEED_SECONDS")) * time.Second, MaxFollowUps: atLeastOne("MAX_FOLLOW_UPS"),
+			Stays: 5 * time.Minute},
 		store:   store,
 		callers: strings.Split(need("CALLERS"), ","),
 		apple:   apple,

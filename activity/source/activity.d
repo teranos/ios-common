@@ -53,6 +53,8 @@ int run(string[] args)
         return args.length != 3 ? refused("feed", "nothing was fed", "activity feed takes what it displays, as one argument") : feed(name, args[2], sessionAt(environment.get("HOME", ""), session));
     case "ask":
         return args.length != 3 ? refused("ask", "nothing was asked", "activity ask takes its yes or no question, as one argument") : ask(name, args[2], sessionAt(environment.get("HOME", ""), session));
+    case "answer":
+        return args.length != 2 ? refused("answer", "no answer was read", "activity answer takes nothing more") : answered(name);
     case "end":
         return args.length != 2 ? refused("end", "nothing was ended", "activity end takes nothing more") : end(name, startAt(environment.get("HOME", ""), session));
     default:
@@ -62,7 +64,7 @@ int run(string[] args)
 
 int usage()
 {
-    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end");
+    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity answer | activity end");
     return 2;
 }
 
@@ -128,6 +130,9 @@ JSONValue surface(string name, string text, long due, bool asking = false)
     }
     approval["action"] = parseJSON(`{"event":{"name":"decided","context":{"stands":{"@path":"/stands"}}}}`);
     approval["action"]["event"]["context"]["waits"] = "activity/" ~ name;
+    // 「[Opus 5.5] A press says the proposal it was made on: the service takes it as the answer to that one alone.」
+    if (asking)
+        approval["action"]["event"]["context"]["proposal"] = text;
 
     JSONValue create = parseJSON(`{"components":[{"id":"root","component":"Pill","child":"waits","title":{"@path":"/title"}}]}`);
     create["surfaceId"] = "activity/" ~ name;
@@ -274,6 +279,18 @@ int ask(string name, string question, string at)
         return refused("ask", "nothing was asked", why);
     AskResponse said;
     if (const failed = call("Ask", asking(name, question, of, due), said))
+        return failed;
+    writeln(said.toJSONValue.toString);
+    return 0;
+}
+
+// 「[Fable 5.2] Answer reads the answer to the proposal asked last.」
+int answered(string name)
+{
+    auto asked = new AnswerRequest;
+    asked.activity = name;
+    AnswerResponse said;
+    if (const failed = call("Answer", asked, said))
         return failed;
     writeln(said.toJSONValue.toString);
     return 0;
@@ -575,6 +592,8 @@ unittest
     auto question = asked.a2ui[0].toJSONValue["createSurface"]["components"][1];
     assert(question["title"].str == "Restart K's QNTX now?" && question["says"].str == "Perf asks");
     assert(question["options"].array.length == 2 && question["options"][0]["label"].str == "yes" && question["options"][1]["label"].str == "no");
+    assert(question["action"]["event"]["context"]["proposal"].str == "Restart K's QNTX now?", "a press says the proposal it was made on");
+    assert("proposal" !in fed.a2ui[0].toJSONValue["createSurface"]["components"][1]["action"]["event"]["context"].object);
 }
 
 // 「[Opus 5.5] The end a start kept is what each feed and ask says; none kept, nothing is fed.」

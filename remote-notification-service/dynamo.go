@@ -214,7 +214,7 @@ func (d dynamo) active(ctx context.Context, phone string, since, untold int64) (
 }
 
 func (d dynamo) overdue(ctx context.Context, before, now int64) ([]*activity, error) {
-	return d.scan(ctx, "ended = :no AND (started <= :before OR (ends > :never AND ends <= :now))", map[string]types.AttributeValue{
+	return d.scan(ctx, "ended = :no AND (started <= :before OR (ends > :never AND ends <= :now) OR (closes > :never AND closes <= :now))", map[string]types.AttributeValue{
 		":no": &types.AttributeValueMemberBOOL{Value: false}, ":before": number(before), ":never": number(0), ":now": number(now),
 	})
 }
@@ -432,5 +432,17 @@ func (d dynamo) asked(ctx context.Context, id, start, ticket, proposal string, s
 			":no": &types.AttributeValueMemberBOOL{Value: false}, ":ticket": &types.AttributeValueMemberS{Value: ticket},
 			":proposal": &types.AttributeValueMemberS{Value: proposal}, ":none": &types.AttributeValueMemberS{Value: ""},
 			":zero": number(0), ":more": number(more),
+		})
+}
+
+func (d dynamo) answer(ctx context.Context, id, start, proposal, chose string, action json.RawMessage, closes int64) (bool, error) {
+	return d.update(ctx, id, "SET answered = :chose, answer = :action, closes = :closes",
+		"#start = :start AND ended = :no AND asked = :proposal AND (attribute_not_exists(answered) OR answered = :none)",
+		map[string]string{"#start": "start"},
+		map[string]types.AttributeValue{
+			":chose": &types.AttributeValueMemberS{Value: chose}, ":action": &types.AttributeValueMemberB{Value: action},
+			":closes": number(closes), ":start": &types.AttributeValueMemberS{Value: start},
+			":no": &types.AttributeValueMemberBOOL{Value: false}, ":proposal": &types.AttributeValueMemberS{Value: proposal},
+			":none": &types.AttributeValueMemberS{Value: ""},
 		})
 }
