@@ -226,7 +226,7 @@ func (c *at) now() time.Time { return c.t }
 
 func serviceAt(clock *at) (*service, kept, *apple) {
 	k, a := kept{}, &apple{}
-	return &service{rules: rules{MaxHours: 5, MaxActive: 3, MaxUrgentPerHour: 4, FeedEvery: 6 * time.Second, MaxFollowUps: 6, Stays: 5 * time.Minute}, store: k, apple: a, now: clock.now,
+	return &service{rules: rules{MaxHours: 5, MaxActive: 3, MaxUrgentPerHour: 4, FeedEvery: 6 * time.Second, MaxFollowUps: 6}, store: k, apple: a, now: clock.now,
 		wait: func(_ context.Context, d time.Duration) error { clock.t = clock.t.Add(d); return nil }}, k, a
 }
 

@@ -208,8 +208,7 @@ func main() {
 	}
 	s := &service{
 		rules: rules{MaxHours: atLeastOne("MAX_HOURS"), MaxActive: atLeastOne("MAX_ACTIVE"), MaxUrgentPerHour: atLeastOne("MAX_URGENT_PER_HOUR"),
-			FeedEvery: time.Duration(atLeastOne("FEED_SECONDS")) * time.Second, MaxFollowUps: atLeastOne("MAX_FOLLOW_UPS"),
-			Stays: 5 * time.Minute},
+			FeedEvery: time.Duration(atLeastOne("FEED_SECONDS")) * time.Second, MaxFollowUps: atLeastOne("MAX_FOLLOW_UPS")},
 		store:   store,
 		callers: strings.Split(need("CALLERS"), ","),
 		apple:   apple,

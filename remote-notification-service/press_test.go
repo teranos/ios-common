@@ -1,12 +1,17 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"connectrpc.com/connect/v2/connecthttp"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/teranos/ios-common/rns/v1/rnsv1connect"
 	"google.golang.org/protobuf/types/known/structpb"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -196,12 +201,69 @@ func TestThePhonesDoorGivesTheContractsRefusalWithItsError(t *testing.T) {
 	s.phones = "master"
 	said, err := s.phoneDoor()(context.Background(), events.LambdaFunctionURLRequest{
 		RawPath:        "/" + rnsv1connect.PhoneServicePressProcedure[1:],
-		Headers:        map[string]string{"content-type": "application/json"},
+		Headers:        map[string]string{"content-type": "application/json", "accept-encoding": "gzip"},
 		Body:           `{"phone":"nobody","start":"x#y","proposal":"p","option":"yes"}`,
 		RequestContext: events.LambdaFunctionURLRequestContext{HTTP: events.LambdaFunctionURLRequestContextHTTPDescription{Method: "POST", Path: rnsv1connect.PhoneServicePressProcedure}},
 	})
 	answered, buffered := said.(events.LambdaFunctionURLResponse)
-	if err != nil || !buffered || answered.StatusCode != http.StatusUnauthorized || !strings.Contains(answered.Body, "unauthenticated") || !strings.Contains(answered.Body, "REASON_UNKNOWN") {
+	if err != nil || !buffered || !answered.IsBase64Encoded {
 		t.Fatalf("the door answered %#v: %v", said, err)
+	}
+	// 「[Opus 5.5] Read as the phone reads it: base64 off, then gzip off where the answer says it is gzipped.」
+	raw, err := base64.StdEncoding.DecodeString(answered.Body)
+	if err != nil {
+		t.Fatalf("the door's body is no base64: %v", err)
+	}
+	if answered.Headers["Content-Encoding"] == "gzip" {
+		unzipped, err := gzip.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("the door's body is no gzip: %v", err)
+		}
+		if raw, err = io.ReadAll(unzipped); err != nil {
+			t.Fatalf("the door's gzip did not read: %v", err)
+		}
+	}
+	if answered.StatusCode != http.StatusUnauthorized || !strings.Contains(string(raw), "unauthenticated") || !strings.Contains(string(raw), "REASON_UNKNOWN") {
+		t.Fatalf("the door answered %d %v: %s", answered.StatusCode, answered.Headers, raw)
+	}
+}
+
+// 「[Opus 5.5] A press through the phone's door, asked for gzip as the phone asks: its answer reads, and says when the」
+// 「[Opus 5.5] activity closes, its 5 minutes on.」
+func TestAPressThroughThePhonesDoorReadsAsThePhoneReadsIt(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, _ := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	start := askedOf(t, s, calls, "garden", "Restart?")
+	door := &service{store: s.store, now: clock.now, phones: "master"}
+	said, err := door.phoneDoor()(context.Background(), events.LambdaFunctionURLRequest{
+		RawPath:        "/" + rnsv1connect.PhoneServicePressProcedure[1:],
+		Headers:        map[string]string{"content-type": "application/json", "accept-encoding": "gzip", "authorization": "Bearer " + PhoneSecret("master", "phone")},
+		Body:           `{"phone":"phone","start":"` + start + `","proposal":"Restart?","option":"yes","action":{"action":{"name":"decided"}}}`,
+		RequestContext: events.LambdaFunctionURLRequestContext{HTTP: events.LambdaFunctionURLRequestContextHTTPDescription{Method: "POST", Path: rnsv1connect.PhoneServicePressProcedure}},
+	})
+	answered, buffered := said.(events.LambdaFunctionURLResponse)
+	if err != nil || !buffered || !answered.IsBase64Encoded || answered.StatusCode != http.StatusOK {
+		t.Fatalf("the door answered %#v: %v", said, err)
+	}
+	raw, err := base64.StdEncoding.DecodeString(answered.Body)
+	if err != nil {
+		t.Fatalf("the door's body is no base64: %v", err)
+	}
+	if answered.Headers["Content-Encoding"] == "gzip" {
+		unzipped, err := gzip.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("the door's body is no gzip: %v", err)
+		}
+		if raw, err = io.ReadAll(unzipped); err != nil {
+			t.Fatalf("the door's gzip did not read: %v", err)
+		}
+	}
+	var pressed struct {
+		Closes time.Time `json:"closes"`
+	}
+	if err := json.Unmarshal(raw, &pressed); err != nil || !pressed.Closes.Equal(clock.now().Add(5*time.Minute)) || k[caller+"/garden"].Closes != pressed.Closes.Unix() {
+		t.Fatalf("the press read %s (%v); kept %+v", raw, err, k[caller+"/garden"])
 	}
 }

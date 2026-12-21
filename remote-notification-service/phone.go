@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -41,7 +42,8 @@ func (s *service) phoneDoor() func(context.Context, events.LambdaFunctionURLRequ
 }
 
 // 「[Opus 5.5] buffered is the contract's answer whole, body and all: the phone's door answers buffered, and a」
-// 「[Opus 5.5] streamed answer given there arrives with its body lost.」
+// 「[Opus 5.5] streamed answer given there arrives with its body lost. The body goes as base64: the phone asks for gzip,」
+// 「[Opus 5.5] and gzip's bytes given as text arrive mangled.」
 func buffered(streamed *events.LambdaFunctionURLStreamingResponse, err error) (events.LambdaFunctionURLResponse, error) {
 	if err != nil {
 		return events.LambdaFunctionURLResponse{}, err
@@ -52,7 +54,7 @@ func buffered(streamed *events.LambdaFunctionURLStreamingResponse, err error) (e
 			return events.LambdaFunctionURLResponse{}, failed(origin.Make(not("door", "the phone's answer was not given", rnsv1.Reason_REASON_FAILED, "the contract's answer did not read: %v", err)))
 		}
 	}
-	return events.LambdaFunctionURLResponse{StatusCode: streamed.StatusCode, Headers: streamed.Headers, Cookies: streamed.Cookies, Body: string(body)}, nil
+	return events.LambdaFunctionURLResponse{StatusCode: streamed.StatusCode, Headers: streamed.Headers, Cookies: streamed.Cookies, Body: base64.StdEncoding.EncodeToString(body), IsBase64Encoded: true}, nil
 }
 
 type phoneCalls struct{ s *service }

@@ -29,9 +29,11 @@ type rules struct {
 	// "max 6x stall break"
 	// 「[Fable 5.2] A proposal asked after an answer follows it up, while the activity still stays; how often is a setting.」
 	MaxFollowUps int
-	// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
-	Stays time.Duration
 }
+
+// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
+// 「[Opus 5.5] One for every service built: the phone's door takes the press, and has no other rule.」
+const stays = 5 * time.Minute
 
 // 「[Opus 5.5] activity is one Live Activity a caller started here, as it is kept between calls.」
 type activity struct {

@@ -89,7 +89,7 @@ func (s *service) press(ctx context.Context, phone, named, proposal, chose strin
 		return 0, because(connect.CodeNotFound, rnsv1.Reason_REASON_PAST_ITS_TIME, "%s is past its time; the press came after, and is not taken", named)
 	}
 	// 「[Opus 5.5] Its 5 minutes from the answer, never past the time its start gave.」
-	closes := now.Add(s.rules.Stays).Unix()
+	closes := now.Add(stays).Unix()
 	if k.Ends != 0 && k.Ends < closes {
 		closes = k.Ends
 	}
