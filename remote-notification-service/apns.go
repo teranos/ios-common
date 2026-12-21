@@ -15,6 +15,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"sync"
 	"time"
@@ -162,6 +163,11 @@ func (a *apns) send(ctx context.Context, t told) (string, error) {
 	req.Header.Set("content-type", "application/json")
 	answer, err := a.client.Do(req)
 	if err != nil {
+		// 「[Opus 5.5] The failure names the request's address, which holds the whole token: it is said with the token's first 8.」
+		var at *url.Error
+		if errors.As(err, &at) {
+			err = fmt.Errorf("%s %s/3/device/%s…: %w", at.Op, a.at, firstOf(t.Token), at.Err)
+		}
 		sent(t, len(body), 0, "", err.Error())
 		return "", fmt.Errorf("Apple at %s was not reached: %w", a.at, err)
 	}
@@ -182,13 +188,17 @@ func (a *apns) send(ctx context.Context, t told) (string, error) {
 	return "", &refused{Status: answer.StatusCode, Reason: why.Reason, Gone: answer.StatusCode == http.StatusGone || why.Reason == "Unregistered"}
 }
 
+// 「[Opus 5.5] firstOf is a token as the log names it: its first 8 characters.」
+func firstOf(token string) string {
+	if len(token) > 8 {
+		return token[:8]
+	}
+	return token
+}
+
 // 「[Opus 5.5] sent puts every send to Apple, and Apple's answer, in the log: what reached the phone is never only」
 // 「[Opus 5.5] the phone's to say. The token is named by its first 8 characters.」
 func sent(t told, size, status int, id, said string) {
-	token := t.Token
-	if len(token) > 8 {
-		token = token[:8]
-	}
-	line, _ := json.Marshal(map[string]any{"sent": t.Event, "token": token, "priority": t.Priority, "bytes": size, "dismissal": t.Dismissal, "apple": status, "apns_id": id, "said": said})
+	line, _ := json.Marshal(map[string]any{"sent": t.Event, "token": firstOf(t.Token), "priority": t.Priority, "bytes": size, "dismissal": t.Dismissal, "apple": status, "apns_id": id, "said": said})
 	log.Print(string(line))
 }

@@ -51,7 +51,7 @@ func (k kept) spend(_ context.Context, id string, until int64) (bool, error) {
 
 func (k kept) keepToken(_ context.Context, id, phone, start, token string) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Phone != phone || a.Start != start {
+	if !ok || a.Phone != phone || a.Start != start || a.Ended {
 		return false, nil
 	}
 	a.Token = token
