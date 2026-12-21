@@ -24,9 +24,9 @@ import (
 // 「[Fable 5.2] phone only.」
 type phoneKey struct{}
 
-// 「[Opus 5.5] phoneDoor is the phone's door: the contract's phone calls, and beside them what phones said before」
+// 「[Opus 5.5] phoneService is PhoneService: the contract's phone calls, and beside them what phones said before」
 // 「[Opus 5.5] it, until every island speaks it.」
-func (s *service) phoneDoor() func(context.Context, events.LambdaFunctionURLRequest) (any, error) {
+func (s *service) phoneService() func(context.Context, events.LambdaFunctionURLRequest) (any, error) {
 	server := connect.NewServer()
 	rnsv1connect.RegisterPhoneServiceHandler(server, phoneCalls{s})
 	contract := http.NewServeMux()
@@ -47,11 +47,11 @@ func (s *service) phoneDoor() func(context.Context, events.LambdaFunctionURLRequ
 			log.Print(string(line))
 			return answered, err
 		}
-		return s.door(ctx, in)
+		return s.legacyPhone(ctx, in)
 	}
 }
 
-// 「[Opus 5.5] buffered is the contract's answer whole, body and all: the phone's door answers buffered, and a」
+// 「[Opus 5.5] buffered is the contract's answer whole, body and all: PhoneService answers buffered, and a」
 // 「[Opus 5.5] streamed answer given there arrives with its body lost. The body goes as base64: the phone asks for gzip,」
 // 「[Opus 5.5] and gzip's bytes given as text arrive mangled.」
 func buffered(streamed *events.LambdaFunctionURLStreamingResponse, err error) (events.LambdaFunctionURLResponse, error) {
@@ -61,7 +61,7 @@ func buffered(streamed *events.LambdaFunctionURLStreamingResponse, err error) (e
 	var body []byte
 	if streamed.Body != nil {
 		if body, err = io.ReadAll(streamed.Body); err != nil {
-			return events.LambdaFunctionURLResponse{}, failed(origin.Make(not("door", "the phone's answer was not given", rnsv1.Reason_REASON_FAILED, "the contract's answer did not read: %v", err)))
+			return events.LambdaFunctionURLResponse{}, failed(origin.Make(not("PhoneService", "the phone's answer was not given", rnsv1.Reason_REASON_FAILED, "the contract's answer did not read: %v", err)))
 		}
 	}
 	return events.LambdaFunctionURLResponse{StatusCode: streamed.StatusCode, Headers: streamed.Headers, Cookies: streamed.Cookies, Body: base64.StdEncoding.EncodeToString(body), IsBase64Encoded: true}, nil

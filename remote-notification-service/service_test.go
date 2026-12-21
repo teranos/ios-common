@@ -450,7 +450,7 @@ func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
 }
 
 func TestAPhonesSecretSpeaksForThatPhoneOnly(t *testing.T) {
-	if PhoneSecret("door", "operator") == PhoneSecret("door", "other") || PhoneSecret("door", "operator") != PhoneSecret("door", "operator") {
+	if PhoneSecret("master", "operator") == PhoneSecret("master", "other") || PhoneSecret("master", "operator") != PhoneSecret("master", "operator") {
 		t.Fatal("a phone's secret is not its own")
 	}
 }

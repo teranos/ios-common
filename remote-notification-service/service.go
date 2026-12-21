@@ -32,7 +32,7 @@ type rules struct {
 }
 
 // "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
-// 「[Opus 5.5] One for every service built: the phone's door takes the press, and has no other rule.」
+// 「[Opus 5.5] One for every service built: PhoneService takes the press, and has no other rule.」
 const stays = 5 * time.Minute
 
 // 「[Opus 5.5] activity is one Live Activity a caller started here, as it is kept between calls.」
@@ -155,7 +155,7 @@ type service struct {
 	now   func() time.Time
 	// 「[Opus 5.5] wait waits d, or until ctx is done: a feed waits its turn, and an End a feed on its way.」
 	wait func(ctx context.Context, d time.Duration) error
-	// 「[Opus 5.5] phones is the secret a phone gives at the phone's door. Set, this run is that door and nothing else.」
+	// 「[Opus 5.5] phones is the secret a phone gives PhoneService. Set, this run is PhoneService and nothing else.」
 	phones string
 	// 「[Opus 5.5] callers are the did:keys whose signature lets a request in.」
 	callers []string

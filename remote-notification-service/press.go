@@ -39,7 +39,7 @@ func (s *service) pressed(ctx context.Context, h heard) answer {
 	return answer{Status: http.StatusOK}
 }
 
-// 「[Opus 5.5] statusOf is the door's HTTP status of a refusal the contract names by its code.」
+// 「[Opus 5.5] statusOf is the HTTP status legacyPhone gives a refusal the contract names by its code.」
 func statusOf(code connect.Code) int {
 	switch code {
 	case connect.CodeInvalidArgument:

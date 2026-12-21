@@ -4,21 +4,21 @@ import Foundation
 // "why cant i have something that is absolutely dependable and reliable, even when QNTX is down"
 //
 // 「[Opus 5.5] The tokens Apple gives this phone, handed to remote-notification-service as they are handed to the node,」
-// 「[Opus 5.5] so the service reaches the phone without the node. The app names the service's phone door, its secret and」
+// 「[Opus 5.5] so the service reaches the phone without the node. The app names the service's PhoneService, its secret and」
 // 「[Opus 5.5] the phone's name under RemoteNotificationService in its Info.plist; an app that names none hands nothing.」
 enum ServiceTokens {
-  private struct Door {
+  private struct PhoneService {
     let url: URL
     let secret: String
     let phone: String
   }
 
-  private static let door: Door? = {
+  private static let phoneService: PhoneService? = {
     guard let held = Bundle.main.object(forInfoDictionaryKey: "RemoteNotificationService") as? [String: String],
       let url = held["url"].flatMap(URL.init(string:)), let secret = held["secret"], let phone = held["phone"],
       !secret.isEmpty, !phone.isEmpty
     else { return nil }
-    return Door(url: url, secret: secret, phone: phone)
+    return PhoneService(url: url, secret: secret, phone: phone)
   }()
 
   private static let turn = DispatchQueue(label: "service.tokens")
@@ -35,14 +35,14 @@ enum ServiceTokens {
   /// 「[Opus 5.5] Hands token to the service: the phone's own where activity is nil, else the token of that activity, by」
   /// 「[Opus 5.5] the name the service gave it.」
   static func hand(token: String, activity: String?) {
-    guard door != nil else { return }
+    guard phoneService != nil else { return }
     turn.sync { newest[activity ?? ""] = token }
     again()
   }
 
   /// 「[Opus 5.5] Hands what the service has not taken: after a token, and when the app comes to the front.」
   static func again() {
-    guard let door else { return }
+    guard let phoneService else { return }
     let begins: Bool = turn.sync {
       if handing {
         // 「[Opus 5.5] A worker is going: it is woken, and asks again without the wait it had grown.」
@@ -73,9 +73,9 @@ enum ServiceTokens {
         for key in owed {
           // 「[Opus 5.5] The token is read as it is handed, so one Apple replaced during this pass is never sent.」
           guard let token: String = turn.sync(execute: { newest[key] }), turn.sync(execute: { taken[key] != token }) else { continue }
-          var body: [String: String] = ["phone": door.phone, "token": token]
+          var body: [String: String] = ["phone": phoneService.phone, "token": token]
           if !key.isEmpty { body["activity"] = key }
-          switch await said(body, to: door) {
+          switch await said(body, to: phoneService) {
           case .taken:
             turn.sync { taken[key] = token }
           case .notGoing:
@@ -113,25 +113,25 @@ enum ServiceTokens {
   /// 「[Opus 5.5] A press on an activity the service started, by the name it gave it: the service keeps it as the」
   /// 「[Opus 5.5] answer its caller reads. Throws the SacredError of what it answered when it did not.」
   static func pressed(_ activity: String, _ action: Any) async throws {
-    guard let door else {
+    guard let phoneService else {
       throw Island.failed(
-        "the service names no door here", "pressed on \(activity), and this build names no RemoteNotificationService",
+        "the service names no PhoneService here", "pressed on \(activity), and this build names no RemoteNotificationService",
         region: "press")
     }
     // 「[Fable 5.2] Press is the person's answer.」 PhoneService/Press, as the contract (proto/rns/v1/rns.proto) says it.
     let context = ((action as? [String: Any])?["action"] as? [String: Any])?["context"] as? [String: Any]
     let proposal = context?["proposal"] as? String ?? ""
     let option = (context?["stands"] as? [String: Any])?["option"] as? String ?? ""
-    var request = URLRequest(url: door.url.appendingPathComponent("rns.v1.PhoneService/Press"))
+    var request = URLRequest(url: phoneService.url.appendingPathComponent("rns.v1.PhoneService/Press"))
     request.httpMethod = "POST"
     request.timeoutInterval = 20
-    request.setValue("Bearer \(door.secret)", forHTTPHeaderField: "authorization")
+    request.setValue("Bearer \(phoneService.secret)", forHTTPHeaderField: "authorization")
     request.setValue("application/json", forHTTPHeaderField: "content-type")
     let answered: Data
     let response: URLResponse
     do {
       request.httpBody = try JSONSerialization.data(withJSONObject: [
-        "phone": door.phone, "start": activity, "proposal": proposal, "option": option, "action": action,
+        "phone": phoneService.phone, "start": activity, "proposal": proposal, "option": option, "action": action,
       ])
       (answered, response) = try await URLSession.shared.data(for: request)
     } catch {
@@ -148,16 +148,16 @@ enum ServiceTokens {
   /// 「[Opus 5.5] Hands a token by the contract: RegisterActivity where it is an activity's, by the name the service gave」
   /// 「[Opus 5.5] the start, else RegisterPhone. The contract answers not_found as 404, which the service says of a start」
   /// 「[Opus 5.5] not going.」
-  private static func said(_ body: [String: String], to door: Door) async -> Said {
+  private static func said(_ body: [String: String], to phoneService: PhoneService) async -> Said {
     var said = ["phone": body["phone"] ?? "", "token": body["token"] ?? ""]
     var call = "rns.v1.PhoneService/RegisterPhone"
     if let start = body["activity"] {
       said["start"] = start
       call = "rns.v1.PhoneService/RegisterActivity"
     }
-    var request = URLRequest(url: door.url.appendingPathComponent(call))
+    var request = URLRequest(url: phoneService.url.appendingPathComponent(call))
     request.httpMethod = "POST"
-    request.setValue("Bearer \(door.secret)", forHTTPHeaderField: "authorization")
+    request.setValue("Bearer \(phoneService.secret)", forHTTPHeaderField: "authorization")
     request.setValue("application/json", forHTTPHeaderField: "content-type")
     do {
       request.httpBody = try JSONSerialization.data(withJSONObject: said)

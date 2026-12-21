@@ -159,13 +159,13 @@ func TestThePhoneSpeaksTheContractWithTheKeyItHolds(t *testing.T) {
 	rnsv1connect.RegisterPhoneServiceHandler(server, phoneCalls{s})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)
-	door := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), phoneKey{}, r.Header.Get("Authorization"))))
 	}))
-	defer door.Close()
+	defer served.Close()
 	keyed := func(key string) rnsv1connect.PhoneServiceClient {
 		holds := &http.Client{Transport: keyHolder{key}}
-		return rnsv1connect.NewPhoneServiceClient(connect.NewClient(connecthttp.NewTransport(holds, door.URL, connecthttp.WithProtoJSON())))
+		return rnsv1connect.NewPhoneServiceClient(connect.NewClient(connecthttp.NewTransport(holds, served.URL, connecthttp.WithProtoJSON())))
 	}
 	action, _ := structpb.NewStruct(map[string]any{"action": map[string]any{"name": "decided"}})
 	press := &rnsv1.PressRequest{Phone: "phone", Start: start, Proposal: "Restart?", Option: "yes", Action: action}
@@ -194,12 +194,12 @@ func (h keyHolder) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-// 「[Opus 5.5] The phone's door answers buffered: a refusal by the contract arrives there with its Error whole.」
+// 「[Opus 5.5] PhoneService answers buffered: a refusal by the contract arrives there with its Error whole.」
 func TestThePhonesDoorGivesTheContractsRefusalWithItsError(t *testing.T) {
 	clock := &at{time.Unix(1_800_000_000, 0)}
 	s, _, _ := serviceAt(clock)
 	s.phones = "master"
-	said, err := s.phoneDoor()(context.Background(), events.LambdaFunctionURLRequest{
+	said, err := s.phoneService()(context.Background(), events.LambdaFunctionURLRequest{
 		RawPath:        "/" + rnsv1connect.PhoneServicePressProcedure[1:],
 		Headers:        map[string]string{"content-type": "application/json", "accept-encoding": "gzip"},
 		Body:           `{"phone":"nobody","start":"x#y","proposal":"p","option":"yes"}`,
@@ -207,28 +207,28 @@ func TestThePhonesDoorGivesTheContractsRefusalWithItsError(t *testing.T) {
 	})
 	answered, buffered := said.(events.LambdaFunctionURLResponse)
 	if err != nil || !buffered || !answered.IsBase64Encoded {
-		t.Fatalf("the door answered %#v: %v", said, err)
+		t.Fatalf("PhoneService answered %#v: %v", said, err)
 	}
 	// 「[Opus 5.5] Read as the phone reads it: base64 off, then gzip off where the answer says it is gzipped.」
 	raw, err := base64.StdEncoding.DecodeString(answered.Body)
 	if err != nil {
-		t.Fatalf("the door's body is no base64: %v", err)
+		t.Fatalf("PhoneService's body is no base64: %v", err)
 	}
 	if answered.Headers["Content-Encoding"] == "gzip" {
 		unzipped, err := gzip.NewReader(bytes.NewReader(raw))
 		if err != nil {
-			t.Fatalf("the door's body is no gzip: %v", err)
+			t.Fatalf("PhoneService's body is no gzip: %v", err)
 		}
 		if raw, err = io.ReadAll(unzipped); err != nil {
-			t.Fatalf("the door's gzip did not read: %v", err)
+			t.Fatalf("PhoneService's gzip did not read: %v", err)
 		}
 	}
 	if answered.StatusCode != http.StatusUnauthorized || !strings.Contains(string(raw), "unauthenticated") || !strings.Contains(string(raw), "REASON_UNKNOWN") {
-		t.Fatalf("the door answered %d %v: %s", answered.StatusCode, answered.Headers, raw)
+		t.Fatalf("PhoneService answered %d %v: %s", answered.StatusCode, answered.Headers, raw)
 	}
 }
 
-// 「[Opus 5.5] A press through the phone's door, asked for gzip as the phone asks: its answer reads, and says when the」
+// 「[Opus 5.5] A press through PhoneService, asked for gzip as the phone asks: its answer reads, and says when the」
 // 「[Opus 5.5] activity closes, its 5 minutes on.」
 func TestAPressThroughThePhonesDoorReadsAsThePhoneReadsIt(t *testing.T) {
 	clock := &at{time.Unix(1_800_000_000, 0)}
@@ -236,8 +236,8 @@ func TestAPressThroughThePhonesDoorReadsAsThePhoneReadsIt(t *testing.T) {
 	calls, caller := calling(t, s, clock)
 	registered(t, s, "phone")
 	start := askedOf(t, s, calls, "garden", "Restart?")
-	door := &service{store: s.store, now: clock.now, phones: "master"}
-	said, err := door.phoneDoor()(context.Background(), events.LambdaFunctionURLRequest{
+	phones := &service{store: s.store, now: clock.now, phones: "master"}
+	said, err := phones.phoneService()(context.Background(), events.LambdaFunctionURLRequest{
 		RawPath:        "/" + rnsv1connect.PhoneServicePressProcedure[1:],
 		Headers:        map[string]string{"content-type": "application/json", "accept-encoding": "gzip", "authorization": "Bearer " + PhoneSecret("master", "phone")},
 		Body:           `{"phone":"phone","start":"` + start + `","proposal":"Restart?","option":"yes","action":{"action":{"name":"decided"}}}`,
@@ -245,19 +245,19 @@ func TestAPressThroughThePhonesDoorReadsAsThePhoneReadsIt(t *testing.T) {
 	})
 	answered, buffered := said.(events.LambdaFunctionURLResponse)
 	if err != nil || !buffered || !answered.IsBase64Encoded || answered.StatusCode != http.StatusOK {
-		t.Fatalf("the door answered %#v: %v", said, err)
+		t.Fatalf("PhoneService answered %#v: %v", said, err)
 	}
 	raw, err := base64.StdEncoding.DecodeString(answered.Body)
 	if err != nil {
-		t.Fatalf("the door's body is no base64: %v", err)
+		t.Fatalf("PhoneService's body is no base64: %v", err)
 	}
 	if answered.Headers["Content-Encoding"] == "gzip" {
 		unzipped, err := gzip.NewReader(bytes.NewReader(raw))
 		if err != nil {
-			t.Fatalf("the door's body is no gzip: %v", err)
+			t.Fatalf("PhoneService's body is no gzip: %v", err)
 		}
 		if raw, err = io.ReadAll(unzipped); err != nil {
-			t.Fatalf("the door's gzip did not read: %v", err)
+			t.Fatalf("PhoneService's gzip did not read: %v", err)
 		}
 	}
 	var pressed struct {
