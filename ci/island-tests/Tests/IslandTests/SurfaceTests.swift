@@ -84,10 +84,10 @@ final class ASurfaceIsReadAsItsMessagesSay: XCTestCase {
         with: #"{"label": "send now", "means": "yes", "steps": [{"says": "released to Alder", "settles": "stands"}]}"#))
     let options = try XCTUnwrap(try Surface.of(released).get().shown.lead?.options)
     XCTAssertEqual(options.map(\.label), ["send now", "delay", "cancel"])
-    XCTAssertEqual(options.map(\.leaves), [.stands, .atOnce, .inAMinute])
+    XCTAssertEqual(options.map(\.leaves), [.stands, .atOnce, .atOnce])
     XCTAssertEqual(options.first?.says, "released to Alder")
-    // 「[Fable 5.2] Where the node says nothing of how it settles, it leaves in a minute, as it did.」
-    XCTAssertEqual(try Surface.of(messages(waits)).get().shown.lead?.options.first?.leaves, .inAMinute)
+    // "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
+    XCTAssertEqual(try Surface.of(messages(waits)).get().shown.lead?.options.first?.leaves, .atOnce)
   }
 
   func testWhatTheDataModelIsToldAfterIsWhatIsDrawn() throws {
