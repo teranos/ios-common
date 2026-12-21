@@ -50,6 +50,10 @@ func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndRe
 	if no := s.standing(name, id, said.GetStart(), kept, now); no != nil {
 		return nil, refusal(no.code, origin.Make(not(surface, title, no.reason, "%s", no.why)))
 	}
+	// "An end can be said only while it is unanswered."
+	if kept.Answered != "" {
+		return nil, refusal(connect.CodeFailedPrecondition, origin.Make(not(surface, title, rnsv1.Reason_REASON_ANSWERED, "%q was answered %q: it stays its time, and the service ends it", kept.Asked, kept.Answered)))
+	}
 	t.Token = kept.Token
 	if t.Priority, err = s.priority(ctx, id, kept, now); err != nil {
 		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "its send at priority 10 was not kept, and Apple was not told: %v", err)))

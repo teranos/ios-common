@@ -302,3 +302,26 @@ func TestATokenForAStartThatIsOverEndsItOnThePhone(t *testing.T) {
 		t.Fatalf("ended again: %v, %+v", err, a.told[told:])
 	}
 }
+
+// "An end can be said only while it is unanswered."
+func TestAnEndOfWhatIsAnsweredIsRefusedAndTheServiceEndsItAfterItsTime(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	start := askedOf(t, s, calls, "garden", "Restart?")
+	if said := s.pressed(context.Background(), pressing(start, "Restart?", "yes")); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	told := len(a.told)
+	_, err := calls.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeFailedPrecondition, rnsv1.Reason_REASON_ANSWERED)
+	if len(a.told) != told || k[caller+"/garden"].Ended {
+		t.Fatalf("an end of what is answered reached Apple %+v, kept %+v", a.told[told:], k[caller+"/garden"])
+	}
+	// 「[Opus 5.5] It stays its 5 minutes, and the service ends it.」
+	clock.t = clock.t.Add(stays + time.Second)
+	if err := s.endOverdue(context.Background()); err != nil || !k[caller+"/garden"].Ended || len(a.told) != told+1 || a.told[told].Event != eventEnd {
+		t.Fatalf("after its time it was not ended: %v, %+v", err, a.told[told:])
+	}
+}
