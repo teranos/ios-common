@@ -513,9 +513,25 @@ func TestAStartNeverSentFreesItsNameOnceUntoldHasPassed(t *testing.T) {
 
 func (k kept) answer(_ context.Context, id, start, proposal, chose string, action json.RawMessage, closes int64) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Start != start || a.Ended || a.Asked != proposal || a.Answered != "" {
+	if !ok || a.Start != start || a.Ended || a.Asked != proposal || a.Answered != "" || a.Ending != 0 {
 		return false, nil
 	}
 	a.Answered, a.Answer, a.Closes = chose, action, closes
 	return true, nil
+}
+
+func (k kept) ending(_ context.Context, id, start string, at int64) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || a.Answered != "" {
+		return false, nil
+	}
+	a.Ending = at
+	return true, nil
+}
+
+func (k kept) unending(_ context.Context, id, start string) error {
+	if a, ok := k[id]; ok && a.Start == start {
+		a.Ending = 0
+	}
+	return nil
 }

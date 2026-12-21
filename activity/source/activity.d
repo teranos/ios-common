@@ -34,6 +34,9 @@ enum lastsSeconds = 25 * 60;
 /// 「[Fable 5.2] How long the service is given to answer one call.」
 enum answersWithin = 20.seconds;
 
+/// 「[Opus 5.5] How often an ask reads whether it is answered: each read is one call of the contract.」
+enum readsEvery = 2.seconds;
+
 enum catalog = "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json";
 
 /// 「[Opus 5.5] The command line, as main is given it.」
@@ -53,8 +56,6 @@ int run(string[] args)
         return args.length != 3 ? refused("feed", "nothing was fed", "activity feed takes what it displays, as one argument") : feed(name, args[2], sessionAt(environment.get("HOME", ""), session));
     case "ask":
         return args.length != 3 ? refused("ask", "nothing was asked", "activity ask takes its yes or no question, as one argument") : ask(name, args[2], sessionAt(environment.get("HOME", ""), session));
-    case "answer":
-        return args.length != 2 ? refused("answer", "no answer was read", "activity answer takes nothing more") : answered(name);
     case "end":
         return args.length != 2 ? refused("end", "nothing was ended", "activity end takes nothing more") : end(name, startAt(environment.get("HOME", ""), session));
     default:
@@ -64,7 +65,7 @@ int run(string[] args)
 
 int usage()
 {
-    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity answer | activity end");
+    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end");
     return 2;
 }
 
@@ -277,23 +278,54 @@ int ask(string name, string question, string at)
         return refused("ask", "nothing was asked", why);
     if (!keptStart(buildPath(at, "fed"), of, why))
         return refused("ask", "nothing was asked", why);
+    // 「[Opus 5.5] The start this session kept: the answer is read of it, and of no start begun since.」
+    string start;
+    if (!keptStart(buildPath(at, "start"), start, why))
+        return refused("ask", "nothing was asked", why);
+    if (start.length == 0)
+        return refused("ask", "nothing was asked", "no start of " ~ name ~ " is kept at " ~ buildPath(at, "start") ~ ": activity start keeps one");
     AskResponse said;
     if (const failed = call("Ask", asking(name, question, of, due), said))
         return failed;
     writeln(said.toJSONValue.toString);
-    return 0;
+    return answerTo(name, question, start, due);
 }
 
-// 「[Fable 5.2] Answer reads the answer to the proposal asked last.」
-int answered(string name)
+// "The island's press is the answer, `activity ask` reads it"
+// "Answer says what was pressed. The caller asks; the service never calls back." (rns.proto)
+// "no, the caller cant go longer than 25 min"
+/// 「[Opus 5.5] The press that answers question, printed as the service read it. Unpressed by due, it is said so.」
+int answerTo(string name, string question, string start, long due)
 {
+    import core.thread : Thread;
+    import std.algorithm.comparison : min;
+    import std.datetime.systime : Clock, SysTime;
+
     auto asked = new AnswerRequest;
     asked.activity = name;
-    AnswerResponse said;
-    if (const failed = call("Answer", asked, said))
-        return failed;
-    writeln(said.toJSONValue.toString);
-    return 0;
+    while (true)
+    {
+        const left = due - Clock.currTime.toUnixTime;
+        if (left <= 0)
+            return refused("ask", question ~ " was not answered", "nothing was pressed in the activity's time, which ended at " ~ SysTime.fromUnixTime(due).toISOExtString);
+        AnswerResponse said;
+        if (const failed = call("Answer", asked, said))
+            return failed;
+        if (said.start != start)
+            return refused("ask", question ~ " was not answered", start ~ " is over: " ~ said.start ~ " was started since");
+        if (said.proposal == question && answered(said))
+        {
+            writeln(said.toJSONValue.toString);
+            return 0;
+        }
+        Thread.sleep(min(readsEvery, left.seconds));
+    }
+}
+
+/// 「[Opus 5.5] Whether what the service read holds a press.」
+bool answered(const AnswerResponse said)
+{
+    return said.answer !is null && said.answer.option.length > 0;
 }
 
 /// 「[Opus 5.5] Where the session keeps the start its activity was given: its end ends that start, and no other」
@@ -430,6 +462,17 @@ int post(string url, ref const Key key, const(ubyte)[] said, string named, out i
     status = http.statusLine.code;
     answered = got;
     return 0;
+}
+
+unittest
+{
+    // 「[Opus 5.5] Read before a press, the answer is unset; pressed, it holds the option.」
+    auto read = new AnswerResponse;
+    assert(!answered(read));
+    read.answer = new Answer;
+    assert(!answered(read));
+    read.answer.option = "yes";
+    assert(answered(read));
 }
 
 unittest

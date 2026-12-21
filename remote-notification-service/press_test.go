@@ -302,3 +302,101 @@ func TestATokenForAStartThatIsOverEndsItOnThePhone(t *testing.T) {
 		t.Fatalf("ended again: %v, %+v", err, a.told[told:])
 	}
 }
+
+// "An end can be said only while it is unanswered."
+func TestAnEndOfWhatIsAnsweredIsRefusedAndTheServiceEndsItAfterItsTime(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	start := askedOf(t, s, calls, "garden", "Restart?")
+	if said := s.pressed(context.Background(), pressing(start, "Restart?", "yes")); said.Status != http.StatusOK {
+		t.Fatalf("the press was answered %+v", said)
+	}
+	told := len(a.told)
+	_, err := calls.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeFailedPrecondition, rnsv1.Reason_REASON_ANSWERED)
+	if len(a.told) != told || k[caller+"/garden"].Ended {
+		t.Fatalf("an end of what is answered reached Apple %+v, kept %+v", a.told[told:], k[caller+"/garden"])
+	}
+	// 「[Opus 5.5] It stays its 5 minutes, and the service ends it.」
+	clock.t = clock.t.Add(stays + time.Second)
+	if err := s.endOverdue(context.Background()); err != nil || !k[caller+"/garden"].Ended || len(a.told) != told+1 || a.told[told].Event != eventEnd {
+		t.Fatalf("after its time it was not ended: %v, %+v", err, a.told[told:])
+	}
+}
+
+// "From the end on, no press is taken." (rns.proto)
+func TestAnAnswerOfWhatEndedUnansweredSaysItEnded(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, _ := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	askedOf(t, s, calls, "garden", "Restart?")
+	if read, err := calls.Answer(context.Background(), &rnsv1.AnswerRequest{Activity: "garden"}); err != nil || read.GetAnswer() != nil {
+		t.Fatalf("while it is going and unanswered, Answer read %v, %v", read, err)
+	}
+	clock.t = clock.t.Add(time.Duration(s.rules.MaxHours)*time.Hour + time.Minute)
+	if err := s.endOverdue(context.Background()); err != nil || !k[caller+"/garden"].Ended {
+		t.Fatalf("it was not ended: %v", err)
+	}
+	_, err := calls.Answer(context.Background(), &rnsv1.AnswerRequest{Activity: "garden"})
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_ENDED)
+}
+
+// 「[Opus 5.5] pressedBeforeEnding is the store with a press landing just before the end is taken on its way.」
+type pressedBeforeEnding struct {
+	kept
+	press func()
+}
+
+func (p pressedBeforeEnding) ending(ctx context.Context, id, start string, at int64) (bool, error) {
+	p.press()
+	return p.kept.ending(ctx, id, start, at)
+}
+
+// "An end can be said only while it is unanswered."
+// 「[Opus 5.5] A press that lands after End read the activity, and before Apple is told, refuses the end.」
+func TestAPressBetweenAnEndsReadAndItsSendRefusesTheEnd(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	start := askedOf(t, s, calls, "garden", "Restart?")
+	s.store = pressedBeforeEnding{kept: k, press: func() {
+		if said := s.pressed(context.Background(), pressing(start, "Restart?", "yes")); said.Status != http.StatusOK {
+			t.Fatalf("the press was answered %+v", said)
+		}
+	}}
+	told := len(a.told)
+	_, err := calls.End(context.Background(), ending(t, "garden"))
+	refusedWith(t, err, connect.CodeFailedPrecondition, rnsv1.Reason_REASON_ANSWERED)
+	if kept := k[caller+"/garden"]; len(a.told) != told || kept.Ended || kept.Answered != "yes" || kept.Ending != 0 {
+		t.Fatalf("the end reached Apple %+v; kept %+v", a.told[told:], kept)
+	}
+}
+
+// 「[Opus 5.5] While an end is on its way no press is taken; one Apple did not take is given back, and presses are again.」
+func TestAnEndOnItsWayRefusesAPressAndOneAppleRefusedIsGivenBack(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	start := askedOf(t, s, calls, "garden", "Restart?")
+	k[caller+"/garden"].Ending = clock.now().Unix()
+	if said := s.pressed(context.Background(), pressing(start, "Restart?", "yes")); said.Status == http.StatusOK {
+		t.Fatalf("a press was taken while an end was on its way: %+v", said)
+	}
+	k[caller+"/garden"].Ending = 0
+	a.no = &refused{Status: http.StatusBadRequest, Reason: "BadDeviceToken"}
+	if _, err := calls.End(context.Background(), ending(t, "garden")); err == nil {
+		t.Fatal("an end Apple refused was answered as done")
+	}
+	a.no = nil
+	if kept := k[caller+"/garden"]; kept.Ended || kept.Ending != 0 {
+		t.Fatalf("the end Apple refused was not given back: %+v", kept)
+	}
+	if said := s.pressed(context.Background(), pressing(start, "Restart?", "yes")); said.Status != http.StatusOK {
+		t.Fatalf("after the end was given back the press was answered %+v", said)
+	}
+}
