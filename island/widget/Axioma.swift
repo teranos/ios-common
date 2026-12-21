@@ -510,22 +510,13 @@ private struct LockSlots: View {
     .font(Law.small)
     .padding(.horizontal, Law.lockAt)
     .frame(maxWidth: .infinity).frame(height: Law.slotOne)
-    .modifier(Glass())
   }
 }
 
-// 「[Opus 5.5] The lock screen as Apple recommends it, glass, where the phone has it (iOS 26); its ground before.」
-private struct Glass: ViewModifier {
-  func body(content: Content) -> some View {
-    if #available(iOS 26.0, *) {
-      content.glassEffect(.regular, in: .rect)
-    } else {
-      content
-    }
-  }
-}
-
-// 「[Opus 5.5] What the lock screen paints behind it: nothing where it is glass.」
+// "its not like i dont want glass"
+// 「[Opus 5.5] The glass is the system's, where the phone has it (iOS 26): the lock screen paints nothing behind slot 1,」
+// 「[Opus 5.5] and the system's glass shows through. A glassEffect of our own over slot 1 drew it empty (Island drawn,」
+// 「[Opus 5.5] lock-text and lock-choice, iOS 27.2). Its ground before iOS 26.」
 func lockGround(_ slots: Slots) -> Color {
   if #available(iOS 26.0, *) { return .clear }
   return slots.ground
