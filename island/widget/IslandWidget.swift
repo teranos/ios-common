@@ -263,6 +263,12 @@ private func timed(_ lines: [String], _ state: WaitsAttributes.ContentState) -> 
   return lines.map { $0.replacingOccurrences(of: "{at}", with: time) }
 }
 
+// 「[Opus 5.5] The lock screen's top left: the name, and the activity under it where the start gave a word.」
+private func lockedOf(_ name: [String], word: String?) -> [String] {
+  guard let word, !word.isEmpty else { return name.filter { !$0.isEmpty } }
+  return (name.prefix(1) + [word]).filter { !$0.isEmpty }
+}
+
 // "This needs to true for any island / They will all follow the axioma and cant do anything else"
 // 「[Fable 5.2] What any island draws, as the axioma's slots hold it (Axioma.swift, Slots): this is the one way」
 // 「[Fable 5.2] anything the node says reaches the screen. Nothing here lays anything out.」
@@ -280,8 +286,12 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
     left: head.isEmpty ? [attributes.kind, read.shown.title].filter { !$0.isEmpty } : timed(head, state),
     right: side.isEmpty ? [attributes.title].filter { !$0.isEmpty } : timed(side, state),
     rows: thingsOf(state, read, slotOneSaid: !head.isEmpty),
-    // 「[Opus 5.5] Where the node names no head, 1b is the title of what waits: on the lock screen it is not said.」
-    locked: head.isEmpty ? [attributes.kind].filter { !$0.isEmpty } : timed(head, state),
+    // "topleft agent name" "under it activity" "and next the text"
+    // 「[Opus 5.5] The head's first line is the agent's name, the start's word the activity; the text is what the Pill」
+    // 「[Opus 5.5] says, the question while one is asked, where it is more than the agent's name.」
+    locked: lockedOf(head.isEmpty ? [attributes.kind] : timed(head, state), word: attributes.word),
+    text: read.shown.title == head.first ? "" : read.shown.title,
+    due: read.shown.due,
     four: four, choice: choiceOf(state, four),
     activity: activity, surface: read.surface, lead: read.shown.lead,
     opens: tapURL(state))

@@ -33,6 +33,7 @@ private enum Law {
   // Slots.
   static let slot: CGFloat = 30
   static let slotOne: CGFloat = 44
+  static let lockHigh: CGFloat = 64
   static let under: CGFloat = slot * 3 + inset
   static let beside: CGFloat = high - kept - under
   static let rule: CGFloat = 0.5
@@ -92,7 +93,8 @@ struct Four {
 }
 
 // 「[Fable 5.2] All an island draws. left is 1b and right is 1c. rows are slots 2, 3 and 4 of the expanded island;」
-// 「[Opus 5.5] locked is 1b on the lock screen.」 「[Fable 5.2] four is what is pressed in slot 4, of the lead.」
+// 「[Opus 5.5] locked is the lock screen's top left: the agent's name, and the activity under it; text is next to」
+// 「[Opus 5.5] them, and due is when its time is up.」 「[Fable 5.2] four is what is pressed in slot 4, of the lead.」
 struct Slots {
   var markColour: Color
   var tint: Color
@@ -101,6 +103,8 @@ struct Slots {
   var right: [String]
   var rows: [Said]
   var locked: [String]
+  var text: String
+  var due: Double
   var four: Four?
   var choice: Choice?
   var activity: String
@@ -487,29 +491,51 @@ private struct SlotOneRight: View {
   }
 }
 
-// "have it not display data from slots other than 1 on lock"
-// 「[Opus 5.5] The lock screen of every island: slot 1 alone, 1a and 1b at the left and 1c at the right. What waits,」
-// 「[Opus 5.5] and its presses, are the expanded island's. The system does not say whether the phone is locked, and did」
-// 「[Opus 5.5] not hide what was marked private on a locked iPhone 16 (activitykit-rs, docs/testing.md).」
+// "topleft agent name" "under it activity" "and next the text" "and time top right small"
+// "it does and its fine"
+// 「[Opus 5.5] The lock screen of every island, as soft-locked (Design canvas "Lock screen: agent name and question"):」
+// 「[Opus 5.5] the question shows while locked. The system does not say whether the phone is locked.」
 @available(iOS 17.2, *)
 private struct LockSlots: View {
   let slots: Slots
 
   var body: some View {
-    HStack(spacing: Law.afterMark) {
-      markDrawn.font(.system(size: Law.markSize, design: .monospaced)).foregroundColor(slots.markColour)
-        .lineLimit(1).minimumScaleFactor(Law.least).frame(width: Law.markWide)
+    HStack(spacing: Law.apart) {
       VStack(alignment: .leading, spacing: Law.between) {
-        SlotOneLines(lines: Array(slots.locked.prefix(2)))
+        if let name = slots.locked.first {
+          Text(name).font(Law.text).foregroundColor(.white)
+        }
+        ForEach(Array(slots.locked.dropFirst().prefix(1)), id: \.self) { activity in
+          Text(activity).font(Law.small).foregroundColor(onDarkSecondary)
+        }
       }
-      Spacer(minLength: 0)
-      VStack(alignment: .trailing, spacing: Law.between) {
-        SlotOneLines(lines: Array(slots.right.prefix(3)))
+      .lineLimit(1).minimumScaleFactor(Law.least).fixedSize(horizontal: true, vertical: false)
+      if !slots.text.isEmpty {
+        Rectangle().fill(Color.white.opacity(Law.ruleInk)).frame(width: Law.rule).padding(.vertical, Law.apart)
+        Text(slots.text).font(Law.text).foregroundColor(.white)
+          .lineLimit(2).minimumScaleFactor(Law.least)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      } else {
+        Spacer(minLength: 0)
       }
     }
-    .font(Law.small)
     .padding(.horizontal, Law.lockAt)
-    .frame(maxWidth: .infinity).frame(height: Law.slotOne)
+    .frame(maxWidth: .infinity).frame(height: Law.lockHigh)
+    .overlay(alignment: .topTrailing) {
+      if slots.due > 0 {
+        LockTime(due: Date(timeIntervalSince1970: slots.due)).padding(.top, Law.kept).padding(.trailing, Law.lockAt)
+      }
+    }
+  }
+}
+
+// 「[Opus 5.5] The time left, counted down by the system itself, as the island is not drawn again each second.」
+private struct LockTime: View {
+  let due: Date
+
+  var body: some View {
+    (Text(timerInterval: Date()...max(due, Date()), countsDown: true, showsHours: false) + Text(" left"))
+      .font(Law.small).foregroundColor(onDarkSecondary).monospacedDigit().lineLimit(1)
   }
 }
 
