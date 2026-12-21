@@ -115,8 +115,8 @@ func (s *service) before(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// 「[Opus 5.5] The phone's door is this same program, started with the phones' secret: it hears phones, and sends nothing.」
-func (s *service) door(ctx context.Context, in events.LambdaFunctionURLRequest) (events.LambdaFunctionURLResponse, error) {
+// 「[Opus 5.5] legacyPhone answers what phones said before the contract, on PhoneService's Lambda.」
+func (s *service) legacyPhone(ctx context.Context, in events.LambdaFunctionURLRequest) (events.LambdaFunctionURLResponse, error) {
 	said := answer{Status: http.StatusBadRequest}
 	body := []byte(in.Body)
 	if in.IsBase64Encoded {
@@ -183,14 +183,14 @@ func main() {
 		log.Fatalf("AWS's configuration was not loaded: %v", err)
 	}
 	store := dynamo{db: dynamodb.NewFromConfig(cfg), table: need("TABLE")}
-	// 「[Opus 5.5] The phone's door is this same program, started with the phones' secret: it hears phones, and sends nothing.」
+	// 「[Opus 5.5] PhoneService is this same program, started with the phones' secret: it hears phones, and sends nothing.」
 	if name := os.Getenv("PHONE_SECRET_PARAMETER"); name != "" {
 		secret, err := ssm.NewFromConfig(cfg).GetParameter(ctx, &ssm.GetParameterInput{Name: aws.String(name), WithDecryption: aws.Bool(true)})
 		if err != nil {
 			log.Fatalf("the phones' secret was not read: %v", err)
 		}
 		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value)}
-		lambda.Start(s.phoneDoor())
+		lambda.Start(s.phoneService())
 		return
 	}
 	// 「[Opus 5.5] The key is read once, when this instance starts: each read is a decryption.」
@@ -208,8 +208,7 @@ func main() {
 	}
 	s := &service{
 		rules: rules{MaxHours: atLeastOne("MAX_HOURS"), MaxActive: atLeastOne("MAX_ACTIVE"), MaxUrgentPerHour: atLeastOne("MAX_URGENT_PER_HOUR"),
-			FeedEvery: time.Duration(atLeastOne("FEED_SECONDS")) * time.Second, MaxFollowUps: atLeastOne("MAX_FOLLOW_UPS"),
-			Stays: 5 * time.Minute},
+			FeedEvery: time.Duration(atLeastOne("FEED_SECONDS")) * time.Second, MaxFollowUps: atLeastOne("MAX_FOLLOW_UPS")},
 		store:   store,
 		callers: strings.Split(need("CALLERS"), ","),
 		apple:   apple,

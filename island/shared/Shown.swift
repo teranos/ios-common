@@ -29,17 +29,17 @@ struct Option: Hashable {
 //
 /// 「[Fable 5.2] How an activity is left once a press of an option is done. The node says a press settles as」
 /// 「[Fable 5.2] "stands" where what it began is not over: the activity is left standing, and the node says what」
-/// 「[Fable 5.2] stands next. What was put later leaves at once. Anything else leaves in a minute.」
+/// 「[Fable 5.2] stands next.」
+// "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
+/// 「[Opus 5.5] Anything else leaves at once.」
 enum Leaves: Equatable {
   case stands
   case atOnce
-  case inAMinute
 }
 
 extension Option {
   var leaves: Leaves {
-    if settles == "stands" { return .stands }
-    return mark == "later" ? .atOnce : .inAMinute
+    settles == "stands" ? .stands : .atOnce
   }
 }
 

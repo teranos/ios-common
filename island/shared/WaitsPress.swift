@@ -112,9 +112,8 @@ struct PressWaits: LiveActivityIntent {
         try await waitsNodeIsAsked(actionPath, action.foundation)
       }
       await waitsIsHeard("press-done \(pressed.label) of=\(stands.attributes.waits)")
-      // 「[Opus 5.5] Done: it says what became of it and leaves. What was put later leaves at once, for it is」
-      // 「[Opus 5.5] not over: the node starts it again before its new time. Anything else leaves in a minute,」
-      // 「[Opus 5.5] or stands as the node says next.」
+      // 「[Opus 5.5] Done: it leaves at once, or stands as the node says next.」
+      // "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
       // "WHEN DELAY CANT WE MAKE IT BE DISMISSED UNTIL ITS TIME TO SHOW AGAIN /"
       // "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
       var done = asking
@@ -123,7 +122,6 @@ struct PressWaits: LiveActivityIntent {
       switch pressed.leaves {
       case .stands: await stands.update(says)
       case .atOnce: await stands.end(says, dismissalPolicy: .immediate)
-      case .inAMinute: await stands.end(says, dismissalPolicy: .after(Date().addingTimeInterval(60)))
       }
     } catch {
       // Not done: it says so. What the node said meanwhile stands; where it

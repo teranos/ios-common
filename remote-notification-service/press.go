@@ -39,7 +39,7 @@ func (s *service) pressed(ctx context.Context, h heard) answer {
 	return answer{Status: http.StatusOK}
 }
 
-// 「[Opus 5.5] statusOf is the door's HTTP status of a refusal the contract names by its code.」
+// 「[Opus 5.5] statusOf is the HTTP status legacyPhone gives a refusal the contract names by its code.」
 func statusOf(code connect.Code) int {
 	switch code {
 	case connect.CodeInvalidArgument:
@@ -89,7 +89,7 @@ func (s *service) press(ctx context.Context, phone, named, proposal, chose strin
 		return 0, because(connect.CodeNotFound, rnsv1.Reason_REASON_PAST_ITS_TIME, "%s is past its time; the press came after, and is not taken", named)
 	}
 	// 「[Opus 5.5] Its 5 minutes from the answer, never past the time its start gave.」
-	closes := now.Add(s.rules.Stays).Unix()
+	closes := now.Add(stays).Unix()
 	if k.Ends != 0 && k.Ends < closes {
 		closes = k.Ends
 	}

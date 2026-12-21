@@ -104,11 +104,11 @@ func (d dynamo) keepToken(ctx context.Context, id, phone, start, token string) (
 		TableName:                aws.String(d.table),
 		Key:                      map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
 		UpdateExpression:         aws.String("SET #token = :token, sent = :sent"),
-		ConditionExpression:      aws.String("phone = :phone AND #start = :start"),
+		ConditionExpression:      aws.String("phone = :phone AND #start = :start AND ended = :no"),
 		ExpressionAttributeNames: map[string]string{"#token": "token", "#start": "start"},
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":token": &types.AttributeValueMemberS{Value: token}, ":phone": &types.AttributeValueMemberS{Value: phone}, ":start": &types.AttributeValueMemberS{Value: start},
-			":sent": &types.AttributeValueMemberBOOL{Value: true},
+			":sent": &types.AttributeValueMemberBOOL{Value: true}, ":no": &types.AttributeValueMemberBOOL{Value: false},
 		},
 	})
 	var not *types.ConditionalCheckFailedException

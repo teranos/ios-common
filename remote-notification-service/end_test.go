@@ -700,3 +700,33 @@ func TestAnUpdateAtTenAppleDidNotTakeGivesItsSendBack(t *testing.T) {
 		t.Fatalf("answered %+v, %v sends at 10 kept", said, k[id].Urgent)
 	}
 }
+
+// "A token that arrives for an activity already over ends it on the phone."
+// 「[Opus 5.5] Over before the phone said its token, the start is over when the token comes: it is ended on the phone.」
+func TestATokenThatComesAfterItsStartEndedEndsItOnThePhone(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	started, err := calls.Start(context.Background(), starting(t, "garden", "garden"))
+	if err != nil {
+		t.Fatalf("it was not started: %v", err)
+	}
+	clock.t = clock.t.Add(time.Duration(s.rules.MaxHours)*time.Hour + time.Minute)
+	if err := s.endOverdue(context.Background()); err != nil || !k[caller+"/garden"].Ended || len(a.told) != 1 {
+		t.Fatalf("past its hours it was not over: %v, %+v, Apple told %+v", err, k[caller+"/garden"], a.told)
+	}
+	if said := s.hear(context.Background(), heard{Phone: "phone", Activity: started.GetStart(), Token: "came-late"}); said.Status != http.StatusOK {
+		t.Fatalf("the late token was answered %+v", said)
+	}
+	if kept := k[caller+"/garden"]; kept.Token == "came-late" {
+		t.Fatalf("the late token was kept on the ended start: %+v", kept)
+	}
+	told := len(a.told)
+	if err := s.endOverdue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.told) != told+1 || a.told[told].Token != "came-late" || a.told[told].Event != eventEnd || a.told[told].Dismissal != clock.now().Unix() {
+		t.Fatalf("Apple was told %+v", a.told[told:])
+	}
+}

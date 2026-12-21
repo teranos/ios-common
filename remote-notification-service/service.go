@@ -29,9 +29,11 @@ type rules struct {
 	// "max 6x stall break"
 	// 「[Fable 5.2] A proposal asked after an answer follows it up, while the activity still stays; how often is a setting.」
 	MaxFollowUps int
-	// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
-	Stays time.Duration
 }
+
+// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
+// 「[Opus 5.5] One for every service built: PhoneService takes the press, and has no other rule.」
+const stays = 5 * time.Minute
 
 // 「[Opus 5.5] activity is one Live Activity a caller started here, as it is kept between calls.」
 type activity struct {
@@ -153,7 +155,7 @@ type service struct {
 	now   func() time.Time
 	// 「[Opus 5.5] wait waits d, or until ctx is done: a feed waits its turn, and an End a feed on its way.」
 	wait func(ctx context.Context, d time.Duration) error
-	// 「[Opus 5.5] phones is the secret a phone gives at the phone's door. Set, this run is that door and nothing else.」
+	// 「[Opus 5.5] phones is the secret a phone gives PhoneService. Set, this run is PhoneService and nothing else.」
 	phones string
 	// 「[Opus 5.5] callers are the did:keys whose signature lets a request in.」
 	callers []string
@@ -426,6 +428,9 @@ func PhoneSecret(service, phone string) string {
 
 func phoneID(phone string) string { return "phone:" + phone }
 
+// 「[Opus 5.5] overID is the id a token is kept under that came for a start not going: the start as the service named it.」
+func overID(named string) string { return "over:" + named }
+
 // 「[Opus 5.5] withActivity names the activity in its attributes, so the phone can say the token Apple gives it for this one.」
 func withActivity(attributes json.RawMessage, id string) (json.RawMessage, error) {
 	var held map[string]json.RawMessage
@@ -478,7 +483,13 @@ func (s *service) hear(ctx context.Context, h heard) answer {
 	case err != nil:
 		return refuse(http.StatusInternalServerError, "the activity's token was not kept: %v", err)
 	case !was:
-		return refuse(http.StatusNotFound, "%s is not the start going on %s here", h.Activity, h.Phone)
+		// "A token that arrives for an activity already over ends it on the phone."
+		// 「[Opus 5.5] PhoneService never speaks to Apple: it keeps the token as an activity over, and ActivityService's」
+		// 「[Opus 5.5] next scheduled call ends it on the phone.」
+		over := &activity{ID: overID(h.Activity), Phone: h.Phone, Start: h.Activity[at+1:], Token: h.Token, State: json.RawMessage(`{"a2ui":[]}`), Expires: now.Add(time.Hour).Unix()}
+		if err := s.store.put(ctx, over); err != nil {
+			return refuse(http.StatusInternalServerError, "%s is not the start going on %s here, and its token was not kept to end it: %v", h.Activity, h.Phone, err)
+		}
 	}
 	return answer{Status: http.StatusOK}
 }

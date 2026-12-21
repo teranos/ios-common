@@ -1,12 +1,17 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"connectrpc.com/connect/v2/connecthttp"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/teranos/ios-common/rns/v1/rnsv1connect"
 	"google.golang.org/protobuf/types/known/structpb"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -154,13 +159,13 @@ func TestThePhoneSpeaksTheContractWithTheKeyItHolds(t *testing.T) {
 	rnsv1connect.RegisterPhoneServiceHandler(server, phoneCalls{s})
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)
-	door := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), phoneKey{}, r.Header.Get("Authorization"))))
 	}))
-	defer door.Close()
+	defer served.Close()
 	keyed := func(key string) rnsv1connect.PhoneServiceClient {
 		holds := &http.Client{Transport: keyHolder{key}}
-		return rnsv1connect.NewPhoneServiceClient(connect.NewClient(connecthttp.NewTransport(holds, door.URL, connecthttp.WithProtoJSON())))
+		return rnsv1connect.NewPhoneServiceClient(connect.NewClient(connecthttp.NewTransport(holds, served.URL, connecthttp.WithProtoJSON())))
 	}
 	action, _ := structpb.NewStruct(map[string]any{"action": map[string]any{"name": "decided"}})
 	press := &rnsv1.PressRequest{Phone: "phone", Start: start, Proposal: "Restart?", Option: "yes", Action: action}
@@ -189,19 +194,111 @@ func (h keyHolder) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-// 「[Opus 5.5] The phone's door answers buffered: a refusal by the contract arrives there with its Error whole.」
+// 「[Opus 5.5] PhoneService answers buffered: a refusal by the contract arrives there with its Error whole.」
 func TestThePhonesDoorGivesTheContractsRefusalWithItsError(t *testing.T) {
 	clock := &at{time.Unix(1_800_000_000, 0)}
 	s, _, _ := serviceAt(clock)
 	s.phones = "master"
-	said, err := s.phoneDoor()(context.Background(), events.LambdaFunctionURLRequest{
+	said, err := s.phoneService()(context.Background(), events.LambdaFunctionURLRequest{
 		RawPath:        "/" + rnsv1connect.PhoneServicePressProcedure[1:],
-		Headers:        map[string]string{"content-type": "application/json"},
+		Headers:        map[string]string{"content-type": "application/json", "accept-encoding": "gzip"},
 		Body:           `{"phone":"nobody","start":"x#y","proposal":"p","option":"yes"}`,
 		RequestContext: events.LambdaFunctionURLRequestContext{HTTP: events.LambdaFunctionURLRequestContextHTTPDescription{Method: "POST", Path: rnsv1connect.PhoneServicePressProcedure}},
 	})
 	answered, buffered := said.(events.LambdaFunctionURLResponse)
-	if err != nil || !buffered || answered.StatusCode != http.StatusUnauthorized || !strings.Contains(answered.Body, "unauthenticated") || !strings.Contains(answered.Body, "REASON_UNKNOWN") {
-		t.Fatalf("the door answered %#v: %v", said, err)
+	if err != nil || !buffered || !answered.IsBase64Encoded {
+		t.Fatalf("PhoneService answered %#v: %v", said, err)
+	}
+	// 「[Opus 5.5] Read as the phone reads it: base64 off, then gzip off where the answer says it is gzipped.」
+	raw, err := base64.StdEncoding.DecodeString(answered.Body)
+	if err != nil {
+		t.Fatalf("PhoneService's body is no base64: %v", err)
+	}
+	if answered.Headers["Content-Encoding"] == "gzip" {
+		unzipped, err := gzip.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("PhoneService's body is no gzip: %v", err)
+		}
+		if raw, err = io.ReadAll(unzipped); err != nil {
+			t.Fatalf("PhoneService's gzip did not read: %v", err)
+		}
+	}
+	if answered.StatusCode != http.StatusUnauthorized || !strings.Contains(string(raw), "unauthenticated") || !strings.Contains(string(raw), "REASON_UNKNOWN") {
+		t.Fatalf("PhoneService answered %d %v: %s", answered.StatusCode, answered.Headers, raw)
+	}
+}
+
+// 「[Opus 5.5] A press through PhoneService, asked for gzip as the phone asks: its answer reads, and says when the」
+// 「[Opus 5.5] activity closes, its 5 minutes on.」
+func TestAPressThroughThePhonesDoorReadsAsThePhoneReadsIt(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, _ := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	start := askedOf(t, s, calls, "garden", "Restart?")
+	phones := &service{store: s.store, now: clock.now, phones: "master"}
+	said, err := phones.phoneService()(context.Background(), events.LambdaFunctionURLRequest{
+		RawPath:        "/" + rnsv1connect.PhoneServicePressProcedure[1:],
+		Headers:        map[string]string{"content-type": "application/json", "accept-encoding": "gzip", "authorization": "Bearer " + PhoneSecret("master", "phone")},
+		Body:           `{"phone":"phone","start":"` + start + `","proposal":"Restart?","option":"yes","action":{"action":{"name":"decided"}}}`,
+		RequestContext: events.LambdaFunctionURLRequestContext{HTTP: events.LambdaFunctionURLRequestContextHTTPDescription{Method: "POST", Path: rnsv1connect.PhoneServicePressProcedure}},
+	})
+	answered, buffered := said.(events.LambdaFunctionURLResponse)
+	if err != nil || !buffered || !answered.IsBase64Encoded || answered.StatusCode != http.StatusOK {
+		t.Fatalf("PhoneService answered %#v: %v", said, err)
+	}
+	raw, err := base64.StdEncoding.DecodeString(answered.Body)
+	if err != nil {
+		t.Fatalf("PhoneService's body is no base64: %v", err)
+	}
+	if answered.Headers["Content-Encoding"] == "gzip" {
+		unzipped, err := gzip.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("PhoneService's body is no gzip: %v", err)
+		}
+		if raw, err = io.ReadAll(unzipped); err != nil {
+			t.Fatalf("PhoneService's gzip did not read: %v", err)
+		}
+	}
+	var pressed struct {
+		Closes time.Time `json:"closes"`
+	}
+	if err := json.Unmarshal(raw, &pressed); err != nil || !pressed.Closes.Equal(clock.now().Add(5*time.Minute)) || k[caller+"/garden"].Closes != pressed.Closes.Unix() {
+		t.Fatalf("the press read %s (%v); kept %+v", raw, err, k[caller+"/garden"])
+	}
+}
+
+// "A token that arrives for an activity already over ends it on the phone."
+func TestATokenForAStartThatIsOverEndsItOnThePhone(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	start := askedOf(t, s, calls, "garden", "Restart?")
+	going := *k[caller+"/garden"]
+	earlier := caller + "/garden#0000000000000000"
+	if said := s.hear(context.Background(), heard{Phone: "phone", Activity: earlier, Token: "the-earlier-starts"}); said.Status != http.StatusOK {
+		t.Fatalf("the token of a start that is over was answered %+v", said)
+	}
+	told := len(a.told)
+	if err := s.endOverdue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.told) != told+1 {
+		t.Fatalf("Apple was told %+v", a.told[told:])
+	}
+	end := a.told[told]
+	if end.Token != "the-earlier-starts" || end.Event != eventEnd || end.Dismissal != clock.now().Unix() || end.Priority != 10 || string(end.State) != `{"a2ui":[]}` {
+		t.Fatalf("Apple was told %+v", end)
+	}
+	if !k[overID(earlier)].Ended {
+		t.Fatalf("the start that is over was not kept ended: %+v", k[overID(earlier)])
+	}
+	if now := k[caller+"/garden"]; now.Ended || now.Token != going.Token || now.Start != going.Start || start == earlier {
+		t.Fatalf("the start going was touched: %+v", now)
+	}
+	// 「[Opus 5.5] Ended once, it is not ended again on the next call.」
+	if err := s.endOverdue(context.Background()); err != nil || len(a.told) != told+1 {
+		t.Fatalf("ended again: %v, %+v", err, a.told[told:])
 	}
 }

@@ -206,7 +206,7 @@ resource "aws_scheduler_schedule" "minute" {
   }
 }
 
-# 「[Opus 5.5] The phones' door: the same program, started with the phones' secret, at a URL a phone reaches without AWS's」
+# 「[Opus 5.5] PhoneService: the same program, started with the phones' secret, at a URL a phone reaches without AWS's」
 # 「[Opus 5.5] signature. A phone gives it its tokens, so a caller never holds one, and nothing else is in the way.」
 resource "random_password" "phones" {
   length  = 48
