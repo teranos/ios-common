@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -35,7 +36,16 @@ func (s *service) phoneDoor() func(context.Context, events.LambdaFunctionURLRequ
 	}))
 	return func(ctx context.Context, in events.LambdaFunctionURLRequest) (any, error) {
 		if strings.HasPrefix(in.RawPath, "/"+rnsv1connect.PhoneServiceName+"/") {
-			return buffered(serve(ctx, &in))
+			answered, err := buffered(serve(ctx, &in))
+			// 「[Opus 5.5] Every call the phone makes, with what it was answered: a token or press taken is in the log too.」
+			var said map[string]any
+			_ = json.Unmarshal([]byte(in.Body), &said)
+			if token, ok := said["token"].(string); ok && len(token) > 8 {
+				said["token"] = token[:8]
+			}
+			line, _ := json.Marshal(map[string]any{"phone_said": in.RawPath, "answered": answered.StatusCode, "said": said})
+			log.Print(string(line))
+			return answered, err
 		}
 		return s.door(ctx, in)
 	}
