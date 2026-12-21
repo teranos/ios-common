@@ -110,6 +110,37 @@ enum ServiceTokens {
     case taken, notGoing, refused
   }
 
+  /// 「[Opus 5.5] A press on an activity the service started, by the name it gave it: the service keeps it as the」
+  /// 「[Opus 5.5] answer its caller reads. Throws the SacredError of what it answered when it did not.」
+  static func pressed(_ activity: String, _ action: Any) async throws {
+    guard let door else {
+      throw Island.failed(
+        "the service names no door here", "pressed on \(activity), and this build names no RemoteNotificationService",
+        region: "press")
+    }
+    var request = URLRequest(url: door.url)
+    request.httpMethod = "POST"
+    request.timeoutInterval = 20
+    request.setValue("Bearer \(door.secret)", forHTTPHeaderField: "authorization")
+    request.setValue("application/json", forHTTPHeaderField: "content-type")
+    let answered: Data
+    let response: URLResponse
+    do {
+      request.httpBody = try JSONSerialization.data(withJSONObject: [
+        "phone": door.phone, "activity": activity, "action": action,
+      ])
+      (answered, response) = try await URLSession.shared.data(for: request)
+    } catch {
+      throw Island.failed("the service was not reached with a press", from: error, region: "press")
+    }
+    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    guard status == 200 else {
+      throw Island.failed(
+        "the service did not take the press", "it answered \(status): \(String(decoding: answered, as: UTF8.self))",
+        region: "press")
+    }
+  }
+
   private static func said(_ body: [String: String], to door: Door) async -> Said {
     var request = URLRequest(url: door.url)
     request.httpMethod = "POST"

@@ -29,6 +29,8 @@ type rules struct {
 	// "max 6x stall break"
 	// 「[Fable 5.2] A proposal asked after an answer follows it up, while the activity still stays; how often is a setting.」
 	MaxFollowUps int
+	// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
+	Stays time.Duration
 }
 
 // 「[Opus 5.5] activity is one Live Activity a caller started here, as it is kept between calls.」
@@ -68,6 +70,10 @@ type activity struct {
 	AskedAt   int64  `dynamodbav:"asked_at"`
 	Answered  string `dynamodbav:"answered"`
 	FollowUps int    `dynamodbav:"followups"`
+	// 「[Opus 5.5] Answer is the press whole, and Closes when the service ends it after it, in unix seconds: 0 where」
+	// 「[Opus 5.5] nothing was answered.」
+	Answer json.RawMessage `dynamodbav:"answer"`
+	Closes int64           `dynamodbav:"closes"`
 }
 
 type store interface {
@@ -126,6 +132,9 @@ type store interface {
 	// 「[Opus 5.5] asked keeps the proposal ticket as asked at at, with state, only while it is the start named」
 	// 「[Opus 5.5] start, not ended, and that proposal is the one on its way: it answers whether it was.」
 	asked(ctx context.Context, id, start, ticket, proposal string, state json.RawMessage, at int64, followUp bool) (bool, error)
+	// 「[Opus 5.5] answer keeps the press chose, whole as action, as the answer to proposal, and the activity closing at」
+	// 「[Opus 5.5] closes, only while it is the start named start, not ended, asking proposal with no answer yet.」
+	answer(ctx context.Context, id, start, proposal, chose string, action json.RawMessage, closes int64) (bool, error)
 }
 
 // 「[Opus 5.5] holding is the token an activity is over only while it holds: "" holds while it has none.」
@@ -437,6 +446,8 @@ type heard struct {
 	Phone    string `json:"phone"`
 	Activity string `json:"activity"`
 	Token    string `json:"token"`
+	// 「[Opus 5.5] A press, as A2UI's action: said instead of a token.」
+	Action json.RawMessage `json:"action"`
 }
 
 // 「[Opus 5.5] A phone's token is kept a year from the last time it said it.」

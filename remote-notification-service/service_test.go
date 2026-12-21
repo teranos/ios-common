@@ -194,7 +194,7 @@ func (k kept) active(_ context.Context, phone string, since, untold int64) (int,
 func (k kept) overdue(_ context.Context, before, now int64) ([]*activity, error) {
 	var over []*activity
 	for _, a := range k {
-		if !a.Ended && (a.Started <= before || (a.Ends > 0 && a.Ends <= now)) {
+		if !a.Ended && (a.Started <= before || (a.Ends > 0 && a.Ends <= now) || (a.Closes > 0 && a.Closes <= now)) {
 			copied := *a
 			over = append(over, &copied)
 		}
@@ -226,7 +226,7 @@ func (c *at) now() time.Time { return c.t }
 
 func serviceAt(clock *at) (*service, kept, *apple) {
 	k, a := kept{}, &apple{}
-	return &service{rules: rules{MaxHours: 5, MaxActive: 3, MaxUrgentPerHour: 4, FeedEvery: 6 * time.Second, MaxFollowUps: 6}, store: k, apple: a, now: clock.now,
+	return &service{rules: rules{MaxHours: 5, MaxActive: 3, MaxUrgentPerHour: 4, FeedEvery: 6 * time.Second, MaxFollowUps: 6, Stays: 5 * time.Minute}, store: k, apple: a, now: clock.now,
 		wait: func(_ context.Context, d time.Duration) error { clock.t = clock.t.Add(d); return nil }}, k, a
 }
 
@@ -508,4 +508,13 @@ func TestAStartNeverSentFreesItsNameOnceUntoldHasPassed(t *testing.T) {
 	if said := s.ask(ctx, "caller", asked{Activity: "orchard", Event: eventStart, Token: "push-to-start", Phone: "phone", Type: "WaitsAttributes", Attributes: []byte(`{}`), State: []byte(`{"waits":1}`), Title: "t", Priority: 5}); said.Status != http.StatusTooManyRequests {
 		t.Fatalf("a start that was sent is not counted going: %+v", said)
 	}
+}
+
+func (k kept) answer(_ context.Context, id, start, proposal, chose string, action json.RawMessage, closes int64) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || a.Asked != proposal || a.Answered != "" {
+		return false, nil
+	}
+	a.Answered, a.Answer, a.Closes = chose, action, closes
+	return true, nil
 }

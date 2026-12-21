@@ -11,6 +11,15 @@ func waitsNodeIsAsked(_ path: String, _ sent: Any) async throws {
     "a press ran in the widget", "\(path) is asked from the app's process, and this is the widget's", region: "press")
 }
 
+// 「[Opus 5.5] A press on what the service started is the app's too (island/app/ServiceTokens.swift).」
+enum ServiceTokens {
+  static func pressed(_ activity: String, _ action: Any) async throws {
+    throw Island.failed(
+      "a press ran in the widget", "\(activity) is pressed from the app's process, and this is the widget's",
+      region: "press")
+  }
+}
+
 // 「[Opus 5.5] The steps the app says to the node are the app's: the widget has none to say.」
 func waitsIsSeen(_ what: String) {}
 

@@ -45,6 +45,9 @@ func (s *service) standing(name, id, named string, kept *activity, now time.Time
 		return because(connect.CodeNotFound, rnsv1.Reason_REASON_ENDED, "%s was ended", name)
 	case now.Sub(time.Unix(kept.Started, 0)) >= time.Duration(s.rules.MaxHours)*time.Hour:
 		return because(connect.CodeNotFound, rnsv1.Reason_REASON_PAST_ITS_TIME, "%s is past its %d hours", name, s.rules.MaxHours)
+	// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
+	case kept.Closes != 0 && kept.Closes <= now.Unix():
+		return because(connect.CodeNotFound, rnsv1.Reason_REASON_PAST_ITS_TIME, "%s stayed its time after the answer, until %s", name, time.Unix(kept.Closes, 0).UTC().Format(time.RFC3339))
 	case kept.Ends != 0 && kept.Ends <= now.Unix():
 		return because(connect.CodeNotFound, rnsv1.Reason_REASON_PAST_ITS_TIME, "%s ended at %s, the time its start gave", name, time.Unix(kept.Ends, 0).UTC().Format(time.RFC3339))
 	// 「[Fable 5.2] Until it is said, the activity cannot be fed, asked or ended.」
