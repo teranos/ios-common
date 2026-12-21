@@ -1,9 +1,13 @@
 package main
 
 import (
+	"connectrpc.com/connect/v2/connecthttp"
 	"context"
 	"fmt"
+	"github.com/teranos/ios-common/rns/v1/rnsv1connect"
+	"google.golang.org/protobuf/types/known/structpb"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -127,10 +131,58 @@ func TestAPressNotOnTheStartGoingInItsTimeIsNotTaken(t *testing.T) {
 		t.Fatalf("another phone's press was answered %+v", said)
 	}
 	k[caller+"/garden"].Ends = clock.t.Unix()
-	if said := s.pressed(context.Background(), pressing(start, "Restart?", "yes")); said.Status != http.StatusConflict {
+	if said := s.pressed(context.Background(), pressing(start, "Restart?", "yes")); said.Status != http.StatusNotFound {
 		t.Fatalf("a press past its time was answered %+v", said)
 	}
 	if k[caller+"/garden"].Answered != "" {
 		t.Fatalf("kept %+v", k[caller+"/garden"])
 	}
+}
+
+// 「[Fable 5.2] PhoneService is what the phone says. A phone is known by the key it holds, which speaks for that」
+// 「[Fable 5.2] phone only.」
+func TestThePhoneSpeaksTheContractWithTheKeyItHolds(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, _ := serviceAt(clock)
+	s.phones = "master"
+	calls, caller := calling(t, s, clock)
+	registered(t, s, "phone")
+	start := askedOf(t, s, calls, "garden", "Restart?")
+	server := connect.NewServer()
+	rnsv1connect.RegisterPhoneServiceHandler(server, phoneCalls{s})
+	mux := http.NewServeMux()
+	connecthttp.Mount(mux, server)
+	door := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), phoneKey{}, r.Header.Get("Authorization"))))
+	}))
+	defer door.Close()
+	keyed := func(key string) rnsv1connect.PhoneServiceClient {
+		holds := &http.Client{Transport: keyHolder{key}}
+		return rnsv1connect.NewPhoneServiceClient(connect.NewClient(connecthttp.NewTransport(holds, door.URL, connecthttp.WithProtoJSON())))
+	}
+	action, _ := structpb.NewStruct(map[string]any{"action": map[string]any{"name": "decided"}})
+	press := &rnsv1.PressRequest{Phone: "phone", Start: start, Proposal: "Restart?", Option: "yes", Action: action}
+	_, err := keyed("another").Press(context.Background(), press)
+	refusedWith(t, err, connect.CodeUnauthenticated, rnsv1.Reason_REASON_UNKNOWN)
+	said, err := keyed(PhoneSecret("master", "phone")).Press(context.Background(), press)
+	if err != nil || said.GetCloses().AsTime().Unix() != k[caller+"/garden"].Closes || k[caller+"/garden"].Answered != "yes" {
+		t.Fatalf("pressed %v: %v; kept %+v", said, err, k[caller+"/garden"])
+	}
+	_, err = keyed(PhoneSecret("master", "phone")).Press(context.Background(), &rnsv1.PressRequest{Phone: "phone", Start: start, Proposal: "Restart?", Option: "no", Action: action})
+	refusedWith(t, err, connect.CodeFailedPrecondition, rnsv1.Reason_REASON_ANSWERED_ALREADY)
+	if _, err := keyed(PhoneSecret("master", "phone")).RegisterActivity(context.Background(), &rnsv1.RegisterActivityRequest{Phone: "phone", Start: start, Token: "newer"}); err != nil || k[caller+"/garden"].Token != "newer" {
+		t.Fatalf("the activity's token: %v; kept %+v", err, k[caller+"/garden"])
+	}
+	if _, err := keyed(PhoneSecret("master", "phone")).RegisterPhone(context.Background(), &rnsv1.RegisterPhoneRequest{Phone: "phone", Token: "phone-newer"}); err != nil || k[phoneID("phone")].Token != "phone-newer" {
+		t.Fatalf("the phone's token: %v; kept %+v", err, k[phoneID("phone")])
+	}
+}
+
+// 「[Opus 5.5] keyHolder is a phone's transport: every call it makes carries the key it holds.」
+type keyHolder struct{ key string }
+
+func (h keyHolder) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+h.key)
+	return http.DefaultTransport.RoundTrip(r)
 }

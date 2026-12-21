@@ -18,15 +18,6 @@ import (
 // 「[Fable 5.2] pressed again is the same answer.」
 // "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
 func (s *service) pressed(ctx context.Context, h heard) answer {
-	at := strings.LastIndex(h.Activity, "#")
-	switch {
-	case h.Phone == "":
-		return refuse(http.StatusBadRequest, "a phone says which it is, and this does not")
-	case at < 0 || at == len(h.Activity)-1:
-		return refuse(http.StatusBadRequest, "%q is no name the service gave a start", h.Activity)
-	case !json.Valid(h.Action):
-		return refuse(http.StatusBadRequest, "a press is A2UI's action, and this is no JSON")
-	}
 	var stands struct {
 		Action struct {
 			Context struct {
@@ -41,41 +32,75 @@ func (s *service) pressed(ctx context.Context, h heard) answer {
 	if err := json.Unmarshal(h.Action, &stands); err != nil {
 		return refuse(http.StatusBadRequest, "a press is A2UI's action, and this is none: %v", err)
 	}
-	id, start, chose, proposal := h.Activity[:at], h.Activity[at+1:], stands.Action.Context.Stands.Option, stands.Action.Context.Proposal
-	if proposal == "" || chose == "" {
-		return refuse(http.StatusBadRequest, "a press says the proposal it answers and the option pressed, and this lacks one")
+	_, no := s.press(ctx, h.Phone, h.Activity, stands.Action.Context.Proposal, stands.Action.Context.Stands.Option, h.Action)
+	if no != nil {
+		return refuse(statusOf(no.code), "%s", no.why)
 	}
+	return answer{Status: http.StatusOK}
+}
+
+// 「[Opus 5.5] statusOf is the door's HTTP status of a refusal the contract names by its code.」
+func statusOf(code connect.Code) int {
+	switch code {
+	case connect.CodeInvalidArgument:
+		return http.StatusBadRequest
+	case connect.CodeNotFound:
+		return http.StatusNotFound
+	case connect.CodeFailedPrecondition:
+		return http.StatusConflict
+	default:
+		return http.StatusInternalServerError
+	}
+}
+
+// 「[Opus 5.5] press keeps option, pressed on phone on the start named named, as the answer to proposal: when the」
+// 「[Opus 5.5] activity closes, or why it was not taken.」
+func (s *service) press(ctx context.Context, phone, named, proposal, chose string, action json.RawMessage) (int64, *why) {
+	at := strings.LastIndex(named, "#")
+	switch {
+	case phone == "":
+		return 0, because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a phone says which it is, and this does not")
+	case at < 0 || at == len(named)-1:
+		return 0, because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "%q is no name the service gave a start", named)
+	case proposal == "" || chose == "":
+		return 0, because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a press says the proposal it answers and the option pressed, and this lacks one")
+	case !json.Valid(action):
+		return 0, because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a press is A2UI's action, and this is no JSON")
+	}
+	id, start := named[:at], named[at+1:]
 	k, err := s.store.current(ctx, id)
 	if err != nil {
-		return refuse(http.StatusInternalServerError, "the activity was not read: %v", err)
+		return 0, because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the activity was not read: %v", err)
 	}
 	now := s.now()
 	switch {
-	case k == nil || k.Phone != h.Phone || k.Start != start:
-		return refuse(http.StatusNotFound, "%s is not the start going on %s here", h.Activity, h.Phone)
+	case k == nil || k.Phone != phone || k.Start != start:
+		return 0, because(connect.CodeNotFound, rnsv1.Reason_REASON_NOT_GOING, "%s is not the start going on %s here", named, phone)
 	// 「[Opus 5.5] The same option said again, its answer lost on the way back: still the answer it gave.」
 	case k.Asked == proposal && k.Answered == chose:
-		return answer{Status: http.StatusOK}
+		return k.Closes, nil
 	case k.Asked == proposal && k.Answered != "":
-		return refuse(http.StatusConflict, "%s was answered %q already; %q is not taken", h.Activity, k.Answered, chose)
+		return 0, because(connect.CodeFailedPrecondition, rnsv1.Reason_REASON_ANSWERED_ALREADY, "%s was answered %q already; %q is not taken", named, k.Answered, chose)
 	case k.Asked != proposal:
-		return refuse(http.StatusConflict, "%s asks another proposal now; this press was on one before it, and is not taken", h.Activity)
-	case k.Ended || (k.Ends != 0 && k.Ends <= now.Unix()) || (k.Closes != 0 && k.Closes <= now.Unix()):
-		return refuse(http.StatusConflict, "%s is over or past its time; the press came after, and is not taken", h.Activity)
+		return 0, because(connect.CodeFailedPrecondition, rnsv1.Reason_REASON_ASKING, "%s asks another proposal now; this press was on one before it, and is not taken", named)
+	case k.Ended:
+		return 0, because(connect.CodeNotFound, rnsv1.Reason_REASON_ENDED, "%s was ended; the press came after, and is not taken", named)
+	case (k.Ends != 0 && k.Ends <= now.Unix()) || (k.Closes != 0 && k.Closes <= now.Unix()):
+		return 0, because(connect.CodeNotFound, rnsv1.Reason_REASON_PAST_ITS_TIME, "%s is past its time; the press came after, and is not taken", named)
 	}
 	// 「[Opus 5.5] Its 5 minutes from the answer, never past the time its start gave.」
 	closes := now.Add(s.rules.Stays).Unix()
 	if k.Ends != 0 && k.Ends < closes {
 		closes = k.Ends
 	}
-	took, err := s.store.answer(ctx, id, start, proposal, chose, h.Action, closes)
+	took, err := s.store.answer(ctx, id, start, proposal, chose, action, closes)
 	switch {
 	case err != nil:
-		return refuse(http.StatusInternalServerError, "the press was not kept: %v", err)
+		return 0, because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the press was not kept: %v", err)
 	case !took:
-		return refuse(http.StatusConflict, "%s changed as it was pressed; the press is not taken", h.Activity)
+		return 0, because(connect.CodeAborted, rnsv1.Reason_REASON_AGAIN, "%s changed as it was pressed; the press is not taken", named)
 	}
-	return answer{Status: http.StatusOK}
+	return closes, nil
 }
 
 // 「[Fable 5.2] Answer reads the answer to the proposal asked last.」

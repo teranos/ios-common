@@ -190,7 +190,7 @@ func main() {
 			log.Fatalf("the phones' secret was not read: %v", err)
 		}
 		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value)}
-		lambda.Start(s.door)
+		lambda.Start(s.phoneDoor())
 		return
 	}
 	// 「[Opus 5.5] The key is read once, when this instance starts: each read is a decryption.」
