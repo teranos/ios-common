@@ -76,6 +76,9 @@ type activity struct {
 	// 「[Opus 5.5] nothing was answered.」
 	Answer json.RawMessage `dynamodbav:"answer"`
 	Closes int64           `dynamodbav:"closes"`
+	// 「[Opus 5.5] Ending is when an end of this start was taken on its way to Apple, in unix seconds: 0 where none is.」
+	// 「[Opus 5.5] No press is taken while it stands.」
+	Ending int64 `dynamodbav:"ending"`
 }
 
 type store interface {
@@ -137,6 +140,10 @@ type store interface {
 	// 「[Opus 5.5] answer keeps the press chose, whole as action, as the answer to proposal, and the activity closing at」
 	// 「[Opus 5.5] closes, only while it is the start named start, not ended, asking proposal with no answer yet.」
 	answer(ctx context.Context, id, start, proposal, chose string, action json.RawMessage, closes int64) (bool, error)
+	// 「[Opus 5.5] ending takes the end of start on its way, at at, only while it is not ended and nothing answered it.」
+	ending(ctx context.Context, id, start string, at int64) (bool, error)
+	// 「[Opus 5.5] unending gives back the end of start that Apple did not take.」
+	unending(ctx context.Context, id, start string) error
 }
 
 // 「[Opus 5.5] holding is the token an activity is over only while it holds: "" holds while it has none.」

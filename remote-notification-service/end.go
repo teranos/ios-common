@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log"
 	"strings"
 
 	"connectrpc.com/connect/v2"
@@ -54,6 +55,23 @@ func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndRe
 	if kept.Answered != "" {
 		return nil, refusal(connect.CodeFailedPrecondition, origin.Make(not(surface, title, rnsv1.Reason_REASON_ANSWERED, "%q was answered %q: it stays its time, and the service ends it", kept.Asked, kept.Answered)))
 	}
+	// 「[Opus 5.5] The end is taken on its way before Apple is told, only while nothing answered it: a press that」
+	// 「[Opus 5.5] came since refuses it, and none is taken while it stands. Apple not told or not taking it, it is」
+	// 「[Opus 5.5] given back.」
+	switch taken, err := s.store.ending(ctx, id, kept.Start, now.Unix()); {
+	case err != nil:
+		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "the end was not taken on its way, and Apple was not told: %v", err)))
+	case !taken:
+		return nil, refusal(connect.CodeFailedPrecondition, origin.Make(not(surface, title, rnsv1.Reason_REASON_ANSWERED, "%q was answered, or the start is over, since it was read: it stays its time, and the service ends it", kept.Asked)))
+	}
+	toldApple := false
+	defer func() {
+		if !toldApple {
+			if err := s.store.unending(context.WithoutCancel(ctx), id, kept.Start); err != nil {
+				log.Printf("the end of %s#%s Apple did not take was not given back: %v", id, kept.Start, err)
+			}
+		}
+	}()
 	t.Token = kept.Token
 	if t.Priority, err = s.priority(ctx, id, kept, now); err != nil {
 		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "its send at priority 10 was not kept, and Apple was not told: %v", err)))
@@ -79,6 +97,7 @@ func (s *service) End(ctx context.Context, said *rnsv1.EndRequest) (*rnsv1.EndRe
 		}
 		return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_APPLE_REFUSED, "%v%s", no, back)))
 	}
+	toldApple = true
 	// 「[Fable 5.2] When Apple took it.」
 	took := s.now()
 	ended, err := s.store.over(ctx, id, kept.Start, nil, state)

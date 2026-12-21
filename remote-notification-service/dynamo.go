@@ -437,12 +437,29 @@ func (d dynamo) asked(ctx context.Context, id, start, ticket, proposal string, s
 
 func (d dynamo) answer(ctx context.Context, id, start, proposal, chose string, action json.RawMessage, closes int64) (bool, error) {
 	return d.update(ctx, id, "SET answered = :chose, answer = :action, closes = :closes",
-		"#start = :start AND ended = :no AND asked = :proposal AND (attribute_not_exists(answered) OR answered = :none)",
+		"#start = :start AND ended = :no AND asked = :proposal AND (attribute_not_exists(answered) OR answered = :none) AND (attribute_not_exists(ending) OR ending = :never)",
 		map[string]string{"#start": "start"},
 		map[string]types.AttributeValue{
 			":chose": &types.AttributeValueMemberS{Value: chose}, ":action": &types.AttributeValueMemberB{Value: action},
 			":closes": number(closes), ":start": &types.AttributeValueMemberS{Value: start},
 			":no": &types.AttributeValueMemberBOOL{Value: false}, ":proposal": &types.AttributeValueMemberS{Value: proposal},
-			":none": &types.AttributeValueMemberS{Value: ""},
+			":none": &types.AttributeValueMemberS{Value: ""}, ":never": number(0),
 		})
+}
+
+func (d dynamo) ending(ctx context.Context, id, start string, at int64) (bool, error) {
+	return d.update(ctx, id, "SET ending = :at",
+		"#start = :start AND ended = :no AND (attribute_not_exists(answered) OR answered = :none)",
+		map[string]string{"#start": "start"},
+		map[string]types.AttributeValue{
+			":at": number(at), ":start": &types.AttributeValueMemberS{Value: start},
+			":no": &types.AttributeValueMemberBOOL{Value: false}, ":none": &types.AttributeValueMemberS{Value: ""},
+		})
+}
+
+func (d dynamo) unending(ctx context.Context, id, start string) error {
+	_, err := d.update(ctx, id, "SET ending = :never", "#start = :start",
+		map[string]string{"#start": "start"},
+		map[string]types.AttributeValue{":never": number(0), ":start": &types.AttributeValueMemberS{Value: start}})
+	return err
 }

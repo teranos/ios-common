@@ -278,32 +278,39 @@ int ask(string name, string question, string at)
         return refused("ask", "nothing was asked", why);
     if (!keptStart(buildPath(at, "fed"), of, why))
         return refused("ask", "nothing was asked", why);
+    // 「[Opus 5.5] The start this session kept: the answer is read of it, and of no start begun since.」
+    string start;
+    if (!keptStart(buildPath(at, "start"), start, why))
+        return refused("ask", "nothing was asked", why);
+    if (start.length == 0)
+        return refused("ask", "nothing was asked", "no start of " ~ name ~ " is kept at " ~ buildPath(at, "start") ~ ": activity start keeps one");
     AskResponse said;
     if (const failed = call("Ask", asking(name, question, of, due), said))
         return failed;
     writeln(said.toJSONValue.toString);
-    return answerTo(name, question, due);
+    return answerTo(name, question, start, due);
 }
 
 // "The island's press is the answer, `activity ask` reads it"
 // "Answer says what was pressed. The caller asks; the service never calls back." (rns.proto)
 // "no, the caller cant go longer than 25 min"
 /// 「[Opus 5.5] The press that answers question, printed as the service read it. Unpressed by due, it is said so.」
-int answerTo(string name, string question, long due)
+int answerTo(string name, string question, string start, long due)
 {
     import core.thread : Thread;
+    import std.algorithm.comparison : min;
     import std.datetime.systime : Clock, SysTime;
 
     auto asked = new AnswerRequest;
     asked.activity = name;
-    string start;
     while (true)
     {
+        const left = due - Clock.currTime.toUnixTime;
+        if (left <= 0)
+            return refused("ask", question ~ " was not answered", "nothing was pressed in the activity's time, which ended at " ~ SysTime.fromUnixTime(due).toISOExtString);
         AnswerResponse said;
         if (const failed = call("Answer", asked, said))
             return failed;
-        if (start.length == 0)
-            start = said.start;
         if (said.start != start)
             return refused("ask", question ~ " was not answered", start ~ " is over: " ~ said.start ~ " was started since");
         if (said.proposal == question && answered(said))
@@ -311,9 +318,7 @@ int answerTo(string name, string question, long due)
             writeln(said.toJSONValue.toString);
             return 0;
         }
-        if (Clock.currTime.toUnixTime >= due)
-            return refused("ask", question ~ " was not answered", "nothing was pressed in the activity's time, which ended at " ~ SysTime.fromUnixTime(due).toISOExtString);
-        Thread.sleep(readsEvery);
+        Thread.sleep(min(readsEvery, left.seconds));
     }
 }
 
