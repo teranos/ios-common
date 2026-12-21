@@ -279,6 +279,7 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
   let head = state.head ?? []
   let side = state.side ?? []
   let four = pressedOf(state, read)
+  let named = head.isEmpty ? [attributes.kind] : timed(head, state)
   return Slots(
     markColour: markColor(state, stale: stale),
     tint: stale ? onDarkTertiary : kept.map { ribbonOf($0.severity) } ?? accent,
@@ -289,8 +290,8 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
     // "topleft agent name" "under it activity" "and next the text"
     // 「[Opus 5.5] The head's first line is the agent's name, the start's word the activity; the text is what the Pill」
     // 「[Opus 5.5] says, the question while one is asked, where it is more than the agent's name.」
-    locked: lockedOf(head.isEmpty ? [attributes.kind] : timed(head, state), word: attributes.word),
-    text: read.shown.title == head.first ? "" : read.shown.title,
+    locked: lockedOf(named, word: attributes.word),
+    text: read.shown.title == named.first ? "" : read.shown.title,
     due: read.shown.due,
     four: four, choice: choiceOf(state, four),
     activity: activity, surface: read.surface, lead: read.shown.lead,

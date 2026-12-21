@@ -509,7 +509,7 @@ private struct LockSlots: View {
           Text(activity).font(Law.small).foregroundColor(onDarkSecondary)
         }
       }
-      .lineLimit(1).minimumScaleFactor(Law.least).fixedSize(horizontal: true, vertical: false)
+      .lineLimit(1).minimumScaleFactor(Law.least)
       if !slots.text.isEmpty {
         Rectangle().fill(Color.white.opacity(Law.ruleInk)).frame(width: Law.rule).padding(.vertical, Law.apart)
         Text(slots.text).font(Law.text).foregroundColor(.white)
@@ -536,6 +536,7 @@ private struct LockTime: View {
   var body: some View {
     (Text(timerInterval: Date()...max(due, Date()), countsDown: true, showsHours: false) + Text(" left"))
       .font(Law.small).foregroundColor(onDarkSecondary).monospacedDigit().lineLimit(1)
+      .multilineTextAlignment(.trailing).frame(maxWidth: .infinity, alignment: .trailing)
   }
 }
 
