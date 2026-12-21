@@ -4,10 +4,12 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"context"
 	"fmt"
+	"github.com/aws/aws-lambda-go/events"
 	"github.com/teranos/ios-common/rns/v1/rnsv1connect"
 	"google.golang.org/protobuf/types/known/structpb"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -185,4 +187,21 @@ func (h keyHolder) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Bearer "+h.key)
 	return http.DefaultTransport.RoundTrip(r)
+}
+
+// 「[Opus 5.5] The phone's door answers buffered: a refusal by the contract arrives there with its Error whole.」
+func TestThePhonesDoorGivesTheContractsRefusalWithItsError(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, _ := serviceAt(clock)
+	s.phones = "master"
+	said, err := s.phoneDoor()(context.Background(), events.LambdaFunctionURLRequest{
+		RawPath:        "/" + rnsv1connect.PhoneServicePressProcedure[1:],
+		Headers:        map[string]string{"content-type": "application/json"},
+		Body:           `{"phone":"nobody","start":"x#y","proposal":"p","option":"yes"}`,
+		RequestContext: events.LambdaFunctionURLRequestContext{HTTP: events.LambdaFunctionURLRequestContextHTTPDescription{Method: "POST", Path: rnsv1connect.PhoneServicePressProcedure}},
+	})
+	answered, buffered := said.(events.LambdaFunctionURLResponse)
+	if err != nil || !buffered || answered.StatusCode != http.StatusUnauthorized || !strings.Contains(answered.Body, "unauthenticated") || !strings.Contains(answered.Body, "REASON_UNKNOWN") {
+		t.Fatalf("the door answered %#v: %v", said, err)
+	}
 }

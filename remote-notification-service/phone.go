@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -33,10 +34,25 @@ func (s *service) phoneDoor() func(context.Context, events.LambdaFunctionURLRequ
 	}))
 	return func(ctx context.Context, in events.LambdaFunctionURLRequest) (any, error) {
 		if strings.HasPrefix(in.RawPath, "/"+rnsv1connect.PhoneServiceName+"/") {
-			return serve(ctx, &in)
+			return buffered(serve(ctx, &in))
 		}
 		return s.door(ctx, in)
 	}
+}
+
+// 「[Opus 5.5] buffered is the contract's answer whole, body and all: the phone's door answers buffered, and a」
+// 「[Opus 5.5] streamed answer given there arrives with its body lost.」
+func buffered(streamed *events.LambdaFunctionURLStreamingResponse, err error) (events.LambdaFunctionURLResponse, error) {
+	if err != nil {
+		return events.LambdaFunctionURLResponse{}, err
+	}
+	var body []byte
+	if streamed.Body != nil {
+		if body, err = io.ReadAll(streamed.Body); err != nil {
+			return events.LambdaFunctionURLResponse{}, failed(origin.Make(not("door", "the phone's answer was not given", rnsv1.Reason_REASON_FAILED, "the contract's answer did not read: %v", err)))
+		}
+	}
+	return events.LambdaFunctionURLResponse{StatusCode: streamed.StatusCode, Headers: streamed.Headers, Cookies: streamed.Cookies, Body: string(body)}, nil
 }
 
 type phoneCalls struct{ s *service }
