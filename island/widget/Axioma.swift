@@ -259,17 +259,31 @@ private struct SaidDrawn: View {
   let said: Said?
   let slots: Slots
 
+  // "Can you see how like the hour lines don't line up, and then how the spark lines are like different horizontal widths"
+  // 「[Opus 5.5] Every row's name and rate, so each row keeps the room of the widest: every line is then as wide as」
+  // 「[Opus 5.5] the next, and each hour stands over the same hour of the row below.」
+  private var sparks: [(name: String, rate: String)] {
+    slots.rows.compactMap { if case .spark(let name, _, let rate) = $0 { return (name, rate) } else { return nil } }
+  }
+
+  private func widest(_ all: [String], _ one: String, _ side: Alignment) -> some View {
+    ZStack(alignment: side) {
+      ForEach(Array(all.enumerated()), id: \.offset) { _, each in Text(each).fixedSize().hidden() }
+      Text(one).foregroundColor(.white).fixedSize()
+    }
+  }
+
   var body: some View {
     switch said {
     case .spark(let name, let hours, let rate)?:
       HStack(alignment: .center, spacing: Law.sparkGap) {
-        Text(name).foregroundColor(.white).fixedSize()
+        widest(sparks.map(\.name), name, .leading)
         ZStack {
           HourLines(count: hours.count).stroke(onDarkTertiary.opacity(Law.hourInk), lineWidth: Law.hourLine)
           SparkLine(hours: hours).stroke(slots.tint, style: StrokeStyle(lineWidth: Law.sparkLine, lineJoin: .round))
         }
         .frame(maxWidth: .infinity).frame(height: Law.sparkHigh)
-        Text(rate).foregroundColor(.white).fixedSize()
+        widest(sparks.map(\.rate), rate, .trailing)
       }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("\(name) \(rate)")
