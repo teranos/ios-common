@@ -29,4 +29,4 @@
 | 8 | The word | The island shows the start's word in its smallest state. | #45, merged |
 | 9 | Nothing beside the contract | What callers and phones said before the contract is no longer answered. | |
 | 10 | The island's own bounds | Past `due`, or past `closes` once answered, the island ends itself, told or not. | |
-| 11 | The Signum | "this will need to be a QNTX Signum, so very likely is that Agents would actually bbe using that more than the actual D cli, but the cli is still usefull for reference i would say" | |
+| 11 | The Signum | "this will need to be a QNTX Signum, so very likely is that Agents would actually bbe using that more than the actual D cli, but the cli is still usefull for reference i would say" | teranos/QNTX#2149, merged |
