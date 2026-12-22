@@ -56,7 +56,23 @@ func (s *service) one(ctx context.Context, raw json.RawMessage, serve func(conte
 	if err := json.Unmarshal(raw, &request); err != nil {
 		return nil, failed(origin.Make(not("invoked", "what invoked the service was not done", rnsv1.Reason_REASON_FAILED, "the function URL's request did not read: %v", err)))
 	}
-	return serve(ctx, &request)
+	return serve(answering(ctx), &request)
+}
+
+// 「[Opus 5.5] answerAfter is how long a call keeps once its own time runs out: to write its refusal to CloudWatch and」
+// 「[Opus 5.5] answer it, before the Lambda's timeout ends the call with neither.」
+const answerAfter = 2 * time.Second
+
+// 「[Opus 5.5] answering is ctx with its time run out answerAfter before the Lambda's. The answer is streamed after」
+// 「[Opus 5.5] the handler returns, so the time is let go only when the Lambda's ends.」
+func answering(ctx context.Context) context.Context {
+	deadline, bounded := ctx.Deadline()
+	if !bounded {
+		return ctx
+	}
+	answered, cancel := context.WithDeadline(ctx, deadline.Add(-answerAfter))
+	context.AfterFunc(ctx, cancel)
+	return answered
 }
 
 // 「[Fable 5.2] calls is what a caller reaches: the contract's calls as Connect serves them, each let in by its」
