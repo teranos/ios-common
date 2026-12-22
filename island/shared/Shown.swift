@@ -64,13 +64,21 @@ struct Waiting: Hashable {
 /// 「[Opus 5.5] may in its period, at what rate a day, until when (seconds since 1970), and a row a project. Drawn」
 /// 「[Opus 5.5] as the Design canvas "Lock screen: agent name and question" locks it in, its boards "Locked: usage,」
 /// 「[Opus 5.5] the line" and "The Sentry alert, with the line".」
+struct Spark: Hashable {
+  var name: String
+  var values: [Double?]
+  var rate: String
+}
+
 struct Usage: Hashable {
   var name: String
   var took: Double
   var of: Double
   var perDay: Double
   var until: Double
-  var rows: [String]
+  // "the sparkline should also be in the catalog"
+  // 「[Opus 5.5] Each thing that took it, a Sparkline of the catalog: its name, its numbers (nil a gap) and its rate.」
+  var sparks: [Spark]
   // "tapping on it opens the usage element in QNTX app"
   /// 「[Opus 5.5] Where in the app a tap opens, as ContentState's link names it.」
   var link: String
@@ -145,7 +153,17 @@ extension Surface {
     }
     return Usage(
       name: says(held["name"]), took: took, of: of, perDay: perDay, until: until,
-      rows: held["rows"]?.array?.compactMap(\.string) ?? [], link: says(held["link"]))
+      sparks: (held["children"]?.array?.compactMap(\.string) ?? []).compactMap { spark($0, notDrawn: &notDrawn) },
+      link: says(held["link"]))
+  }
+
+  // 「[Opus 5.5] A Usage's child as the catalog says a Sparkline; anything else is said not drawn.」
+  private func spark(_ id: String, notDrawn: inout [String]) -> Spark? {
+    guard let held = components[id], held["component"]?.string == "Sparkline", let values = held["values"]?.array else {
+      notDrawn.append("\(id) is not a Sparkline with values: a Usage holds Sparklines")
+      return nil
+    }
+    return Spark(name: says(held["name"]), values: values.map(\.number), rate: says(held["rate"]))
   }
 
   private func settled(_ id: String) -> Bool {

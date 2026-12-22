@@ -163,6 +163,15 @@ private func sparkOf(_ row: String) -> (name: String, hours: [Int], rate: String
   return hours.isEmpty ? nil : (String(parts[0]), hours, String(parts[2]))
 }
 
+// 「[Opus 5.5] A Sparkline's numbers as the island's steps: scaled to their own most, as elements scales its line;」
+// 「[Opus 5.5] a gap is the lowest step.」
+func stepsOf(_ values: [Double?]) -> [Int] {
+  let most = values.compactMap { $0 }.max() ?? 0
+  guard most > 0 else { return values.map { _ in 0 } }
+  let top = Double(sparkSteps.count - 1)
+  return values.map { $0.map { Int(($0 / most * top).rounded()) } ?? 0 }
+}
+
 @available(iOS 17.2, *)
 private func saidOf(_ whole: JSON) -> Said? {
   keptOf(whole).map { .error(title: $0.title, why: $0.why, color: ribbonOf($0.severity)) }
@@ -322,7 +331,7 @@ private func usageSlots(_ usage: Usage, stale: Bool, activity: String, read: Rea
     ground: sacredGround,
     left: [usage.name, used].filter { !$0.isEmpty },
     right: ["\(Int(usage.perDay.rounded())) per day"] + till,
-    rows: usage.rows.map { saidOf($0) },
+    rows: usage.sparks.map { .spark(name: $0.name, hours: stepsOf($0.values), rate: $0.rate) },
     locked: [], text: "", due: 0, four: nil, choice: nil,
     activity: activity, surface: read.surface, lead: nil,
     opens: opens,
