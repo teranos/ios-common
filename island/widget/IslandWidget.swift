@@ -91,7 +91,11 @@ private func errorURL(_ state: WaitsAttributes.ContentState) -> URL? {
 // "One row per violating project and a link to the App and an element for it in Web"
 // 「[Opus 5.5] Where a tap opens the app: where the node names a place in it (link), there, else the Error.」
 @available(iOS 17.2, *)
-private func tapURL(_ state: WaitsAttributes.ContentState) -> URL? {
+private func tapURL(_ state: WaitsAttributes.ContentState, _ usage: Usage?) -> URL? {
+  if let link = usage?.link, !link.isEmpty {
+    guard let scheme = appScheme("a place the node names cannot be opened in the app") else { return nil }
+    return URL(string: "\(scheme)://\(link)")
+  }
   // 「[Opus 5.5] An empty link names no place: the tap opens the Error, as with none.」
   if let link = state.link, !link.isEmpty {
     guard let scheme = appScheme("a place the node names cannot be opened in the app") else { return nil }
@@ -157,6 +161,17 @@ private func sparkOf(_ row: String) -> (name: String, hours: [Int], rate: String
     hours.append(at)
   }
   return hours.isEmpty ? nil : (String(parts[0]), hours, String(parts[2]))
+}
+
+// 「[Opus 5.5] A Sparkline's numbers as the island's steps: scaled to their own most, as elements scales its line;」
+// 「[Opus 5.5] a gap is the lowest step.」
+// "The Chronograph would be like for performance optimization"
+// 「[Opus 5.5] As teranos/chronograph draws its panels: every row of one Usage on one scale, its most the most of」
+// 「[Opus 5.5] them all, so a 2 in one row stands as high as a 2 in the next.」
+func stepsOf(_ values: [Double?], most: Double) -> [Int] {
+  guard most > 0 else { return values.map { _ in 0 } }
+  let top = Double(sparkSteps.count - 1)
+  return values.map { $0.map { Int(($0 / most * top).rounded()) } ?? 0 }
 }
 
 @available(iOS 17.2, *)
@@ -280,6 +295,9 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
   let side = state.side ?? []
   let four = pressedOf(state, read)
   let named = head.isEmpty ? [attributes.kind] : timed(head, state)
+  if let usage = read.shown.usage {
+    return usageSlots(usage, stale: stale, activity: activity, read: read, opens: tapURL(state, usage))
+  }
   return Slots(
     markColour: markColor(state, stale: stale),
     tint: stale ? onDarkTertiary : kept.map { ribbonOf($0.severity) } ?? accent,
@@ -295,7 +313,32 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
     due: read.shown.due,
     four: four, choice: choiceOf(state, four),
     activity: activity, surface: read.surface, lead: read.shown.lead,
-    opens: tapURL(state))
+    opens: tapURL(state, nil))
+}
+
+// "No glass. The lock screen wears the Sacred Error: its ground, its red border, its title colour."
+// 「[Opus 5.5] A service's usage, as "The Sentry alert, with the line" locks it in: 1b its name and what it took of」
+// 「[Opus 5.5] what it may, 1c its rate and the days till quota where it is hit before the period is whole again,」
+// 「[Opus 5.5] the line under slot 1, a row a project, and no Error drawn: that is read in the app, after a tap.」
+// "So I don't want to see the actual text anymore. I want to see the actual error text when I open it"
+@available(iOS 17.2, *)
+private func usageSlots(_ usage: Usage, stale: Bool, activity: String, read: Read, opens: URL?) -> Slots {
+  let now = Date().timeIntervalSince1970
+  let red = ribbonOf("error")
+  let till = usage.daysTillQuota(at: now).map { ["\($0) days till quota"] } ?? []
+  let used = "\(Int(usage.took.rounded()))/\(Int(usage.of.rounded()))"
+  let most = usage.sparks.flatMap { $0.values.compactMap { $0 } }.max() ?? 0
+  return Slots(
+    markColour: stale ? onDarkTertiary : red,
+    tint: stale ? onDarkTertiary : red,
+    ground: sacredGround,
+    left: [usage.name, used].filter { !$0.isEmpty },
+    right: ["\(Int(usage.perDay.rounded())) per day"] + till,
+    rows: usage.sparks.map { .spark(name: $0.name, hours: stepsOf($0.values, most: most), rate: $0.rate) },
+    locked: [], text: "", due: 0, four: nil, choice: nil,
+    activity: activity, surface: read.surface, lead: nil,
+    opens: opens,
+    line: UsageLine(took: usage.took / usage.of, will: usage.willTake(at: now) / usage.of))
 }
 
 @main
