@@ -1,0 +1,39 @@
+{
+  "aps": {
+    "event": "start",
+    "alert": {
+      "title": "Sentry Usage",
+      "body": "1064/2000, 221 per day, 4 days till quota"
+    },
+    "content-state": {
+      "a2ui": [
+        {
+          "version": "1.0",
+          "createSurface": {
+            "surfaceId": "usage",
+            "catalogId": "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json",
+            "metadata": {"due": 0},
+            "dataModel": {"title": "Sentry Usage"},
+            "components": [
+              {"id": "root", "component": "Pill", "title": {"@path": "/title"}, "child": "usage"},
+              {
+                "id": "usage",
+                "component": "Usage",
+                "name": "Sentry Usage",
+                "took": 1064,
+                "of": 2000,
+                "perDay": 221,
+                "until": 1799625600,
+                "rows": [
+                  "qntx-go \u2581\u2587\u2584\u2582\u2581\u2581\u00b7\u2581\u00b7\u00b7\u2581\u2581\u00b7\u2581\u2581\u2581\u2581\u2582\u2581\u2581\u2581\u2583\u2583\u2581 7.9/h",
+                  "qntx-app \u2583\u2588\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7\u2582\u00b7\u00b7 1.3/h"
+                ],
+                "link": "sentry-day"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

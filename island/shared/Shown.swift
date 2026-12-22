@@ -57,6 +57,39 @@ struct Waiting: Hashable {
   var value: String?
 }
 
+// "The line is the period's 2000. Red is what Sentry took. Orange is what it will take before 11 Jan at the rate
+// of the last day. Green is what is left over at the end."
+// "Okay, I think this this version is actually good."
+/// 「[Opus 5.5] A service's usage, as the Pill holds it in a Usage component: its name, what it took of what it」
+/// 「[Opus 5.5] may in its period, at what rate a day, until when (seconds since 1970), and a row a project. Drawn」
+/// 「[Opus 5.5] as the Design canvas "Lock screen: agent name and question" locks it in, its boards "Locked: usage,」
+/// 「[Opus 5.5] the line" and "The Sentry alert, with the line".」
+struct Usage: Hashable {
+  var name: String
+  var took: Double
+  var of: Double
+  var perDay: Double
+  var until: Double
+  var rows: [String]
+  // "tapping on it opens the usage element in QNTX app"
+  /// 「[Opus 5.5] Where in the app a tap opens, as ContentState's link names it.」
+  var link: String
+
+  /// 「[Opus 5.5] What will be taken before `until` at this rate, at most what is left.」
+  func willTake(at now: Double) -> Double {
+    let days = max(0, until - now) / 86400
+    return min(perDay * days, max(0, of - took))
+  }
+
+  /// 「[Opus 5.5] The days left until what is left is taken, where that is before `until`; nil where it is not.」
+  // "So when quota isn't gonna be hit, why say it?"
+  func daysTillQuota(at now: Double) -> Int? {
+    guard perDay > 0 else { return nil }
+    let days = max(0, of - took) / perDay
+    return now + days * 86400 < until ? Int(days) : nil
+  }
+}
+
 struct Shown: Hashable {
   var title: String
   var lead: Waiting?
@@ -64,6 +97,7 @@ struct Shown: Hashable {
   var after: [String]
   var due: Double
   var notDrawn: [String]
+  var usage: Usage? = nil
 }
 
 extension Surface {
@@ -78,8 +112,11 @@ extension Surface {
         notDrawn: ["the root is \(root["component"]?.string ?? "nothing"), not a Pill"])
     }
     var waiting: [Waiting] = []
+    var usage: Usage?
     let child = root["child"]?.string ?? ""
     switch components[child]?["component"]?.string {
+    case "Usage"?:
+      usage = usageOf(child, notDrawn: &notDrawn)
     case "Roll"?:
       for id in components[child]?["children"]?.array?.compactMap(\.string) ?? [] {
         if let one = approval(id, notDrawn: &notDrawn) { waiting.append(one) }
@@ -95,7 +132,20 @@ extension Surface {
       title: says(root["title"]),
       lead: lead.map { waiting[$0] },
       after: waiting.enumerated().filter { $0.offset != lead }.map(\.element.title),
-      due: due, notDrawn: notDrawn)
+      due: due, notDrawn: notDrawn, usage: usage)
+  }
+
+  private func usageOf(_ id: String, notDrawn: inout [String]) -> Usage? {
+    let held = components[id] ?? [:]
+    guard let took = held["took"]?.number, let of = held["of"]?.number, of > 0,
+      let perDay = held["perDay"]?.number, let until = held["until"]?.number
+    else {
+      notDrawn.append("\(id) is a Usage without took, of, perDay or until")
+      return nil
+    }
+    return Usage(
+      name: says(held["name"]), took: took, of: of, perDay: perDay, until: until,
+      rows: held["rows"]?.array?.compactMap(\.string) ?? [], link: says(held["link"]))
   }
 
   private func settled(_ id: String) -> Bool {

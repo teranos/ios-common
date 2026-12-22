@@ -124,6 +124,29 @@ private func shadeAsTheNodeSaysIt() async {
   }
 }
 
+// "Okay, so locked screen and expanded island, these two, like this collection, this bunch, I will like lock it in."
+// 「[Opus 5.5] usage-start.json is the island of "The Sentry alert, with the line" as the Design canvas locks it in:」
+// 「[Opus 5.5] the agreed alert's own numbers, said as a Pill holding a Usage, the one way RNS says anything.」
+@MainActor
+private func usageAsLockedIn() async {
+  for standing in Activity<WaitsAttributes>.activities {
+    await standing.end(nil, dismissalPolicy: .immediate)
+  }
+  do {
+    guard let url = Bundle.main.url(forResource: "usage-start", withExtension: "json") else {
+      said.log("DRAW usage not told: usage-start.json is not in the app")
+      return
+    }
+    let usage = try shadeDrawn(url)
+    let started = try Activity.request(
+      attributes: WaitsAttributes(waits: "usage", kind: "usage", title: "", word: "usage"),
+      content: ActivityContent(state: usage.state, staleDate: nil))
+    said.log("DRAW usage started id=\(started.id, privacy: .public)")
+  } catch {
+    said.log("DRAW usage not started: \(String(describing: error), privacy: .public)")
+  }
+}
+
 @MainActor
 private func askedAsLayeSaysIt() async {
   for standing in Activity<WaitsAttributes>.activities {
@@ -174,6 +197,10 @@ struct DrawApp: App {
     }
     if arguments.contains("text") {
       Task { @MainActor in await askedAsLayeSaysIt() }
+      return
+    }
+    if arguments.contains("usage") {
+      Task { @MainActor in await usageAsLockedIn() }
       return
     }
     if arguments.contains("shade") {

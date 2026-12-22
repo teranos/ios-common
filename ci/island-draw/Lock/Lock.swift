@@ -78,6 +78,24 @@ final class Lock: XCTestCase {
     try keepLit("lock-text")
   }
 
+  // 「[Opus 5.5] Locked while usage stands as the Design canvas locks it in (DrawApp.swift, usage-start.json).」
+  func testTheUsageIsDrawnLocked() throws {
+    let app = XCUIApplication()
+    app.launchArguments = ["usage"]
+    app.launch()
+    sleep(8)
+    XCUIDevice.shared.press(.home)
+    sleep(3)
+    XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    for label in ["Always Allow", "Allow"] where springboard.buttons[label].waitForExistence(timeout: 3) {
+      springboard.buttons[label].tap()
+      break
+    }
+    print("LOCKED FOR USAGE")
+    try keepLit("lock-usage")
+  }
+
   // 「[Opus 5.5] Locked while a Choice stands (DrawApp.swift, choosing).」
   func testTheChoiceIsDrawnLocked() throws {
     let app = XCUIApplication()
@@ -119,7 +137,7 @@ final class Lock: XCTestCase {
     try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
     for (name, arguments) in [
       ("sentry", ["shade"]), ("four-1", ["four", "1"]), ("four-2", ["four", "2"]), ("four-3", ["four", "3"]),
-      ("four-4", ["four", "4"]), ("text", ["text"]), ("choice", ["choice"]),
+      ("four-4", ["four", "4"]), ("text", ["text"]), ("choice", ["choice"]), ("usage", ["usage"]),
     ] {
       let app = XCUIApplication()
       app.launchArguments = arguments

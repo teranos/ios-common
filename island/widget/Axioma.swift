@@ -72,6 +72,10 @@ private enum Law {
   // Slots 2+3+4 as one, and 2+3 as one.
   static let aloneSize: CGFloat = 14
   static let aloneLine: CGFloat = 18
+  // 「[Opus 5.5] The usage line: 12 of the board's pixels high, at the board's three to a point.」
+  static let lineHigh: CGFloat = 4
+  static let lineAbove: CGFloat = 2
+  static let lineBelow: CGFloat = 6
   static let text = Font.system(size: textSize, design: .monospaced)
   static let small = Font.system(size: smallSize, design: .monospaced)
 }
@@ -111,6 +115,44 @@ struct Slots {
   var surface: Surface?
   var lead: Waiting?
   var opens: URL?
+  var line: UsageLine? = nil
+}
+
+// "you see a line, and how much you used is red, and what's available is green, and the burn rate and date is
+// like that section that you will be using is orange"
+/// 「[Opus 5.5] The usage line, as parts of the whole: what was taken, and what will be taken before the period is」
+/// 「[Opus 5.5] whole again at this rate. What is left after both is green.」
+struct UsageLine: Hashable {
+  var took: Double
+  var will: Double
+}
+
+// 「[Opus 5.5] The line's colours, as "Locked: usage, the line" draws them.」
+private let lineTook = Color(red: 0xff / 255, green: 0x3b / 255, blue: 0x30 / 255)
+private let lineWill = Color(red: 0xff / 255, green: 0x95 / 255, blue: 0x00 / 255)
+private let lineLeft = Color(red: 0x34 / 255, green: 0xc7 / 255, blue: 0x59 / 255)
+private let lineTrackOpen = Color(red: 0x2a / 255, green: 0x2a / 255, blue: 0x2c / 255)
+private let lineTrackLocked = Color(red: 0x4a / 255, green: 0x14 / 255, blue: 0x14 / 255)
+
+private struct UsageBar: View {
+  let line: UsageLine
+  let track: Color
+
+  var body: some View {
+    GeometryReader { space in
+      let wide = space.size.width
+      let took = min(1, max(0, line.took))
+      let will = min(1 - took, max(0, line.will))
+      HStack(spacing: 0) {
+        Rectangle().fill(lineTook).frame(width: wide * took)
+        Rectangle().fill(lineWill).frame(width: wide * will)
+        Rectangle().fill(lineLeft)
+      }
+      .background(track)
+    }
+    .frame(height: Law.lineHigh)
+    .clipShape(Capsule())
+  }
 }
 
 // 「[Opus 5.5] IslandMark as it is drawn: the system's own symbol where it names one」
@@ -394,7 +436,18 @@ private struct ExpandedSlots: View {
   let slots: Slots
 
   var body: some View {
-    if let text = justText(slots.rows, four: slots.four) {
+    if let line = slots.line {
+      // 「[Opus 5.5] Usage: the line under slot 1, from the mark to the ear's end, then a row a project.」
+      VStack(spacing: 0) {
+        UsageBar(line: line, track: lineTrackOpen)
+          .padding(.leading, Law.inset + Law.markAt - Law.markWide / 2).padding(.trailing, Law.inset + Law.earEnd)
+          .padding(.top, Law.lineAbove).padding(.bottom, Law.lineBelow)
+        ForEach(Array(slots.rows.prefix(3).enumerated()), id: \.offset) { _, said in
+          SlotRow(said: said, slots: slots)
+        }
+      }
+      .padding(.bottom, Law.kept)
+    } else if let text = justText(slots.rows, four: slots.four) {
       // 「[Opus 5.5] As the picture locked in draws it: from 34 to 11 short of the island's edge, the same gap from」
       // 「[Opus 5.5] the line over it to the text as from the text to the island's edge.」
       TextAlone(text: text)
@@ -500,6 +553,28 @@ private struct LockSlots: View {
   let slots: Slots
 
   var body: some View {
+    if let line = slots.line {
+      // "have it not display data from slots other than 1 on lock"
+      // 「[Opus 5.5] Usage, locked: slot 1 as the expanded island has it, and the line under it.」
+      VStack(spacing: Law.apart / 2) {
+        HStack(alignment: .center, spacing: Law.afterMark) {
+          markDrawn.font(.system(size: Law.markSize, design: .monospaced)).foregroundColor(slots.markColour)
+            .lineLimit(1).minimumScaleFactor(Law.least).frame(width: Law.markWide)
+          VStack(alignment: .leading, spacing: Law.between) { SlotOneLines(lines: Array(slots.left.prefix(2))) }
+          Spacer(minLength: Law.apart)
+          VStack(alignment: .trailing, spacing: Law.between) { SlotOneLines(lines: Array(slots.right.prefix(2))) }
+        }
+        .font(Law.small)
+        UsageBar(line: line, track: lineTrackLocked).padding(.leading, Law.markWide / 2)
+      }
+      .padding(.horizontal, Law.lockAt).padding(.vertical, Law.apart)
+      .frame(maxWidth: .infinity)
+    } else {
+      notUsage
+    }
+  }
+
+  private var notUsage: some View {
     HStack(spacing: Law.apart) {
       VStack(alignment: .leading, spacing: Law.between) {
         if let name = slots.locked.first {
@@ -544,7 +619,10 @@ private struct LockTime: View {
 // 「[Opus 5.5] The glass is the system's, where the phone has it (iOS 26): the lock screen paints nothing behind slot 1,」
 // 「[Opus 5.5] and the system's glass shows through. A glassEffect of our own over slot 1 drew it empty (Island drawn,」
 // 「[Opus 5.5] lock-text and lock-choice, iOS 27.2). Its ground before iOS 26.」
+// "No glass. The lock screen wears the Sacred Error"
+// 「[Opus 5.5] Usage keeps its ground on every iOS: the board locked in draws it dark red, not glass.」
 func lockGround(_ slots: Slots) -> Color {
+  if slots.line != nil { return slots.ground }
   if #available(iOS 26.0, *) { return .clear }
   return slots.ground
 }

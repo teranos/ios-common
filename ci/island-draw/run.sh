@@ -209,6 +209,23 @@ xcrun simctl spawn "$UDID" log show --last 3m --style compact \
   --predicate 'process == "IslandDraw" OR process == "IslandWidget" OR eventMessage CONTAINS "islanddraw"' > seen/choice-process.txt
 grep -q -F "DRAW choice started" seen/choice-log.txt
 
+# "Okay, so locked screen and expanded island, these two, like this collection, this bunch, I will like lock it in."
+# 「[Opus 5.5] Usage, locked, kept in seen/lock-usage.png: the board "The Sentry alert, with the line" as drawn.」
+uninstalled
+xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+  -only-testing:IslandDrawLock/Lock/testTheUsageIsDrawnLocked \
+  -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > seen/usage.txt 2>&1 &
+TESTING=$!
+for i in $(seq 1 90); do
+  grep -q -F "testTheUsageIsDrawnLocked]' started" seen/usage.txt && break
+  sleep 5
+done
+grep -q -F "testTheUsageIsDrawnLocked]' started" seen/usage.txt
+wait "$TESTING"
+cp /tmp/island-locked/lock-usage.png seen/
+xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/usage-log.txt
+grep -q -F "DRAW usage started" seen/usage-log.txt
+
 # "This version I accept."
 # 「[Fable 5.2] The expanded island, held open by a long press (Lock/, testTheIslandIsDrawnExpanded): the island of」
 # 「[Fable 5.2] Sentry's month and each configuration of slot 4, a picture each in seen/expanded-*.png. The screen is」
