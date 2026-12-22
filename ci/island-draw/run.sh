@@ -6,6 +6,23 @@
 # screenshot of it in seen/.
 set -euxo pipefail
 
+# "So how could you cohere"
+# 「[Opus 5.5] The island draws the catalog's own message, the file teranos/elements draws and tests」
+# 「[Opus 5.5] (catalog/v1/examples/usage.json), at this commit: put as the node puts a start to Apple, in」
+# 「[Opus 5.5] App/usage-start.json, which the app starts (DrawApp.swift). Moved on in the open, as Axioma's sum is.」
+ELEMENTS=702e888f3ad74ee90bf6233bc6d0671d4987e015
+curl -fsSL --retry 3 "https://raw.githubusercontent.com/teranos/elements/$ELEMENTS/catalog/v1/examples/usage.json" -o /tmp/usage.json
+python3 - /tmp/usage.json App/usage-start.json <<'PY'
+import json, sys
+said = json.load(open(sys.argv[1]))
+usage = next(c for c in said["createSurface"]["components"] if c["component"] == "Usage")
+json.dump({"aps": {
+    "event": "start",
+    "alert": {"title": usage["name"], "body": f'{usage["took"]}/{usage["of"]}, {usage["perDay"]} per day'},
+    "content-state": {"a2ui": [said]},
+}}, open(sys.argv[2], "w"), ensure_ascii=False, indent=2)
+PY
+
 xcodegen generate
 xcodebuild build -project IslandDraw.xcodeproj -scheme IslandDraw -configuration Release -sdk iphonesimulator \
   -destination "id=$UDID" -derivedDataPath dd -quiet ENABLE_DEBUG_DYLIB=NO

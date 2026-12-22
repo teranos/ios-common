@@ -78,7 +78,7 @@ final class Lock: XCTestCase {
     try keepLit("lock-text")
   }
 
-  // 「[Opus 5.5] Locked while usage stands as the Design canvas locks it in (DrawApp.swift, usage-start.json).」
+  // 「[Opus 5.5] Locked while usage stands as the Design canvas locks it in: teranos/elements catalog/v1/examples/usage.json (run.sh).」
   func testTheUsageIsDrawnLocked() throws {
     let app = XCUIApplication()
     app.launchArguments = ["usage"]
