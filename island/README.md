@@ -4,6 +4,8 @@ What waits on a person, on the island, the lock screen and the Mac's menu
 bar, for any app that takes it in. The story is QNTX's node's:
 [ADR-060](https://github.com/teranos/QNTX/blob/main/docs/adr/ADR-060-What-Waits-On-A-Person-Is-A-Live-Activity.md).
 
+[AXIOMAS](AXIOMAS.md)
+
 "i really like having the island be available to both the existing QNTX App and laye now as well,"
 
 ## Three folders, two targets
@@ -80,6 +82,11 @@ Keychain for when the system runs the app with no page. No token is made.
 - `ci/island-wall`: every way the Swift could let a failure go, refused.
 - `ci/island-tests`: what the island decides on its own, in the Simulator.
 - `ci/island-draw`: the island's Live Activity started and drawn, in the Simulator.
+
+"the fast loop fox pixel matching?"
+
+「[Opus 5.5] `ci/island-fast/draw.sh` draws the slots on a Mac with no Simulator, in seconds, and says how much」
+「[Opus 5.5] of each picture is the one agreed to and how many pixels it moved since main.」
 
 What it asks of a real node is tested by the app whose node it is: QNTX-App's
 `ci/island-tests`, against a QNTX node on the runner.
