@@ -58,6 +58,13 @@
 
 「[Opus 5.5] The picture locked in: https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm」
 
+## 「[Opus 5.6] Slots 2+3 over the presses of a message」
+
+> 「[Opus 5.6] Your redrawn version is an improvement over what we had first」
+> 「[Opus 5.6] It's an improvement, so it's approved.」
+
+「[Opus 5.6] The picture approved, not locked in yet: https://claude.ai/artifact/93cQ24EEAteb9YTskQtuP2」
+
 ## 「[Opus 5.5] Names」
 
 > 「[Opus 5.5] ok, names 'Text' and 'Choice' locked in」

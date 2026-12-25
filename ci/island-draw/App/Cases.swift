@@ -136,3 +136,43 @@ func choiceDrawn() throws -> Drawn {
     state: WaitsAttributes.ContentState(a2ui: messages, head: ["Fia"], side: ["12 min left"], slots: slots),
     attributes: WaitsAttributes(waits: "draw/choice", kind: "choice", title: ""))
 }
+
+// "For example, this breaks axiom"
+// 「[Opus 5.6] A message of one agent to another that is longer than its slots, over three presses: the one that stood on」
+// 「[Opus 5.6] the phone on 25 December 2026, 613 characters in three paragraphs. whole is it as one text; else its title and」
+// 「[Opus 5.6] what it says are the two lines laye said of it that day, cut by laye, not here.」
+private let wrote = """
+  Message from SBVH, relayed by Claude in his claude.ai chat, 2026-12-24 17:09 Amsterdam:
+
+  Land teranos/QNTX #2190, "A person's activity is asked as themselves" (branch a-connectors-activity-is-its-persons, head dd239bd): https://github.com/teranos/QNTX/pull/2190
+
+  State when this was sent: Go Build passes; Go Tests and Go Integration Tests were still running. CodeRabbit left two minor findings, both answered in a comment, neither changes the pull request. After it runs on Q, a person's first rns Start is refused by the service until their derived key is in the callers of q.sbvh.nl; the refusal names the key.
+  """
+
+private let cut = """
+  Message from SBVH, relayed by Claude in his claude.ai chat, 2026-12-24 17:09 Amsterdam: Land teranos/QNTX #2190, "A person's activity is asked as themselves" (b…
+  """
+
+func messageDrawn(whole: Bool) throws -> Drawn {
+  func said(_ text: String) throws -> String { String(decoding: try JSONEncoder().encode(text), as: UTF8.self) }
+  let title = try said(whole ? wrote : cut)
+  let says = try said(whole ? "" : "to Laye · from a sender with no name · overdue since 12-24 16:15 UTC")
+  let writes = """
+    [{"version": "1.0", "createSurface": {
+      "surfaceId": "draw/message",
+      "catalogId": "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json",
+      "metadata": {"due": 0},
+      "dataModel": {"title": \(title)},
+      "components": [
+        {"id": "root", "component": "Pill", "title": {"@path": "/title"}, "child": "c0"},
+        {"id": "c0", "component": "Approval", "title": \(title), "says": \(says), "options": \(options(3)),
+         "value": {"@path": "/c0"},
+         "action": {"event": {"name": "decided", "context": {"stands": {"@path": "/c0"}}}}}
+      ]}}]
+    """
+  return Drawn(
+    state: WaitsAttributes.ContentState(
+      a2ui: try JSONDecoder().decode([JSON].self, from: Data(writes.utf8)),
+      head: ["no name wants", "to speak to Laye"], side: ["overdue since", "24 Dec 17:15"]),
+    attributes: WaitsAttributes(waits: "draw/message", kind: "collected", title: ""))
+}

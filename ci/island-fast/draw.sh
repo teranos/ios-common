@@ -65,3 +65,4 @@ fi
 rm -rf seen
 draw "$root/island" "$PWD/seen"
 .cache/compare ../island-draw/agreed ".cache/main-$key" seen
+swift ../island-draw/slots.swift 0 0 seen/expanded-*.png

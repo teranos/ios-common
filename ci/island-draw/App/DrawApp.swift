@@ -140,6 +140,21 @@ private func askedAsLayeSaysIt() async {
 }
 
 @MainActor
+private func messageAsLayeSaysIt(whole: Bool) async {
+  for standing in Activity<WaitsAttributes>.activities {
+    await standing.end(nil, dismissalPolicy: .immediate)
+  }
+  do {
+    let message = try messageDrawn(whole: whole)
+    let started = try Activity.request(
+      attributes: message.attributes, content: ActivityContent(state: message.state, staleDate: nil))
+    said.log("DRAW message whole=\(whole, privacy: .public) started id=\(started.id, privacy: .public)")
+  } catch {
+    said.log("DRAW message not started: \(String(describing: error), privacy: .public)")
+  }
+}
+
+@MainActor
 private func choiceAsANodeSaysIt() async {
   for standing in Activity<WaitsAttributes>.activities {
     await standing.end(nil, dismissalPolicy: .immediate)
@@ -170,6 +185,11 @@ struct DrawApp: App {
     }
     if arguments.contains("choice") {
       Task { @MainActor in await choiceAsANodeSaysIt() }
+      return
+    }
+    if let at = arguments.firstIndex(of: "message") {
+      let whole = !(arguments.indices.contains(at + 1) && arguments[at + 1] == "cut")
+      Task { @MainActor in await messageAsLayeSaysIt(whole: whole) }
       return
     }
     if arguments.contains("text") {
