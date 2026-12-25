@@ -28,4 +28,11 @@ rm -rf seen && mkdir seen
 xcrun simctl install "$UDID" "$app"
 xcrun simctl launch --console-pty "$UDID" nl.sbvh.islandfast "$PWD/seen" "$PWD/../island-draw/App/shade-start.json"
 ls seen
+if [ ! -f seen/home-lasts-medium-smallest.png ]; then
+  # 「[Opus 5.6] The system writes why an app ended a moment after it did.」
+  sleep 20
+  find "$HOME/Library/Logs/DiagnosticReports" -name 'fast*.ips' -exec cat {} +
+  xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process == "fast"' | tail -60
+  exit 1
+fi
 test -f seen/home-lasts-medium-smallest.png

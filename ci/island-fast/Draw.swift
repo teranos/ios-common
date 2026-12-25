@@ -83,7 +83,21 @@ private func drawAll() throws {
   }
 #endif
 
+// 「[Opus 5.6] Built with the iOS 27 SDK, UIKit asks an app for scenes. This one shows nothing in its own.」
+private final class Shown: NSObject, UIWindowSceneDelegate {
+  var window: UIWindow?
+}
+
 private final class Drawing: NSObject, UIApplicationDelegate {
+  func application(
+    _ application: UIApplication, configurationForConnecting session: UISceneSession,
+    options: UIScene.ConnectionOptions
+  ) -> UISceneConfiguration {
+    let shown = UISceneConfiguration(name: nil, sessionRole: session.role)
+    shown.delegateClass = Shown.self
+    return shown
+  }
+
   func application(
     _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
