@@ -46,10 +46,7 @@ draw() {
   cp App.plist "$work/App.app/Info.plist"
   python3 -I sources.py "$1" "$work/swift"
   cp Info.plist "$app/Info.plist"
-  # 「[Opus 5.6] The widget is drawn of an island that has one: main's, drawn beside it, may be from before.」
-  local usage=()
-  [ ! -f "$1/shared/Usage.swift" ] || usage=(-D ISLAND_USAGE)
-  swiftc "${flags[@]}" ${usage[@]+"${usage[@]}"} -Onone -suppress-warnings -parse-as-library -module-name Fast -I "$lib" -L "$lib" \
+  swiftc "${flags[@]}" -Onone -suppress-warnings -parse-as-library -module-name Fast -I "$lib" -L "$lib" \
     -lSacredError -lSacredErrorReport "$work"/swift/*.swift ../island-draw/App/Cases.swift StandIn.swift Draw.swift \
     -o "$app/MacOS/fast"
   codesign -s - -f "$work/App.app/PlugIns/Fast.app" 2>/dev/null
