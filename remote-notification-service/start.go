@@ -30,11 +30,15 @@ type callerKey struct{}
 // 「[Fable 5.2] displayed is what the island is told to display: the a2ui, and the activity's name in its slot」
 // 「[Fable 5.2] (island/shared/WaitsAttributes.swift, head).」
 func displayed(name string, a2ui []*structpb.Struct) ([]byte, error) {
+	return headed([]string{name}, a2ui)
+}
+
+func headed(head []string, a2ui []*structpb.Struct) ([]byte, error) {
 	messages := make([]map[string]any, 0, len(a2ui))
 	for _, message := range a2ui {
 		messages = append(messages, message.AsMap())
 	}
-	return json.Marshal(map[string]any{"a2ui": messages, "head": []string{name}})
+	return json.Marshal(map[string]any{"a2ui": messages, "head": head})
 }
 
 // "when a start happens, perhaps you can give it one single word, less than 8 characters,"

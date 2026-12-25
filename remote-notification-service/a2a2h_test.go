@@ -73,7 +73,7 @@ func TestAnAgentThatWantsToSpeakToAnotherIsOnThePhoneWithBothNames(t *testing.T)
 		t.Fatalf("the island is given %v", attributes)
 	}
 	told := a.told[0]
-	if len(a.told) != 1 || told.Event != eventStart || told.Title != "Rose wants to speak to Tulip" || string(told.State) != `{"a2ui":[{"says":"one"}],"head":["Rose to Tulip"]}` {
+	if len(a.told) != 1 || told.Event != eventStart || told.Title != "Rose wants to speak to Tulip" || string(told.State) != `{"a2ui":[{"says":"one"}],"head":["Rose","to Tulip"]}` {
 		t.Fatalf("Apple was told %q to display %s", told.Title, told.State)
 	}
 }

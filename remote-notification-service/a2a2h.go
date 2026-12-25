@@ -65,7 +65,7 @@ func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequ
 		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the start was not named: %v", err))
 	}
 	id, start := a2a2hID(caller, name), hex.EncodeToString(nonce[:])
-	state, err := displayed(name+" to "+to, said.GetA2Ui())
+	state, err := headed([]string{name, "to " + to}, said.GetA2Ui())
 	if err != nil {
 		return nil, invalid("its a2ui did not marshal: " + err.Error())
 	}
