@@ -1138,13 +1138,16 @@ func (x *PressResponse) GetCloses() *timestamppb.Timestamp {
 }
 
 type A2A2HServiceStartRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Activity      string                 `protobuf:"bytes,1,opt,name=activity,proto3" json:"activity,omitempty"`
-	Phone         string                 `protobuf:"bytes,2,opt,name=phone,proto3" json:"phone,omitempty"`
-	Word          string                 `protobuf:"bytes,3,opt,name=word,proto3" json:"word,omitempty"`
-	Title         string                 `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
-	Body          string                 `protobuf:"bytes,5,opt,name=body,proto3" json:"body,omitempty"`
-	A2Ui          []*structpb.Struct     `protobuf:"bytes,6,rep,name=a2ui,proto3" json:"a2ui,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 「[Fable 5.2] The agent that wants to speak.」
+	Activity string `protobuf:"bytes,1,opt,name=activity,proto3" json:"activity,omitempty"`
+	// 「[Fable 5.2] The agent it wants to speak to.」
+	To            string             `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
+	Phone         string             `protobuf:"bytes,3,opt,name=phone,proto3" json:"phone,omitempty"`
+	Word          string             `protobuf:"bytes,4,opt,name=word,proto3" json:"word,omitempty"`
+	Title         string             `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
+	Body          string             `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
+	A2Ui          []*structpb.Struct `protobuf:"bytes,7,rep,name=a2ui,proto3" json:"a2ui,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1182,6 +1185,13 @@ func (*A2A2HServiceStartRequest) Descriptor() ([]byte, []int) {
 func (x *A2A2HServiceStartRequest) GetActivity() string {
 	if x != nil {
 		return x.Activity
+	}
+	return ""
+}
+
+func (x *A2A2HServiceStartRequest) GetTo() string {
+	if x != nil {
+		return x.To
 	}
 	return ""
 }
@@ -1711,14 +1721,15 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x06option\x18\x04 \x01(\tR\x06option\x12/\n" +
 	"\x06action\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x06action\"C\n" +
 	"\rPressResponse\x122\n" +
-	"\x06closes\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes\"\xb7\x01\n" +
+	"\x06closes\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes\"\xc7\x01\n" +
 	"\x18A2A2HServiceStartRequest\x12\x1a\n" +
-	"\bactivity\x18\x01 \x01(\tR\bactivity\x12\x14\n" +
-	"\x05phone\x18\x02 \x01(\tR\x05phone\x12\x12\n" +
-	"\x04word\x18\x03 \x01(\tR\x04word\x12\x14\n" +
-	"\x05title\x18\x04 \x01(\tR\x05title\x12\x12\n" +
-	"\x04body\x18\x05 \x01(\tR\x04body\x12+\n" +
-	"\x04a2ui\x18\x06 \x03(\v2\x17.google.protobuf.StructR\x04a2ui\"]\n" +
+	"\bactivity\x18\x01 \x01(\tR\bactivity\x12\x0e\n" +
+	"\x02to\x18\x02 \x01(\tR\x02to\x12\x14\n" +
+	"\x05phone\x18\x03 \x01(\tR\x05phone\x12\x12\n" +
+	"\x04word\x18\x04 \x01(\tR\x04word\x12\x14\n" +
+	"\x05title\x18\x05 \x01(\tR\x05title\x12\x12\n" +
+	"\x04body\x18\x06 \x01(\tR\x04body\x12+\n" +
+	"\x04a2ui\x18\a \x03(\v2\x17.google.protobuf.StructR\x04a2ui\"]\n" +
 	"\x19A2A2HServiceStartResponse\x12\x14\n" +
 	"\x05start\x18\x01 \x01(\tR\x05start\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\x8c\x01\n" +

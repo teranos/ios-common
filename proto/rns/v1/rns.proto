@@ -220,12 +220,15 @@ message PressResponse {
 }
 
 message A2A2HServiceStartRequest {
+  // 「[Fable 5.2] The agent that wants to speak.」
   string activity = 1;
-  string phone = 2;
-  string word = 3;
-  string title = 4;
-  string body = 5;
-  repeated google.protobuf.Struct a2ui = 6;
+  // 「[Fable 5.2] The agent it wants to speak to.」
+  string to = 2;
+  string phone = 3;
+  string word = 4;
+  string title = 5;
+  string body = 6;
+  repeated google.protobuf.Struct a2ui = 7;
 }
 
 message A2A2HServiceStartResponse {
