@@ -1137,6 +1137,524 @@ func (x *PressResponse) GetCloses() *timestamppb.Timestamp {
 	return nil
 }
 
+type A2A2HServiceStartRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 「[Fable 5.2] The agent that wants to speak.」
+	Activity string `protobuf:"bytes,1,opt,name=activity,proto3" json:"activity,omitempty"`
+	// 「[Fable 5.2] The agent it wants to speak to.」
+	To            string             `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
+	Phone         string             `protobuf:"bytes,3,opt,name=phone,proto3" json:"phone,omitempty"`
+	Word          string             `protobuf:"bytes,4,opt,name=word,proto3" json:"word,omitempty"`
+	Title         string             `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
+	Body          string             `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
+	A2Ui          []*structpb.Struct `protobuf:"bytes,7,rep,name=a2ui,proto3" json:"a2ui,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *A2A2HServiceStartRequest) Reset() {
+	*x = A2A2HServiceStartRequest{}
+	mi := &file_rns_v1_rns_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *A2A2HServiceStartRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*A2A2HServiceStartRequest) ProtoMessage() {}
+
+func (x *A2A2HServiceStartRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use A2A2HServiceStartRequest.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceStartRequest) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *A2A2HServiceStartRequest) GetActivity() string {
+	if x != nil {
+		return x.Activity
+	}
+	return ""
+}
+
+func (x *A2A2HServiceStartRequest) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
+func (x *A2A2HServiceStartRequest) GetPhone() string {
+	if x != nil {
+		return x.Phone
+	}
+	return ""
+}
+
+func (x *A2A2HServiceStartRequest) GetWord() string {
+	if x != nil {
+		return x.Word
+	}
+	return ""
+}
+
+func (x *A2A2HServiceStartRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *A2A2HServiceStartRequest) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *A2A2HServiceStartRequest) GetA2Ui() []*structpb.Struct {
+	if x != nil {
+		return x.A2Ui
+	}
+	return nil
+}
+
+type A2A2HServiceStartResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Start         string                 `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *A2A2HServiceStartResponse) Reset() {
+	*x = A2A2HServiceStartResponse{}
+	mi := &file_rns_v1_rns_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *A2A2HServiceStartResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*A2A2HServiceStartResponse) ProtoMessage() {}
+
+func (x *A2A2HServiceStartResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use A2A2HServiceStartResponse.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceStartResponse) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *A2A2HServiceStartResponse) GetStart() string {
+	if x != nil {
+		return x.Start
+	}
+	return ""
+}
+
+func (x *A2A2HServiceStartResponse) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+type A2A2HServiceFeedRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Activity      string                 `protobuf:"bytes,1,opt,name=activity,proto3" json:"activity,omitempty"`
+	A2Ui          []*structpb.Struct     `protobuf:"bytes,2,rep,name=a2ui,proto3" json:"a2ui,omitempty"`
+	Title         string                 `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
+	Body          string                 `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *A2A2HServiceFeedRequest) Reset() {
+	*x = A2A2HServiceFeedRequest{}
+	mi := &file_rns_v1_rns_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *A2A2HServiceFeedRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*A2A2HServiceFeedRequest) ProtoMessage() {}
+
+func (x *A2A2HServiceFeedRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use A2A2HServiceFeedRequest.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceFeedRequest) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *A2A2HServiceFeedRequest) GetActivity() string {
+	if x != nil {
+		return x.Activity
+	}
+	return ""
+}
+
+func (x *A2A2HServiceFeedRequest) GetA2Ui() []*structpb.Struct {
+	if x != nil {
+		return x.A2Ui
+	}
+	return nil
+}
+
+func (x *A2A2HServiceFeedRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *A2A2HServiceFeedRequest) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+type A2A2HServiceFeedResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *A2A2HServiceFeedResponse) Reset() {
+	*x = A2A2HServiceFeedResponse{}
+	mi := &file_rns_v1_rns_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *A2A2HServiceFeedResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*A2A2HServiceFeedResponse) ProtoMessage() {}
+
+func (x *A2A2HServiceFeedResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use A2A2HServiceFeedResponse.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceFeedResponse) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *A2A2HServiceFeedResponse) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+type A2A2HServiceAnswerRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Activity      string                 `protobuf:"bytes,1,opt,name=activity,proto3" json:"activity,omitempty"`
+	After         int64                  `protobuf:"varint,2,opt,name=after,proto3" json:"after,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *A2A2HServiceAnswerRequest) Reset() {
+	*x = A2A2HServiceAnswerRequest{}
+	mi := &file_rns_v1_rns_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *A2A2HServiceAnswerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*A2A2HServiceAnswerRequest) ProtoMessage() {}
+
+func (x *A2A2HServiceAnswerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use A2A2HServiceAnswerRequest.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceAnswerRequest) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *A2A2HServiceAnswerRequest) GetActivity() string {
+	if x != nil {
+		return x.Activity
+	}
+	return ""
+}
+
+func (x *A2A2HServiceAnswerRequest) GetAfter() int64 {
+	if x != nil {
+		return x.After
+	}
+	return 0
+}
+
+type A2A2HServiceAnswerResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Start         string                 `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
+	Presses       []*Pressed             `protobuf:"bytes,2,rep,name=presses,proto3" json:"presses,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *A2A2HServiceAnswerResponse) Reset() {
+	*x = A2A2HServiceAnswerResponse{}
+	mi := &file_rns_v1_rns_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *A2A2HServiceAnswerResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*A2A2HServiceAnswerResponse) ProtoMessage() {}
+
+func (x *A2A2HServiceAnswerResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use A2A2HServiceAnswerResponse.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceAnswerResponse) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *A2A2HServiceAnswerResponse) GetStart() string {
+	if x != nil {
+		return x.Start
+	}
+	return ""
+}
+
+func (x *A2A2HServiceAnswerResponse) GetPresses() []*Pressed {
+	if x != nil {
+		return x.Presses
+	}
+	return nil
+}
+
+type Pressed struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Number        int64                  `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
+	Option        string                 `protobuf:"bytes,2,opt,name=option,proto3" json:"option,omitempty"`
+	Action        *structpb.Struct       `protobuf:"bytes,3,opt,name=action,proto3" json:"action,omitempty"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Pressed) Reset() {
+	*x = Pressed{}
+	mi := &file_rns_v1_rns_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Pressed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Pressed) ProtoMessage() {}
+
+func (x *Pressed) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Pressed.ProtoReflect.Descriptor instead.
+func (*Pressed) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *Pressed) GetNumber() int64 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+func (x *Pressed) GetOption() string {
+	if x != nil {
+		return x.Option
+	}
+	return ""
+}
+
+func (x *Pressed) GetAction() *structpb.Struct {
+	if x != nil {
+		return x.Action
+	}
+	return nil
+}
+
+func (x *Pressed) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+type A2A2HServiceEndRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Activity      string                 `protobuf:"bytes,1,opt,name=activity,proto3" json:"activity,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *A2A2HServiceEndRequest) Reset() {
+	*x = A2A2HServiceEndRequest{}
+	mi := &file_rns_v1_rns_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *A2A2HServiceEndRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*A2A2HServiceEndRequest) ProtoMessage() {}
+
+func (x *A2A2HServiceEndRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use A2A2HServiceEndRequest.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceEndRequest) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *A2A2HServiceEndRequest) GetActivity() string {
+	if x != nil {
+		return x.Activity
+	}
+	return ""
+}
+
+type A2A2HServiceEndResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *A2A2HServiceEndResponse) Reset() {
+	*x = A2A2HServiceEndResponse{}
+	mi := &file_rns_v1_rns_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *A2A2HServiceEndResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*A2A2HServiceEndResponse) ProtoMessage() {}
+
+func (x *A2A2HServiceEndResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use A2A2HServiceEndResponse.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceEndResponse) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *A2A2HServiceEndResponse) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
 var File_rns_v1_rns_proto protoreflect.FileDescriptor
 
 const file_rns_v1_rns_proto_rawDesc = "" +
@@ -1203,7 +1721,40 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x06option\x18\x04 \x01(\tR\x06option\x12/\n" +
 	"\x06action\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x06action\"C\n" +
 	"\rPressResponse\x122\n" +
-	"\x06closes\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes*\xf1\x03\n" +
+	"\x06closes\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes\"\xc7\x01\n" +
+	"\x18A2A2HServiceStartRequest\x12\x1a\n" +
+	"\bactivity\x18\x01 \x01(\tR\bactivity\x12\x0e\n" +
+	"\x02to\x18\x02 \x01(\tR\x02to\x12\x14\n" +
+	"\x05phone\x18\x03 \x01(\tR\x05phone\x12\x12\n" +
+	"\x04word\x18\x04 \x01(\tR\x04word\x12\x14\n" +
+	"\x05title\x18\x05 \x01(\tR\x05title\x12\x12\n" +
+	"\x04body\x18\x06 \x01(\tR\x04body\x12+\n" +
+	"\x04a2ui\x18\a \x03(\v2\x17.google.protobuf.StructR\x04a2ui\"]\n" +
+	"\x19A2A2HServiceStartResponse\x12\x14\n" +
+	"\x05start\x18\x01 \x01(\tR\x05start\x12*\n" +
+	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\x8c\x01\n" +
+	"\x17A2A2HServiceFeedRequest\x12\x1a\n" +
+	"\bactivity\x18\x01 \x01(\tR\bactivity\x12+\n" +
+	"\x04a2ui\x18\x02 \x03(\v2\x17.google.protobuf.StructR\x04a2ui\x12\x14\n" +
+	"\x05title\x18\x03 \x01(\tR\x05title\x12\x12\n" +
+	"\x04body\x18\x04 \x01(\tR\x04body\"F\n" +
+	"\x18A2A2HServiceFeedResponse\x12*\n" +
+	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"M\n" +
+	"\x19A2A2HServiceAnswerRequest\x12\x1a\n" +
+	"\bactivity\x18\x01 \x01(\tR\bactivity\x12\x14\n" +
+	"\x05after\x18\x02 \x01(\x03R\x05after\"]\n" +
+	"\x1aA2A2HServiceAnswerResponse\x12\x14\n" +
+	"\x05start\x18\x01 \x01(\tR\x05start\x12)\n" +
+	"\apresses\x18\x02 \x03(\v2\x0f.rns.v1.PressedR\apresses\"\x96\x01\n" +
+	"\aPressed\x12\x16\n" +
+	"\x06number\x18\x01 \x01(\x03R\x06number\x12\x16\n" +
+	"\x06option\x18\x02 \x01(\tR\x06option\x12/\n" +
+	"\x06action\x18\x03 \x01(\v2\x17.google.protobuf.StructR\x06action\x12*\n" +
+	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"4\n" +
+	"\x16A2A2HServiceEndRequest\x12\x1a\n" +
+	"\bactivity\x18\x01 \x01(\tR\bactivity\"E\n" +
+	"\x17A2A2HServiceEndResponse\x12*\n" +
+	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at*\xf1\x03\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eREASON_UNKNOWN\x10\x01\x12\x12\n" +
@@ -1237,7 +1788,12 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\fPhoneService\x12L\n" +
 	"\rRegisterPhone\x12\x1c.rns.v1.RegisterPhoneRequest\x1a\x1d.rns.v1.RegisterPhoneResponse\x12U\n" +
 	"\x10RegisterActivity\x12\x1f.rns.v1.RegisterActivityRequest\x1a .rns.v1.RegisterActivityResponse\x124\n" +
-	"\x05Press\x12\x14.rns.v1.PressRequest\x1a\x15.rns.v1.PressResponseB,Z*github.com/teranos/ios-common/rns/v1;rnsv1b\x06proto3"
+	"\x05Press\x12\x14.rns.v1.PressRequest\x1a\x15.rns.v1.PressResponse2\xc0\x02\n" +
+	"\fA2A2HService\x12L\n" +
+	"\x05Start\x12 .rns.v1.A2A2HServiceStartRequest\x1a!.rns.v1.A2A2HServiceStartResponse\x12I\n" +
+	"\x04Feed\x12\x1f.rns.v1.A2A2HServiceFeedRequest\x1a .rns.v1.A2A2HServiceFeedResponse\x12O\n" +
+	"\x06Answer\x12!.rns.v1.A2A2HServiceAnswerRequest\x1a\".rns.v1.A2A2HServiceAnswerResponse\x12F\n" +
+	"\x03End\x12\x1e.rns.v1.A2A2HServiceEndRequest\x1a\x1f.rns.v1.A2A2HServiceEndResponseB,Z*github.com/teranos/ios-common/rns/v1;rnsv1b\x06proto3"
 
 var (
 	file_rns_v1_rns_proto_rawDescOnce sync.Once
@@ -1252,65 +1808,90 @@ func file_rns_v1_rns_proto_rawDescGZIP() []byte {
 }
 
 var file_rns_v1_rns_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_rns_v1_rns_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_rns_v1_rns_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_rns_v1_rns_proto_goTypes = []any{
-	(Reason)(0),                      // 0: rns.v1.Reason
-	(*StartRequest)(nil),             // 1: rns.v1.StartRequest
-	(*StartResponse)(nil),            // 2: rns.v1.StartResponse
-	(*FeedRequest)(nil),              // 3: rns.v1.FeedRequest
-	(*FeedResponse)(nil),             // 4: rns.v1.FeedResponse
-	(*AskRequest)(nil),               // 5: rns.v1.AskRequest
-	(*AskResponse)(nil),              // 6: rns.v1.AskResponse
-	(*AnswerRequest)(nil),            // 7: rns.v1.AnswerRequest
-	(*AnswerResponse)(nil),           // 8: rns.v1.AnswerResponse
-	(*Answer)(nil),                   // 9: rns.v1.Answer
-	(*EndRequest)(nil),               // 10: rns.v1.EndRequest
-	(*EndResponse)(nil),              // 11: rns.v1.EndResponse
-	(*RegisterPhoneRequest)(nil),     // 12: rns.v1.RegisterPhoneRequest
-	(*RegisterPhoneResponse)(nil),    // 13: rns.v1.RegisterPhoneResponse
-	(*RegisterActivityRequest)(nil),  // 14: rns.v1.RegisterActivityRequest
-	(*RegisterActivityResponse)(nil), // 15: rns.v1.RegisterActivityResponse
-	(*PressRequest)(nil),             // 16: rns.v1.PressRequest
-	(*PressResponse)(nil),            // 17: rns.v1.PressResponse
-	(*structpb.Struct)(nil),          // 18: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),    // 19: google.protobuf.Timestamp
+	(Reason)(0),                        // 0: rns.v1.Reason
+	(*StartRequest)(nil),               // 1: rns.v1.StartRequest
+	(*StartResponse)(nil),              // 2: rns.v1.StartResponse
+	(*FeedRequest)(nil),                // 3: rns.v1.FeedRequest
+	(*FeedResponse)(nil),               // 4: rns.v1.FeedResponse
+	(*AskRequest)(nil),                 // 5: rns.v1.AskRequest
+	(*AskResponse)(nil),                // 6: rns.v1.AskResponse
+	(*AnswerRequest)(nil),              // 7: rns.v1.AnswerRequest
+	(*AnswerResponse)(nil),             // 8: rns.v1.AnswerResponse
+	(*Answer)(nil),                     // 9: rns.v1.Answer
+	(*EndRequest)(nil),                 // 10: rns.v1.EndRequest
+	(*EndResponse)(nil),                // 11: rns.v1.EndResponse
+	(*RegisterPhoneRequest)(nil),       // 12: rns.v1.RegisterPhoneRequest
+	(*RegisterPhoneResponse)(nil),      // 13: rns.v1.RegisterPhoneResponse
+	(*RegisterActivityRequest)(nil),    // 14: rns.v1.RegisterActivityRequest
+	(*RegisterActivityResponse)(nil),   // 15: rns.v1.RegisterActivityResponse
+	(*PressRequest)(nil),               // 16: rns.v1.PressRequest
+	(*PressResponse)(nil),              // 17: rns.v1.PressResponse
+	(*A2A2HServiceStartRequest)(nil),   // 18: rns.v1.A2A2HServiceStartRequest
+	(*A2A2HServiceStartResponse)(nil),  // 19: rns.v1.A2A2HServiceStartResponse
+	(*A2A2HServiceFeedRequest)(nil),    // 20: rns.v1.A2A2HServiceFeedRequest
+	(*A2A2HServiceFeedResponse)(nil),   // 21: rns.v1.A2A2HServiceFeedResponse
+	(*A2A2HServiceAnswerRequest)(nil),  // 22: rns.v1.A2A2HServiceAnswerRequest
+	(*A2A2HServiceAnswerResponse)(nil), // 23: rns.v1.A2A2HServiceAnswerResponse
+	(*Pressed)(nil),                    // 24: rns.v1.Pressed
+	(*A2A2HServiceEndRequest)(nil),     // 25: rns.v1.A2A2HServiceEndRequest
+	(*A2A2HServiceEndResponse)(nil),    // 26: rns.v1.A2A2HServiceEndResponse
+	(*structpb.Struct)(nil),            // 27: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),      // 28: google.protobuf.Timestamp
 }
 var file_rns_v1_rns_proto_depIdxs = []int32{
-	18, // 0: rns.v1.StartRequest.a2ui:type_name -> google.protobuf.Struct
-	19, // 1: rns.v1.StartRequest.ends:type_name -> google.protobuf.Timestamp
-	19, // 2: rns.v1.StartResponse.at:type_name -> google.protobuf.Timestamp
-	18, // 3: rns.v1.FeedRequest.a2ui:type_name -> google.protobuf.Struct
-	19, // 4: rns.v1.FeedResponse.at:type_name -> google.protobuf.Timestamp
-	18, // 5: rns.v1.AskRequest.a2ui:type_name -> google.protobuf.Struct
-	19, // 6: rns.v1.AskResponse.at:type_name -> google.protobuf.Timestamp
+	27, // 0: rns.v1.StartRequest.a2ui:type_name -> google.protobuf.Struct
+	28, // 1: rns.v1.StartRequest.ends:type_name -> google.protobuf.Timestamp
+	28, // 2: rns.v1.StartResponse.at:type_name -> google.protobuf.Timestamp
+	27, // 3: rns.v1.FeedRequest.a2ui:type_name -> google.protobuf.Struct
+	28, // 4: rns.v1.FeedResponse.at:type_name -> google.protobuf.Timestamp
+	27, // 5: rns.v1.AskRequest.a2ui:type_name -> google.protobuf.Struct
+	28, // 6: rns.v1.AskResponse.at:type_name -> google.protobuf.Timestamp
 	9,  // 7: rns.v1.AnswerResponse.answer:type_name -> rns.v1.Answer
-	18, // 8: rns.v1.Answer.action:type_name -> google.protobuf.Struct
-	19, // 9: rns.v1.Answer.closes:type_name -> google.protobuf.Timestamp
-	18, // 10: rns.v1.EndRequest.a2ui:type_name -> google.protobuf.Struct
-	19, // 11: rns.v1.EndResponse.at:type_name -> google.protobuf.Timestamp
-	18, // 12: rns.v1.PressRequest.action:type_name -> google.protobuf.Struct
-	19, // 13: rns.v1.PressResponse.closes:type_name -> google.protobuf.Timestamp
-	1,  // 14: rns.v1.ActivityService.Start:input_type -> rns.v1.StartRequest
-	3,  // 15: rns.v1.ActivityService.Feed:input_type -> rns.v1.FeedRequest
-	5,  // 16: rns.v1.ActivityService.Ask:input_type -> rns.v1.AskRequest
-	7,  // 17: rns.v1.ActivityService.Answer:input_type -> rns.v1.AnswerRequest
-	10, // 18: rns.v1.ActivityService.End:input_type -> rns.v1.EndRequest
-	12, // 19: rns.v1.PhoneService.RegisterPhone:input_type -> rns.v1.RegisterPhoneRequest
-	14, // 20: rns.v1.PhoneService.RegisterActivity:input_type -> rns.v1.RegisterActivityRequest
-	16, // 21: rns.v1.PhoneService.Press:input_type -> rns.v1.PressRequest
-	2,  // 22: rns.v1.ActivityService.Start:output_type -> rns.v1.StartResponse
-	4,  // 23: rns.v1.ActivityService.Feed:output_type -> rns.v1.FeedResponse
-	6,  // 24: rns.v1.ActivityService.Ask:output_type -> rns.v1.AskResponse
-	8,  // 25: rns.v1.ActivityService.Answer:output_type -> rns.v1.AnswerResponse
-	11, // 26: rns.v1.ActivityService.End:output_type -> rns.v1.EndResponse
-	13, // 27: rns.v1.PhoneService.RegisterPhone:output_type -> rns.v1.RegisterPhoneResponse
-	15, // 28: rns.v1.PhoneService.RegisterActivity:output_type -> rns.v1.RegisterActivityResponse
-	17, // 29: rns.v1.PhoneService.Press:output_type -> rns.v1.PressResponse
-	22, // [22:30] is the sub-list for method output_type
-	14, // [14:22] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	27, // 8: rns.v1.Answer.action:type_name -> google.protobuf.Struct
+	28, // 9: rns.v1.Answer.closes:type_name -> google.protobuf.Timestamp
+	27, // 10: rns.v1.EndRequest.a2ui:type_name -> google.protobuf.Struct
+	28, // 11: rns.v1.EndResponse.at:type_name -> google.protobuf.Timestamp
+	27, // 12: rns.v1.PressRequest.action:type_name -> google.protobuf.Struct
+	28, // 13: rns.v1.PressResponse.closes:type_name -> google.protobuf.Timestamp
+	27, // 14: rns.v1.A2A2HServiceStartRequest.a2ui:type_name -> google.protobuf.Struct
+	28, // 15: rns.v1.A2A2HServiceStartResponse.at:type_name -> google.protobuf.Timestamp
+	27, // 16: rns.v1.A2A2HServiceFeedRequest.a2ui:type_name -> google.protobuf.Struct
+	28, // 17: rns.v1.A2A2HServiceFeedResponse.at:type_name -> google.protobuf.Timestamp
+	24, // 18: rns.v1.A2A2HServiceAnswerResponse.presses:type_name -> rns.v1.Pressed
+	27, // 19: rns.v1.Pressed.action:type_name -> google.protobuf.Struct
+	28, // 20: rns.v1.Pressed.at:type_name -> google.protobuf.Timestamp
+	28, // 21: rns.v1.A2A2HServiceEndResponse.at:type_name -> google.protobuf.Timestamp
+	1,  // 22: rns.v1.ActivityService.Start:input_type -> rns.v1.StartRequest
+	3,  // 23: rns.v1.ActivityService.Feed:input_type -> rns.v1.FeedRequest
+	5,  // 24: rns.v1.ActivityService.Ask:input_type -> rns.v1.AskRequest
+	7,  // 25: rns.v1.ActivityService.Answer:input_type -> rns.v1.AnswerRequest
+	10, // 26: rns.v1.ActivityService.End:input_type -> rns.v1.EndRequest
+	12, // 27: rns.v1.PhoneService.RegisterPhone:input_type -> rns.v1.RegisterPhoneRequest
+	14, // 28: rns.v1.PhoneService.RegisterActivity:input_type -> rns.v1.RegisterActivityRequest
+	16, // 29: rns.v1.PhoneService.Press:input_type -> rns.v1.PressRequest
+	18, // 30: rns.v1.A2A2HService.Start:input_type -> rns.v1.A2A2HServiceStartRequest
+	20, // 31: rns.v1.A2A2HService.Feed:input_type -> rns.v1.A2A2HServiceFeedRequest
+	22, // 32: rns.v1.A2A2HService.Answer:input_type -> rns.v1.A2A2HServiceAnswerRequest
+	25, // 33: rns.v1.A2A2HService.End:input_type -> rns.v1.A2A2HServiceEndRequest
+	2,  // 34: rns.v1.ActivityService.Start:output_type -> rns.v1.StartResponse
+	4,  // 35: rns.v1.ActivityService.Feed:output_type -> rns.v1.FeedResponse
+	6,  // 36: rns.v1.ActivityService.Ask:output_type -> rns.v1.AskResponse
+	8,  // 37: rns.v1.ActivityService.Answer:output_type -> rns.v1.AnswerResponse
+	11, // 38: rns.v1.ActivityService.End:output_type -> rns.v1.EndResponse
+	13, // 39: rns.v1.PhoneService.RegisterPhone:output_type -> rns.v1.RegisterPhoneResponse
+	15, // 40: rns.v1.PhoneService.RegisterActivity:output_type -> rns.v1.RegisterActivityResponse
+	17, // 41: rns.v1.PhoneService.Press:output_type -> rns.v1.PressResponse
+	19, // 42: rns.v1.A2A2HService.Start:output_type -> rns.v1.A2A2HServiceStartResponse
+	21, // 43: rns.v1.A2A2HService.Feed:output_type -> rns.v1.A2A2HServiceFeedResponse
+	23, // 44: rns.v1.A2A2HService.Answer:output_type -> rns.v1.A2A2HServiceAnswerResponse
+	26, // 45: rns.v1.A2A2HService.End:output_type -> rns.v1.A2A2HServiceEndResponse
+	34, // [34:46] is the sub-list for method output_type
+	22, // [22:34] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_rns_v1_rns_proto_init() }
@@ -1324,9 +1905,9 @@ func file_rns_v1_rns_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_rns_v1_rns_proto_rawDesc), len(file_rns_v1_rns_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   17,
+			NumMessages:   26,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   3,
 		},
 		GoTypes:           file_rns_v1_rns_proto_goTypes,
 		DependencyIndexes: file_rns_v1_rns_proto_depIdxs,

@@ -24,6 +24,8 @@ const (
 	ActivityServiceName = "rns.v1.ActivityService"
 	// PhoneServiceName is the fully-qualified name of the PhoneService service.
 	PhoneServiceName = "rns.v1.PhoneService"
+	// A2A2HServiceName is the fully-qualified name of the A2A2HService service.
+	A2A2HServiceName = "rns.v1.A2A2HService"
 )
 
 // These constants are the procedure names of the RPCs defined in this package. They're exposed at
@@ -51,6 +53,14 @@ const (
 	PhoneServiceRegisterActivityProcedure = "/rns.v1.PhoneService/RegisterActivity"
 	// PhoneServicePressProcedure is the procedure name of the PhoneService's Press RPC.
 	PhoneServicePressProcedure = "/rns.v1.PhoneService/Press"
+	// A2A2HServiceStartProcedure is the procedure name of the A2A2HService's Start RPC.
+	A2A2HServiceStartProcedure = "/rns.v1.A2A2HService/Start"
+	// A2A2HServiceFeedProcedure is the procedure name of the A2A2HService's Feed RPC.
+	A2A2HServiceFeedProcedure = "/rns.v1.A2A2HService/Feed"
+	// A2A2HServiceAnswerProcedure is the procedure name of the A2A2HService's Answer RPC.
+	A2A2HServiceAnswerProcedure = "/rns.v1.A2A2HService/Answer"
+	// A2A2HServiceEndProcedure is the procedure name of the A2A2HService's End RPC.
+	A2A2HServiceEndProcedure = "/rns.v1.A2A2HService/End"
 )
 
 var (
@@ -351,6 +361,7 @@ type PhoneServiceClient interface {
 	// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
 	// 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
 	// 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
+	// 「[Fable 5.2] On an activity of A2A2HService every press is kept, not only the first, and a press ends nothing.」
 	Press(context.Context, *v1.PressRequest) (*v1.PressResponse, error)
 }
 
@@ -372,6 +383,7 @@ type PhoneServiceHandler interface {
 	// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
 	// 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
 	// 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
+	// 「[Fable 5.2] On an activity of A2A2HService every press is kept, not only the first, and a press ends nothing.」
 	Press(context.Context, *v1.PressRequest) (*v1.PressResponse, error)
 }
 
@@ -460,6 +472,181 @@ func (h phoneServiceHandler) press(ctx context.Context, _ connect.Spec, stream c
 		return err
 	}
 	res, err := h.svc.Press(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	a2A2HServiceStartSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Start"),
+			Procedure:  A2A2HServiceStartProcedure,
+		}
+	})
+	a2A2HServiceFeedSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Feed"),
+			Procedure:  A2A2HServiceFeedProcedure,
+		}
+	})
+	a2A2HServiceAnswerSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Answer"),
+			Procedure:  A2A2HServiceAnswerProcedure,
+		}
+	})
+	a2A2HServiceEndSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("End"),
+			Procedure:  A2A2HServiceEndProcedure,
+		}
+	})
+)
+
+// A2A2HServiceClient is a client for the rns.v1.A2A2HService service.
+type A2A2HServiceClient interface {
+	// 「[Fable 5.2] Alerts. One of the same name that is going is ended first.」
+	Start(context.Context, *v1.A2A2HServiceStartRequest) (*v1.A2A2HServiceStartResponse, error)
+	// 「[Fable 5.2] Alerts only with a title.」
+	Feed(context.Context, *v1.A2A2HServiceFeedRequest) (*v1.A2A2HServiceFeedResponse, error)
+	// 「[Fable 5.2] Every press after the one named.」
+	Answer(context.Context, *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error)
+	End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error)
+}
+
+// NewA2A2HServiceClient constructs a client for the rns.v1.A2A2HService service. Multiple service
+// clients may share a single connect.Client.
+func NewA2A2HServiceClient(client *connect.Client) A2A2HServiceClient {
+	return &a2A2HServiceClient{client: client}
+}
+
+// A2A2HServiceHandler is an implementation of the rns.v1.A2A2HService service.
+type A2A2HServiceHandler interface {
+	// 「[Fable 5.2] Alerts. One of the same name that is going is ended first.」
+	Start(context.Context, *v1.A2A2HServiceStartRequest) (*v1.A2A2HServiceStartResponse, error)
+	// 「[Fable 5.2] Alerts only with a title.」
+	Feed(context.Context, *v1.A2A2HServiceFeedRequest) (*v1.A2A2HServiceFeedResponse, error)
+	// 「[Fable 5.2] Every press after the one named.」
+	Answer(context.Context, *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error)
+	End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error)
+}
+
+// RegisterA2A2HServiceHandler registers svc as the rns.v1.A2A2HService implementation on server.
+func RegisterA2A2HServiceHandler(server *connect.Server, svc A2A2HServiceHandler) {
+	adapter := a2A2HServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: a2A2HServiceStartSpec(), Handler: adapter.start},
+		connect.Method{Spec: a2A2HServiceFeedSpec(), Handler: adapter.feed},
+		connect.Method{Spec: a2A2HServiceAnswerSpec(), Handler: adapter.answer},
+		connect.Method{Spec: a2A2HServiceEndSpec(), Handler: adapter.end},
+	)
+}
+
+// UnimplementedA2A2HServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedA2A2HServiceHandler struct{}
+
+func (UnimplementedA2A2HServiceHandler) Start(context.Context, *v1.A2A2HServiceStartRequest) (*v1.A2A2HServiceStartResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Start is not implemented")
+}
+
+func (UnimplementedA2A2HServiceHandler) Feed(context.Context, *v1.A2A2HServiceFeedRequest) (*v1.A2A2HServiceFeedResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Feed is not implemented")
+}
+
+func (UnimplementedA2A2HServiceHandler) Answer(context.Context, *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Answer is not implemented")
+}
+
+func (UnimplementedA2A2HServiceHandler) End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.End is not implemented")
+}
+
+type a2A2HServiceClient struct {
+	client *connect.Client
+}
+
+func (c *a2A2HServiceClient) Start(ctx context.Context, req *v1.A2A2HServiceStartRequest) (*v1.A2A2HServiceStartResponse, error) {
+	var res v1.A2A2HServiceStartResponse
+	if err := c.client.CallUnary(ctx, a2A2HServiceStartSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *a2A2HServiceClient) Feed(ctx context.Context, req *v1.A2A2HServiceFeedRequest) (*v1.A2A2HServiceFeedResponse, error) {
+	var res v1.A2A2HServiceFeedResponse
+	if err := c.client.CallUnary(ctx, a2A2HServiceFeedSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *a2A2HServiceClient) Answer(ctx context.Context, req *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error) {
+	var res v1.A2A2HServiceAnswerResponse
+	if err := c.client.CallUnary(ctx, a2A2HServiceAnswerSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *a2A2HServiceClient) End(ctx context.Context, req *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error) {
+	var res v1.A2A2HServiceEndResponse
+	if err := c.client.CallUnary(ctx, a2A2HServiceEndSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type a2A2HServiceHandler struct{ svc A2A2HServiceHandler }
+
+func (h a2A2HServiceHandler) start(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.A2A2HServiceStartRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Start(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h a2A2HServiceHandler) feed(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.A2A2HServiceFeedRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Feed(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h a2A2HServiceHandler) answer(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.A2A2HServiceAnswerRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Answer(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h a2A2HServiceHandler) end(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.A2A2HServiceEndRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.End(ctx, &req)
 	if err != nil {
 		return err
 	}
