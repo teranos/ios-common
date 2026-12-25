@@ -103,11 +103,15 @@ with tempfile.TemporaryDirectory() as unpacked:
     with zipfile.ZipFile(ipas[0]) as ipa:
         ipa.extractall(unpacked)
     for app in Path(unpacked).glob('Payload/*.app'):
+        shares = plistlib.loads((app / 'Info.plist').read_bytes()).get('IslandKeychain')
         for signed in [app, app / 'PlugIns/IslandWidget.appex']:
             read = subprocess.run(['codesign', '-d', '--entitlements', '-', '--xml', str(signed)],
                                   capture_output=True, check=True)
             allowed = plistlib.loads(read.stdout) if read.stdout.strip() else {}
             print(signed.name, 'is signed with:', {key: allowed[key] for key in sorted(allowed)})
+            # 「[Opus 5.6] Out of the group it names, the app would keep no session and the widget would read none.」
+            if shares and shares not in allowed.get('keychain-access-groups', []):
+                raise SystemExit(signed.name + ' is not signed into the Keychain group ' + shares)
         of_the_app = plistlib.loads(subprocess.run(
             ['codesign', '-d', '--entitlements', '-', '--xml', str(app)], capture_output=True, check=True).stdout)
         if 'aps-environment' not in of_the_app:

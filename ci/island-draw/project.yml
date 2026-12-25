@@ -67,11 +67,13 @@ targets:
         IslandMark: "•"
         IslandName: draw
         IslandAccent: 7dba8a
+        IslandUsage: https://node.invalid/api/sentry/usage
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: nl.sbvh.islanddraw.app.island
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ISLAND_USAGE"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual

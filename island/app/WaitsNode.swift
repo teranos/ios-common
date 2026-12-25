@@ -49,12 +49,10 @@ private func theNode() throws -> URL {
 // A session is kept for the node it is of, by its origin: scheme, host and
 // port, as it was kept before. theNode said both scheme and host are there.
 private func keychain(_ node: URL) -> [String: Any] {
-  var origin = (node.scheme ?? "") + "://" + (node.host ?? "")
-  if let port = node.port { origin += ":" + String(port) }
   return [
     kSecClass as String: kSecClassGenericPassword,
     kSecAttrService as String: heldAs,
-    kSecAttrAccount as String: origin,
+    kSecAttrAccount as String: originOf(node),
   ]
 }
 
@@ -86,6 +84,8 @@ private func keep(_ session: String?, for node: URL) {
   adds[kSecValueData as String] = Data(session.utf8)
   // Read with the phone locked too: a press on the lock screen is answered there.
   adds[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+  // 「[Opus 5.6] Where the app has a widget that asks the node (IslandKeychain), it is kept where that widget reads it.」
+  if let group = Island.said("IslandKeychain") { adds[kSecAttrAccessGroup as String] = group }
   let added = SecItemAdd(adds as CFDictionary, nil)
   if added != errSecSuccess {
     Island.failed("the session was not kept", "the Keychain answered \(added)", region: "session")

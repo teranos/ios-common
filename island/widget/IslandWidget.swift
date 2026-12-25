@@ -255,7 +255,11 @@ private func markColor(_ state: WaitsAttributes.ContentState, stale: Bool) -> Co
 // 「[Opus 5.5] Slot 1's lines with {at} as the hour and minute where the phone is, of the moment the node names.」
 @available(iOS 17.2, *)
 private func timed(_ lines: [String], _ state: WaitsAttributes.ContentState) -> [String] {
-  guard let at = state.at else { return lines }
+  timed(lines, at: state.at)
+}
+
+private func timed(_ lines: [String], at: Double?) -> [String] {
+  guard let at else { return lines }
   let format = DateFormatter()
   format.timeZone = .current
   format.dateFormat = "HH:mm"
@@ -298,6 +302,30 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
     opens: tapURL(state))
 }
 
+// "It can just be a widget of the same like shape, form, structure."
+// 「[Opus 5.6] Sentry's usage in the same slots: 1b and 1c as the node says them, with when it was read under 1c, and a」
+// 「[Opus 5.6] row a slot. The mark is the accent where there is nothing to do, the severity's colour where there is, and」
+// 「[Opus 5.6] grey where what is drawn is old. Not read, the last slot says why.」
+@available(iOS 17.2, *)
+func slotsOf(_ read: UsageRead, old: Bool) -> Slots {
+  let severity = read.said?.severity ?? ""
+  let colour = old ? onDarkTertiary : severity.isEmpty ? accent : ribbonOf(severity)
+  var rows = (read.said?.rows ?? []).prefix(read.notRead == nil ? 3 : 2).map { saidOf($0) }
+  if let why = read.notRead { rows.append(.error(title: why, why: "", color: ribbonOf("warn"))) }
+  return Slots(
+    markColour: colour, tint: colour, ground: surface,
+    left: read.said?.head ?? ["Sentry Usage"],
+    right: read.said.map { Array($0.side.prefix(2)) + timed(["read {at}"], at: $0.at) } ?? [],
+    rows: rows, locked: [], text: "", due: 0, four: nil, choice: nil, activity: "", surface: nil, lead: nil,
+    opens: usageURL(read.said?.link))
+}
+
+@available(iOS 17.2, *)
+private func usageURL(_ link: String?) -> URL? {
+  guard let link, !link.isEmpty, let scheme = appScheme("the usage cannot be opened in the app") else { return nil }
+  return URL(string: "\(scheme)://\(link)")
+}
+
 @main
 struct IslandWidgets: WidgetBundle {
   // Sentry begun as the widget's process makes its bundle, before anything there can fail.
@@ -309,5 +337,9 @@ struct IslandWidgets: WidgetBundle {
     if #available(iOS 17.2, *) {
       WaitsLiveActivity()
     }
+    // 「[Opus 5.6] Built for an app whose apple.json names a usage (apple/ios-project.py).」
+    #if ISLAND_USAGE
+      UsageWidget()
+    #endif
   }
 }

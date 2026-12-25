@@ -1,0 +1,46 @@
+{
+  "jobs": {
+    "fast": {
+      "name": "The island's slots, drawn on a Mac",
+      "runs-on": "xcode-27",
+      "steps": [
+        {
+          "uses": "actions/checkout@v5",
+          "with": {
+            "fetch-depth": 0
+          }
+        },
+        {
+          "name": "Xcode 27.2",
+          "run": "sudo xcode-select -s /Applications/Xcode_27.2.app\nxcodebuild -version\nxcrun --sdk iphoneos --show-sdk-version\n"
+        },
+        {
+          "name": "Draw them",
+          "run": "bash ci/island-fast/draw.sh"
+        },
+        {
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "island-fast",
+            "path": "ci/island-fast/seen"
+          }
+        }
+      ],
+      "timeout-minutes": 20
+    }
+  },
+  "name": "Island fast",
+  "on": {
+    "pull_request": {
+      "paths": [
+        "island/**",
+        "ci/island-fast/**",
+        "ci/island-draw/App/**",
+        "ci/island-fast.nix",
+        ".github/workflows/island-fast.yml"
+      ]
+    },
+    "workflow_dispatch": null
+  }
+}

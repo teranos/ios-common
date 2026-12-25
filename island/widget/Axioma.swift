@@ -549,6 +549,30 @@ func lockGround(_ slots: Slots) -> Color {
   return slots.ground
 }
 
+// "It can just be a widget of the same like shape, form, structure."
+// 「[Opus 5.6] The expanded island's four slots on the Home Screen. No camera: slot 1's two sides are each half of it.」
+// 「[Opus 5.6] As high as the expanded island, and drawn smaller, whole, where the phone's widget is lower than that.」
+@available(iOS 17.2, *)
+struct HomeSlots: View {
+  let slots: Slots
+
+  var body: some View {
+    GeometryReader { room in
+      let scale = min(1, room.size.height / Law.high)
+      VStack(spacing: 0) {
+        HStack(spacing: 0) {
+          SlotOneLeft(slots: slots)
+          SlotOneRight(slots: slots)
+        }
+        ExpandedSlots(slots: slots)
+      }
+      .frame(width: room.size.width / scale)
+      .scaleEffect(scale)
+      .position(x: room.size.width / 2, y: room.size.height / 2)
+    }
+  }
+}
+
 // 「[Fable 5.2] Every island: the lock screen, the expanded island, the compact island and the smallest, each」
 // 「[Fable 5.2] of one Slots.」 「[Opus 5.5] The compact island is 1a, the mark, and the start's word; the smallest is 1a.」
 @available(iOS 17.2, *)
@@ -608,5 +632,20 @@ private struct TheWordUnlessLimited: View {
     if !limited {
       Text(word ?? "").font(Law.small).foregroundColor(.white).lineLimit(1).minimumScaleFactor(Law.least)
     }
+  }
+}
+
+// 「[Opus 5.6] Sentry's usage on the Home Screen, for a glance: always there, and it alerts of nothing.」
+@available(iOS 17.2, *)
+struct UsageWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "usage", provider: UsageProvider()) { entry in
+      let slots = slotsOf(entry.read, old: entry.old)
+      HomeSlots(slots: slots).widgetURL(slots.opens).containerBackground(slots.ground, for: .widget)
+    }
+    .configurationDisplayName("Sentry Usage")
+    .description("What Sentry took, and whether it lasts")
+    .supportedFamilies([.systemMedium])
+    .contentMarginsDisabled()
   }
 }
