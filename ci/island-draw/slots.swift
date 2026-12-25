@@ -34,7 +34,7 @@ for path in said[3...] {
   context.draw(image, in: CGRect(x: 0, y: 0, width: wide, height: high))
   // 「[Opus 5.6] From 18 points in, clear of the island's round corners, to 18 from its other edge.」
   let across = (x + 54)..<(x + 1065)
-  guard across.upperBound <= wide, y + 480 <= high else {
+  guard x >= 0, y >= 0, across.upperBound <= wide, y + 480 <= high else {
     print("\(path) is \(wide)x\(high), and no island is at \(x),\(y) in it")
     exit(2)
   }
