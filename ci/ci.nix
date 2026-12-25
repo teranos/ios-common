@@ -3,7 +3,8 @@
 {
   name = "ci";
   on = {
-    push = { };
+    # 「[Opus 5.6] A branch's commit is run by its pull request; run on its push too, each was run twice.」
+    push.branches = [ "main" ];
     pull_request = { };
   };
   concurrency = import ./newest.nix;
