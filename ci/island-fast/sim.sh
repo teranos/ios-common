@@ -28,4 +28,4 @@ rm -rf seen && mkdir seen
 xcrun simctl install "$UDID" "$app"
 xcrun simctl launch --console-pty "$UDID" nl.sbvh.islandfast "$PWD/seen" "$PWD/../island-draw/App/shade-start.json"
 ls seen
-test -f seen/home-lasts.png
+test -f seen/home-lasts-medium-smallest.png

@@ -44,7 +44,7 @@ name `.island`, and its `Info.ios.plist` says `NSSupportsLiveActivities`.
 
 "It can just be a widget of the same like shape, form, structure."
 
-「[Opus 5.6] An app whose `apple.json` names a `usage` has a medium Home Screen widget: Sentry's usage in the」
+「[Opus 5.6] An app whose `apple.json` names a `usage` has a widget in every size of iPhone and iPad: Sentry's usage in the」
 「[Opus 5.6] island's four slots (`HomeSlots`). The mark is the accent where there is nothing to do, a severity's」
 「[Opus 5.6] colour where there is, and grey where what is drawn is over two hours old.」
 

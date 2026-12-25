@@ -65,11 +65,19 @@ private func drawAll() throws {
       ("logged-out", UsageRead(said: nil, notRead: "open the app to log in"), true),
     ]
     for (name, read, old) in reads {
-      for (size, wide, high) in [("", 364.0, 170.0), ("-low", 321.0, 148.0)] {
-        let slots = slotsOf(read, old: old)
-        try keep(
-          HomeSlots(slots: slots).frame(width: wide, height: high).background(slots.ground)
-            .environment(\.colorScheme, .dark), "home-" + name + size, in: folder)
+      // 「[Opus 5.6] Each size at the smallest and the largest a device gives it.」
+      for (called, size, sides) in [
+        ("small", HomeSize.small, [(148.0, 148.0), (170.0, 170.0)]),
+        ("medium", HomeSize.medium, [(321.0, 148.0), (364.0, 170.0)]),
+        ("large", HomeSize.large, [(321.0, 324.0), (364.0, 382.0)]),
+        ("extra-large", HomeSize.extraLarge, [(634.0, 305.0), (860.0, 412.0)]),
+      ] {
+        for (at, side) in sides.enumerated() {
+          let slots = slotsOf(read, old: old, room: size.slots)
+          try keep(
+            HomeSlots(slots: slots, size: size).frame(width: side.0, height: side.1).background(slots.ground)
+              .environment(\.colorScheme, .dark), "home-\(name)-\(called)-\(at == 0 ? "smallest" : "largest")", in: folder)
+        }
       }
     }
   }

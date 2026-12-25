@@ -303,10 +303,10 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
 // 「[Opus 5.6] The mark is the accent where there is nothing to do, the severity's colour where there is, and」
 // 「[Opus 5.6] grey where what is drawn is old. Not read, the last slot says why.」
 @available(iOS 17.2, *)
-func slotsOf(_ read: UsageRead, old: Bool) -> Slots {
+func slotsOf(_ read: UsageRead, old: Bool, room: Int) -> Slots {
   let severity = read.said?.severity ?? ""
   let colour = old ? onDarkTertiary : severity.isEmpty ? accent : ribbonOf(severity)
-  var rows = (read.said?.rows ?? []).prefix(read.notRead == nil ? 3 : 2).map { saidOf($0) }
+  var rows = (read.said?.rows ?? []).prefix(max(0, read.notRead == nil ? room : room - 1)).map { saidOf($0) }
   if let why = read.notRead { rows.append(.error(title: why, why: "", color: ribbonOf("warn"))) }
   return Slots(
     markColour: colour, tint: colour, ground: surface,
