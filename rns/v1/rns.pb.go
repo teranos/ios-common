@@ -1137,17 +1137,17 @@ func (x *PressResponse) GetCloses() *timestamppb.Timestamp {
 	return nil
 }
 
-type ComeUpRequest struct {
+type A2A2HServiceStartRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 「[Fable 5.2] The caller's name for the pair.」
 	Pair string `protobuf:"bytes,1,opt,name=pair,proto3" json:"pair,omitempty"`
-	// 「[Fable 5.2] The phone it comes up on.」
+	// 「[Fable 5.2] The phone it starts on.」
 	Phone string `protobuf:"bytes,2,opt,name=phone,proto3" json:"phone,omitempty"`
 	// 「[Fable 5.2] The agent that wants to speak, and the agent it wants to speak to, by the names they hold.」
 	From string `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
 	To   string `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
-	// 「[Fable 5.2] The caller's name for this coming up. Said again, it is the same coming up: nothing」
-	// 「[Fable 5.2] comes up twice. Pressed says it back.」
+	// 「[Fable 5.2] The caller's name for this start. Said again, it is the same start: nothing」
+	// 「[Fable 5.2] starts twice. Answer says it back.」
 	Showing string `protobuf:"bytes,5,opt,name=showing,proto3" json:"showing,omitempty"`
 	// 「[Fable 5.2] Every message of the pair that waits, oldest first.」
 	Messages []*Said `protobuf:"bytes,6,rep,name=messages,proto3" json:"messages,omitempty"`
@@ -1160,20 +1160,20 @@ type ComeUpRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ComeUpRequest) Reset() {
-	*x = ComeUpRequest{}
+func (x *A2A2HServiceStartRequest) Reset() {
+	*x = A2A2HServiceStartRequest{}
 	mi := &file_rns_v1_rns_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ComeUpRequest) String() string {
+func (x *A2A2HServiceStartRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ComeUpRequest) ProtoMessage() {}
+func (*A2A2HServiceStartRequest) ProtoMessage() {}
 
-func (x *ComeUpRequest) ProtoReflect() protoreflect.Message {
+func (x *A2A2HServiceStartRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_rns_v1_rns_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1185,68 +1185,68 @@ func (x *ComeUpRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ComeUpRequest.ProtoReflect.Descriptor instead.
-func (*ComeUpRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use A2A2HServiceStartRequest.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceStartRequest) Descriptor() ([]byte, []int) {
 	return file_rns_v1_rns_proto_rawDescGZIP(), []int{17}
 }
 
-func (x *ComeUpRequest) GetPair() string {
+func (x *A2A2HServiceStartRequest) GetPair() string {
 	if x != nil {
 		return x.Pair
 	}
 	return ""
 }
 
-func (x *ComeUpRequest) GetPhone() string {
+func (x *A2A2HServiceStartRequest) GetPhone() string {
 	if x != nil {
 		return x.Phone
 	}
 	return ""
 }
 
-func (x *ComeUpRequest) GetFrom() string {
+func (x *A2A2HServiceStartRequest) GetFrom() string {
 	if x != nil {
 		return x.From
 	}
 	return ""
 }
 
-func (x *ComeUpRequest) GetTo() string {
+func (x *A2A2HServiceStartRequest) GetTo() string {
 	if x != nil {
 		return x.To
 	}
 	return ""
 }
 
-func (x *ComeUpRequest) GetShowing() string {
+func (x *A2A2HServiceStartRequest) GetShowing() string {
 	if x != nil {
 		return x.Showing
 	}
 	return ""
 }
 
-func (x *ComeUpRequest) GetMessages() []*Said {
+func (x *A2A2HServiceStartRequest) GetMessages() []*Said {
 	if x != nil {
 		return x.Messages
 	}
 	return nil
 }
 
-func (x *ComeUpRequest) GetReleases() *timestamppb.Timestamp {
+func (x *A2A2HServiceStartRequest) GetReleases() *timestamppb.Timestamp {
 	if x != nil {
 		return x.Releases
 	}
 	return nil
 }
 
-func (x *ComeUpRequest) GetOptions() []*Option {
+func (x *A2A2HServiceStartRequest) GetOptions() []*Option {
 	if x != nil {
 		return x.Options
 	}
 	return nil
 }
 
-type ComeUpResponse struct {
+type A2A2HServiceStartResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 「[Fable 5.2] The service's name of this start, as StartResponse gives it.」
 	Start string `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
@@ -1256,20 +1256,20 @@ type ComeUpResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ComeUpResponse) Reset() {
-	*x = ComeUpResponse{}
+func (x *A2A2HServiceStartResponse) Reset() {
+	*x = A2A2HServiceStartResponse{}
 	mi := &file_rns_v1_rns_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ComeUpResponse) String() string {
+func (x *A2A2HServiceStartResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ComeUpResponse) ProtoMessage() {}
+func (*A2A2HServiceStartResponse) ProtoMessage() {}
 
-func (x *ComeUpResponse) ProtoReflect() protoreflect.Message {
+func (x *A2A2HServiceStartResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_rns_v1_rns_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1281,19 +1281,19 @@ func (x *ComeUpResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ComeUpResponse.ProtoReflect.Descriptor instead.
-func (*ComeUpResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use A2A2HServiceStartResponse.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceStartResponse) Descriptor() ([]byte, []int) {
 	return file_rns_v1_rns_proto_rawDescGZIP(), []int{18}
 }
 
-func (x *ComeUpResponse) GetStart() string {
+func (x *A2A2HServiceStartResponse) GetStart() string {
 	if x != nil {
 		return x.Start
 	}
 	return ""
 }
 
-func (x *ComeUpResponse) GetAt() *timestamppb.Timestamp {
+func (x *A2A2HServiceStartResponse) GetAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.At
 	}
@@ -1303,7 +1303,7 @@ func (x *ComeUpResponse) GetAt() *timestamppb.Timestamp {
 // 「[Fable 5.2] One thing the agent said that waits.」
 type Said struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 「[Fable 5.2] The caller's name for it. Pressed says back the ones a press was on.」
+	// 「[Fable 5.2] The caller's name for it. Answer says back the ones a press was on.」
 	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Says          string `protobuf:"bytes,2,opt,name=says,proto3" json:"says,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1357,7 +1357,7 @@ func (x *Said) GetSays() string {
 // 「[Fable 5.2] One thing to press, as its caller says it.」
 type Option struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 「[Fable 5.2] The caller's name for it. Pressed says it back.」
+	// 「[Fable 5.2] The caller's name for it. Answer says it back.」
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// 「[Fable 5.2] Its words: read out, and drawn where it has no mark.」
 	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
@@ -1369,8 +1369,8 @@ type Option struct {
 	// 「[Fable 5.2] nothing: the phone shows these, and one of them pressed is the press. Which they are and」
 	// 「[Fable 5.2] what each does is the caller's.」
 	Opens []*Option `protobuf:"bytes,4,rep,name=opens,proto3" json:"opens,omitempty"`
-	// 「[Fable 5.2] Pressed, what is on the phone stands until the caller shows what became of it or takes it」
-	// 「[Fable 5.2] off. Unset, it is off the phone at once.」
+	// 「[Fable 5.2] Pressed, what is on the phone stands until the caller shows what became of it or ends」
+	// 「[Fable 5.2] it. Unset, it is off the phone at once.」
 	Stands        bool `protobuf:"varint,5,opt,name=stands,proto3" json:"stands,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1444,13 +1444,13 @@ func (x *Option) GetStands() bool {
 type ShowRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Pair  string                 `protobuf:"bytes,1,opt,name=pair,proto3" json:"pair,omitempty"`
-	// 「[Fable 5.2] The caller's name for what is shown from here on. Pressed says it back.」
+	// 「[Fable 5.2] The caller's name for what is shown from here on. Answer says it back.」
 	Showing string `protobuf:"bytes,2,opt,name=showing,proto3" json:"showing,omitempty"`
 	// 「[Fable 5.2] The line that stands where it said who wants to speak to whom.」
 	Head string `protobuf:"bytes,3,opt,name=head,proto3" json:"head,omitempty"`
 	// 「[Fable 5.2] What it says in place of the messages.」
 	Says string `protobuf:"bytes,4,opt,name=says,proto3" json:"says,omitempty"`
-	// 「[Fable 5.2] When the caller takes it off if nobody presses: drawn as the time left. May be unset.」
+	// 「[Fable 5.2] When the caller ends it if nobody presses: drawn as the time left. May be unset.」
 	Leaves        *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=leaves,proto3" json:"leaves,omitempty"`
 	Options       []*Option              `protobuf:"bytes,6,rep,name=options,proto3" json:"options,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1574,27 +1574,27 @@ func (x *ShowResponse) GetAt() *timestamppb.Timestamp {
 	return nil
 }
 
-type PressedRequest struct {
+type A2A2HServiceAnswerRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Pair          string                 `protobuf:"bytes,1,opt,name=pair,proto3" json:"pair,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PressedRequest) Reset() {
-	*x = PressedRequest{}
+func (x *A2A2HServiceAnswerRequest) Reset() {
+	*x = A2A2HServiceAnswerRequest{}
 	mi := &file_rns_v1_rns_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PressedRequest) String() string {
+func (x *A2A2HServiceAnswerRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PressedRequest) ProtoMessage() {}
+func (*A2A2HServiceAnswerRequest) ProtoMessage() {}
 
-func (x *PressedRequest) ProtoReflect() protoreflect.Message {
+func (x *A2A2HServiceAnswerRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_rns_v1_rns_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1606,19 +1606,19 @@ func (x *PressedRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PressedRequest.ProtoReflect.Descriptor instead.
-func (*PressedRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use A2A2HServiceAnswerRequest.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceAnswerRequest) Descriptor() ([]byte, []int) {
 	return file_rns_v1_rns_proto_rawDescGZIP(), []int{23}
 }
 
-func (x *PressedRequest) GetPair() string {
+func (x *A2A2HServiceAnswerRequest) GetPair() string {
 	if x != nil {
 		return x.Pair
 	}
 	return ""
 }
 
-type PressedResponse struct {
+type A2A2HServiceAnswerResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 「[Fable 5.2] The option pressed last on the pair, by its name. Empty while nothing was pressed.」
 	Option string `protobuf:"bytes,1,opt,name=option,proto3" json:"option,omitempty"`
@@ -1633,20 +1633,20 @@ type PressedResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PressedResponse) Reset() {
-	*x = PressedResponse{}
+func (x *A2A2HServiceAnswerResponse) Reset() {
+	*x = A2A2HServiceAnswerResponse{}
 	mi := &file_rns_v1_rns_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PressedResponse) String() string {
+func (x *A2A2HServiceAnswerResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PressedResponse) ProtoMessage() {}
+func (*A2A2HServiceAnswerResponse) ProtoMessage() {}
 
-func (x *PressedResponse) ProtoReflect() protoreflect.Message {
+func (x *A2A2HServiceAnswerResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_rns_v1_rns_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1658,60 +1658,60 @@ func (x *PressedResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PressedResponse.ProtoReflect.Descriptor instead.
-func (*PressedResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use A2A2HServiceAnswerResponse.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceAnswerResponse) Descriptor() ([]byte, []int) {
 	return file_rns_v1_rns_proto_rawDescGZIP(), []int{24}
 }
 
-func (x *PressedResponse) GetOption() string {
+func (x *A2A2HServiceAnswerResponse) GetOption() string {
 	if x != nil {
 		return x.Option
 	}
 	return ""
 }
 
-func (x *PressedResponse) GetShowing() string {
+func (x *A2A2HServiceAnswerResponse) GetShowing() string {
 	if x != nil {
 		return x.Showing
 	}
 	return ""
 }
 
-func (x *PressedResponse) GetMessages() []string {
+func (x *A2A2HServiceAnswerResponse) GetMessages() []string {
 	if x != nil {
 		return x.Messages
 	}
 	return nil
 }
 
-func (x *PressedResponse) GetAt() *timestamppb.Timestamp {
+func (x *A2A2HServiceAnswerResponse) GetAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.At
 	}
 	return nil
 }
 
-type TakeOffRequest struct {
+type A2A2HServiceEndRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Pair          string                 `protobuf:"bytes,1,opt,name=pair,proto3" json:"pair,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TakeOffRequest) Reset() {
-	*x = TakeOffRequest{}
+func (x *A2A2HServiceEndRequest) Reset() {
+	*x = A2A2HServiceEndRequest{}
 	mi := &file_rns_v1_rns_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TakeOffRequest) String() string {
+func (x *A2A2HServiceEndRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TakeOffRequest) ProtoMessage() {}
+func (*A2A2HServiceEndRequest) ProtoMessage() {}
 
-func (x *TakeOffRequest) ProtoReflect() protoreflect.Message {
+func (x *A2A2HServiceEndRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_rns_v1_rns_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1723,19 +1723,19 @@ func (x *TakeOffRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TakeOffRequest.ProtoReflect.Descriptor instead.
-func (*TakeOffRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use A2A2HServiceEndRequest.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceEndRequest) Descriptor() ([]byte, []int) {
 	return file_rns_v1_rns_proto_rawDescGZIP(), []int{25}
 }
 
-func (x *TakeOffRequest) GetPair() string {
+func (x *A2A2HServiceEndRequest) GetPair() string {
 	if x != nil {
 		return x.Pair
 	}
 	return ""
 }
 
-type TakeOffResponse struct {
+type A2A2HServiceEndResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 「[Fable 5.2] When Apple took it.」
 	At            *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
@@ -1743,20 +1743,20 @@ type TakeOffResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *TakeOffResponse) Reset() {
-	*x = TakeOffResponse{}
+func (x *A2A2HServiceEndResponse) Reset() {
+	*x = A2A2HServiceEndResponse{}
 	mi := &file_rns_v1_rns_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *TakeOffResponse) String() string {
+func (x *A2A2HServiceEndResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*TakeOffResponse) ProtoMessage() {}
+func (*A2A2HServiceEndResponse) ProtoMessage() {}
 
-func (x *TakeOffResponse) ProtoReflect() protoreflect.Message {
+func (x *A2A2HServiceEndResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_rns_v1_rns_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1768,12 +1768,12 @@ func (x *TakeOffResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TakeOffResponse.ProtoReflect.Descriptor instead.
-func (*TakeOffResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use A2A2HServiceEndResponse.ProtoReflect.Descriptor instead.
+func (*A2A2HServiceEndResponse) Descriptor() ([]byte, []int) {
 	return file_rns_v1_rns_proto_rawDescGZIP(), []int{26}
 }
 
-func (x *TakeOffResponse) GetAt() *timestamppb.Timestamp {
+func (x *A2A2HServiceEndResponse) GetAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.At
 	}
@@ -1846,8 +1846,8 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x06option\x18\x04 \x01(\tR\x06option\x12/\n" +
 	"\x06action\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x06action\"C\n" +
 	"\rPressResponse\x122\n" +
-	"\x06closes\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes\"\x83\x02\n" +
-	"\rComeUpRequest\x12\x12\n" +
+	"\x06closes\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes\"\x8e\x02\n" +
+	"\x18A2A2HServiceStartRequest\x12\x12\n" +
 	"\x04pair\x18\x01 \x01(\tR\x04pair\x12\x14\n" +
 	"\x05phone\x18\x02 \x01(\tR\x05phone\x12\x12\n" +
 	"\x04from\x18\x03 \x01(\tR\x04from\x12\x0e\n" +
@@ -1855,8 +1855,8 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\ashowing\x18\x05 \x01(\tR\ashowing\x12(\n" +
 	"\bmessages\x18\x06 \x03(\v2\f.rns.v1.SaidR\bmessages\x126\n" +
 	"\breleases\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\breleases\x12(\n" +
-	"\aoptions\x18\b \x03(\v2\x0e.rns.v1.OptionR\aoptions\"R\n" +
-	"\x0eComeUpResponse\x12\x14\n" +
+	"\aoptions\x18\b \x03(\v2\x0e.rns.v1.OptionR\aoptions\"]\n" +
+	"\x19A2A2HServiceStartResponse\x12\x14\n" +
 	"\x05start\x18\x01 \x01(\tR\x05start\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\".\n" +
 	"\x04Said\x12\x12\n" +
@@ -1876,17 +1876,17 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x06leaves\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x06leaves\x12(\n" +
 	"\aoptions\x18\x06 \x03(\v2\x0e.rns.v1.OptionR\aoptions\":\n" +
 	"\fShowResponse\x12*\n" +
-	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"$\n" +
-	"\x0ePressedRequest\x12\x12\n" +
-	"\x04pair\x18\x01 \x01(\tR\x04pair\"\x8b\x01\n" +
-	"\x0fPressedResponse\x12\x16\n" +
+	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"/\n" +
+	"\x19A2A2HServiceAnswerRequest\x12\x12\n" +
+	"\x04pair\x18\x01 \x01(\tR\x04pair\"\x96\x01\n" +
+	"\x1aA2A2HServiceAnswerResponse\x12\x16\n" +
 	"\x06option\x18\x01 \x01(\tR\x06option\x12\x18\n" +
 	"\ashowing\x18\x02 \x01(\tR\ashowing\x12\x1a\n" +
 	"\bmessages\x18\x03 \x03(\tR\bmessages\x12*\n" +
-	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"$\n" +
-	"\x0eTakeOffRequest\x12\x12\n" +
-	"\x04pair\x18\x01 \x01(\tR\x04pair\"=\n" +
-	"\x0fTakeOffResponse\x12*\n" +
+	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\",\n" +
+	"\x16A2A2HServiceEndRequest\x12\x12\n" +
+	"\x04pair\x18\x01 \x01(\tR\x04pair\"E\n" +
+	"\x17A2A2HServiceEndResponse\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at*\xf1\x03\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x12\n" +
@@ -1921,12 +1921,12 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\fPhoneService\x12L\n" +
 	"\rRegisterPhone\x12\x1c.rns.v1.RegisterPhoneRequest\x1a\x1d.rns.v1.RegisterPhoneResponse\x12U\n" +
 	"\x10RegisterActivity\x12\x1f.rns.v1.RegisterActivityRequest\x1a .rns.v1.RegisterActivityResponse\x124\n" +
-	"\x05Press\x12\x14.rns.v1.PressRequest\x1a\x15.rns.v1.PressResponse2\xf2\x01\n" +
-	"\fA2A2HService\x127\n" +
-	"\x06ComeUp\x12\x15.rns.v1.ComeUpRequest\x1a\x16.rns.v1.ComeUpResponse\x121\n" +
-	"\x04Show\x12\x13.rns.v1.ShowRequest\x1a\x14.rns.v1.ShowResponse\x12:\n" +
-	"\aPressed\x12\x16.rns.v1.PressedRequest\x1a\x17.rns.v1.PressedResponse\x12:\n" +
-	"\aTakeOff\x12\x16.rns.v1.TakeOffRequest\x1a\x17.rns.v1.TakeOffResponseB,Z*github.com/teranos/ios-common/rns/v1;rnsv1b\x06proto3"
+	"\x05Press\x12\x14.rns.v1.PressRequest\x1a\x15.rns.v1.PressResponse2\xa8\x02\n" +
+	"\fA2A2HService\x12L\n" +
+	"\x05Start\x12 .rns.v1.A2A2HServiceStartRequest\x1a!.rns.v1.A2A2HServiceStartResponse\x121\n" +
+	"\x04Show\x12\x13.rns.v1.ShowRequest\x1a\x14.rns.v1.ShowResponse\x12O\n" +
+	"\x06Answer\x12!.rns.v1.A2A2HServiceAnswerRequest\x1a\".rns.v1.A2A2HServiceAnswerResponse\x12F\n" +
+	"\x03End\x12\x1e.rns.v1.A2A2HServiceEndRequest\x1a\x1f.rns.v1.A2A2HServiceEndResponseB,Z*github.com/teranos/ios-common/rns/v1;rnsv1b\x06proto3"
 
 var (
 	file_rns_v1_rns_proto_rawDescOnce sync.Once
@@ -1943,36 +1943,36 @@ func file_rns_v1_rns_proto_rawDescGZIP() []byte {
 var file_rns_v1_rns_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_rns_v1_rns_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_rns_v1_rns_proto_goTypes = []any{
-	(Reason)(0),                      // 0: rns.v1.Reason
-	(*StartRequest)(nil),             // 1: rns.v1.StartRequest
-	(*StartResponse)(nil),            // 2: rns.v1.StartResponse
-	(*FeedRequest)(nil),              // 3: rns.v1.FeedRequest
-	(*FeedResponse)(nil),             // 4: rns.v1.FeedResponse
-	(*AskRequest)(nil),               // 5: rns.v1.AskRequest
-	(*AskResponse)(nil),              // 6: rns.v1.AskResponse
-	(*AnswerRequest)(nil),            // 7: rns.v1.AnswerRequest
-	(*AnswerResponse)(nil),           // 8: rns.v1.AnswerResponse
-	(*Answer)(nil),                   // 9: rns.v1.Answer
-	(*EndRequest)(nil),               // 10: rns.v1.EndRequest
-	(*EndResponse)(nil),              // 11: rns.v1.EndResponse
-	(*RegisterPhoneRequest)(nil),     // 12: rns.v1.RegisterPhoneRequest
-	(*RegisterPhoneResponse)(nil),    // 13: rns.v1.RegisterPhoneResponse
-	(*RegisterActivityRequest)(nil),  // 14: rns.v1.RegisterActivityRequest
-	(*RegisterActivityResponse)(nil), // 15: rns.v1.RegisterActivityResponse
-	(*PressRequest)(nil),             // 16: rns.v1.PressRequest
-	(*PressResponse)(nil),            // 17: rns.v1.PressResponse
-	(*ComeUpRequest)(nil),            // 18: rns.v1.ComeUpRequest
-	(*ComeUpResponse)(nil),           // 19: rns.v1.ComeUpResponse
-	(*Said)(nil),                     // 20: rns.v1.Said
-	(*Option)(nil),                   // 21: rns.v1.Option
-	(*ShowRequest)(nil),              // 22: rns.v1.ShowRequest
-	(*ShowResponse)(nil),             // 23: rns.v1.ShowResponse
-	(*PressedRequest)(nil),           // 24: rns.v1.PressedRequest
-	(*PressedResponse)(nil),          // 25: rns.v1.PressedResponse
-	(*TakeOffRequest)(nil),           // 26: rns.v1.TakeOffRequest
-	(*TakeOffResponse)(nil),          // 27: rns.v1.TakeOffResponse
-	(*structpb.Struct)(nil),          // 28: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),    // 29: google.protobuf.Timestamp
+	(Reason)(0),                        // 0: rns.v1.Reason
+	(*StartRequest)(nil),               // 1: rns.v1.StartRequest
+	(*StartResponse)(nil),              // 2: rns.v1.StartResponse
+	(*FeedRequest)(nil),                // 3: rns.v1.FeedRequest
+	(*FeedResponse)(nil),               // 4: rns.v1.FeedResponse
+	(*AskRequest)(nil),                 // 5: rns.v1.AskRequest
+	(*AskResponse)(nil),                // 6: rns.v1.AskResponse
+	(*AnswerRequest)(nil),              // 7: rns.v1.AnswerRequest
+	(*AnswerResponse)(nil),             // 8: rns.v1.AnswerResponse
+	(*Answer)(nil),                     // 9: rns.v1.Answer
+	(*EndRequest)(nil),                 // 10: rns.v1.EndRequest
+	(*EndResponse)(nil),                // 11: rns.v1.EndResponse
+	(*RegisterPhoneRequest)(nil),       // 12: rns.v1.RegisterPhoneRequest
+	(*RegisterPhoneResponse)(nil),      // 13: rns.v1.RegisterPhoneResponse
+	(*RegisterActivityRequest)(nil),    // 14: rns.v1.RegisterActivityRequest
+	(*RegisterActivityResponse)(nil),   // 15: rns.v1.RegisterActivityResponse
+	(*PressRequest)(nil),               // 16: rns.v1.PressRequest
+	(*PressResponse)(nil),              // 17: rns.v1.PressResponse
+	(*A2A2HServiceStartRequest)(nil),   // 18: rns.v1.A2A2HServiceStartRequest
+	(*A2A2HServiceStartResponse)(nil),  // 19: rns.v1.A2A2HServiceStartResponse
+	(*Said)(nil),                       // 20: rns.v1.Said
+	(*Option)(nil),                     // 21: rns.v1.Option
+	(*ShowRequest)(nil),                // 22: rns.v1.ShowRequest
+	(*ShowResponse)(nil),               // 23: rns.v1.ShowResponse
+	(*A2A2HServiceAnswerRequest)(nil),  // 24: rns.v1.A2A2HServiceAnswerRequest
+	(*A2A2HServiceAnswerResponse)(nil), // 25: rns.v1.A2A2HServiceAnswerResponse
+	(*A2A2HServiceEndRequest)(nil),     // 26: rns.v1.A2A2HServiceEndRequest
+	(*A2A2HServiceEndResponse)(nil),    // 27: rns.v1.A2A2HServiceEndResponse
+	(*structpb.Struct)(nil),            // 28: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),      // 29: google.protobuf.Timestamp
 }
 var file_rns_v1_rns_proto_depIdxs = []int32{
 	28, // 0: rns.v1.StartRequest.a2ui:type_name -> google.protobuf.Struct
@@ -1989,16 +1989,16 @@ var file_rns_v1_rns_proto_depIdxs = []int32{
 	29, // 11: rns.v1.EndResponse.at:type_name -> google.protobuf.Timestamp
 	28, // 12: rns.v1.PressRequest.action:type_name -> google.protobuf.Struct
 	29, // 13: rns.v1.PressResponse.closes:type_name -> google.protobuf.Timestamp
-	20, // 14: rns.v1.ComeUpRequest.messages:type_name -> rns.v1.Said
-	29, // 15: rns.v1.ComeUpRequest.releases:type_name -> google.protobuf.Timestamp
-	21, // 16: rns.v1.ComeUpRequest.options:type_name -> rns.v1.Option
-	29, // 17: rns.v1.ComeUpResponse.at:type_name -> google.protobuf.Timestamp
+	20, // 14: rns.v1.A2A2HServiceStartRequest.messages:type_name -> rns.v1.Said
+	29, // 15: rns.v1.A2A2HServiceStartRequest.releases:type_name -> google.protobuf.Timestamp
+	21, // 16: rns.v1.A2A2HServiceStartRequest.options:type_name -> rns.v1.Option
+	29, // 17: rns.v1.A2A2HServiceStartResponse.at:type_name -> google.protobuf.Timestamp
 	21, // 18: rns.v1.Option.opens:type_name -> rns.v1.Option
 	29, // 19: rns.v1.ShowRequest.leaves:type_name -> google.protobuf.Timestamp
 	21, // 20: rns.v1.ShowRequest.options:type_name -> rns.v1.Option
 	29, // 21: rns.v1.ShowResponse.at:type_name -> google.protobuf.Timestamp
-	29, // 22: rns.v1.PressedResponse.at:type_name -> google.protobuf.Timestamp
-	29, // 23: rns.v1.TakeOffResponse.at:type_name -> google.protobuf.Timestamp
+	29, // 22: rns.v1.A2A2HServiceAnswerResponse.at:type_name -> google.protobuf.Timestamp
+	29, // 23: rns.v1.A2A2HServiceEndResponse.at:type_name -> google.protobuf.Timestamp
 	1,  // 24: rns.v1.ActivityService.Start:input_type -> rns.v1.StartRequest
 	3,  // 25: rns.v1.ActivityService.Feed:input_type -> rns.v1.FeedRequest
 	5,  // 26: rns.v1.ActivityService.Ask:input_type -> rns.v1.AskRequest
@@ -2007,10 +2007,10 @@ var file_rns_v1_rns_proto_depIdxs = []int32{
 	12, // 29: rns.v1.PhoneService.RegisterPhone:input_type -> rns.v1.RegisterPhoneRequest
 	14, // 30: rns.v1.PhoneService.RegisterActivity:input_type -> rns.v1.RegisterActivityRequest
 	16, // 31: rns.v1.PhoneService.Press:input_type -> rns.v1.PressRequest
-	18, // 32: rns.v1.A2A2HService.ComeUp:input_type -> rns.v1.ComeUpRequest
+	18, // 32: rns.v1.A2A2HService.Start:input_type -> rns.v1.A2A2HServiceStartRequest
 	22, // 33: rns.v1.A2A2HService.Show:input_type -> rns.v1.ShowRequest
-	24, // 34: rns.v1.A2A2HService.Pressed:input_type -> rns.v1.PressedRequest
-	26, // 35: rns.v1.A2A2HService.TakeOff:input_type -> rns.v1.TakeOffRequest
+	24, // 34: rns.v1.A2A2HService.Answer:input_type -> rns.v1.A2A2HServiceAnswerRequest
+	26, // 35: rns.v1.A2A2HService.End:input_type -> rns.v1.A2A2HServiceEndRequest
 	2,  // 36: rns.v1.ActivityService.Start:output_type -> rns.v1.StartResponse
 	4,  // 37: rns.v1.ActivityService.Feed:output_type -> rns.v1.FeedResponse
 	6,  // 38: rns.v1.ActivityService.Ask:output_type -> rns.v1.AskResponse
@@ -2019,10 +2019,10 @@ var file_rns_v1_rns_proto_depIdxs = []int32{
 	13, // 41: rns.v1.PhoneService.RegisterPhone:output_type -> rns.v1.RegisterPhoneResponse
 	15, // 42: rns.v1.PhoneService.RegisterActivity:output_type -> rns.v1.RegisterActivityResponse
 	17, // 43: rns.v1.PhoneService.Press:output_type -> rns.v1.PressResponse
-	19, // 44: rns.v1.A2A2HService.ComeUp:output_type -> rns.v1.ComeUpResponse
+	19, // 44: rns.v1.A2A2HService.Start:output_type -> rns.v1.A2A2HServiceStartResponse
 	23, // 45: rns.v1.A2A2HService.Show:output_type -> rns.v1.ShowResponse
-	25, // 46: rns.v1.A2A2HService.Pressed:output_type -> rns.v1.PressedResponse
-	27, // 47: rns.v1.A2A2HService.TakeOff:output_type -> rns.v1.TakeOffResponse
+	25, // 46: rns.v1.A2A2HService.Answer:output_type -> rns.v1.A2A2HServiceAnswerResponse
+	27, // 47: rns.v1.A2A2HService.End:output_type -> rns.v1.A2A2HServiceEndResponse
 	36, // [36:48] is the sub-list for method output_type
 	24, // [24:36] is the sub-list for method input_type
 	24, // [24:24] is the sub-list for extension type_name

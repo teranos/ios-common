@@ -53,14 +53,14 @@ const (
 	PhoneServiceRegisterActivityProcedure = "/rns.v1.PhoneService/RegisterActivity"
 	// PhoneServicePressProcedure is the procedure name of the PhoneService's Press RPC.
 	PhoneServicePressProcedure = "/rns.v1.PhoneService/Press"
-	// A2A2HServiceComeUpProcedure is the procedure name of the A2A2HService's ComeUp RPC.
-	A2A2HServiceComeUpProcedure = "/rns.v1.A2A2HService/ComeUp"
+	// A2A2HServiceStartProcedure is the procedure name of the A2A2HService's Start RPC.
+	A2A2HServiceStartProcedure = "/rns.v1.A2A2HService/Start"
 	// A2A2HServiceShowProcedure is the procedure name of the A2A2HService's Show RPC.
 	A2A2HServiceShowProcedure = "/rns.v1.A2A2HService/Show"
-	// A2A2HServicePressedProcedure is the procedure name of the A2A2HService's Pressed RPC.
-	A2A2HServicePressedProcedure = "/rns.v1.A2A2HService/Pressed"
-	// A2A2HServiceTakeOffProcedure is the procedure name of the A2A2HService's TakeOff RPC.
-	A2A2HServiceTakeOffProcedure = "/rns.v1.A2A2HService/TakeOff"
+	// A2A2HServiceAnswerProcedure is the procedure name of the A2A2HService's Answer RPC.
+	A2A2HServiceAnswerProcedure = "/rns.v1.A2A2HService/Answer"
+	// A2A2HServiceEndProcedure is the procedure name of the A2A2HService's End RPC.
+	A2A2HServiceEndProcedure = "/rns.v1.A2A2HService/End"
 )
 
 var (
@@ -477,11 +477,11 @@ func (h phoneServiceHandler) press(ctx context.Context, _ connect.Spec, stream c
 }
 
 var (
-	a2A2HServiceComeUpSpec = sync.OnceValue(func() connect.Spec {
+	a2A2HServiceStartSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("ComeUp"),
-			Procedure:  A2A2HServiceComeUpProcedure,
+			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Start"),
+			Procedure:  A2A2HServiceStartProcedure,
 		}
 	})
 	a2A2HServiceShowSpec = sync.OnceValue(func() connect.Spec {
@@ -491,18 +491,18 @@ var (
 			Procedure:  A2A2HServiceShowProcedure,
 		}
 	})
-	a2A2HServicePressedSpec = sync.OnceValue(func() connect.Spec {
+	a2A2HServiceAnswerSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Pressed"),
-			Procedure:  A2A2HServicePressedProcedure,
+			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Answer"),
+			Procedure:  A2A2HServiceAnswerProcedure,
 		}
 	})
-	a2A2HServiceTakeOffSpec = sync.OnceValue(func() connect.Spec {
+	a2A2HServiceEndSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("TakeOff"),
-			Procedure:  A2A2HServiceTakeOffProcedure,
+			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("End"),
+			Procedure:  A2A2HServiceEndProcedure,
 		}
 	})
 )
@@ -512,22 +512,22 @@ type A2A2HServiceClient interface {
 	// "The live activity starts on the phone. It says A wants to speak to B, and the message."
 	// "If the live activity is not on the phone, it comes up again."
 	// "The live activity notifies a second time."
-	// 「[Fable 5.2] ComeUp is C2, C3 and C5, each time the caller says it: what waits of the pair comes up on」
+	// 「[Fable 5.2] Start is C2, C3 and C5, each time the caller says it: what waits of the pair starts on」
 	// 「[Fable 5.2] the phone, alerting. The service does not see the phone's screen, so it does not know」
 	// 「[Fable 5.2] whether the one before is still on it: that one is ended, and this one started.」
 	// "but i can dismiss it for now, like not want to deal with it now, which is different from delay"
 	// 「[Fable 5.2] Taken off the phone by the person, nothing is pressed and nobody is told: the pair waits on.」
-	ComeUp(context.Context, *v1.ComeUpRequest) (*v1.ComeUpResponse, error)
+	Start(context.Context, *v1.A2A2HServiceStartRequest) (*v1.A2A2HServiceStartResponse, error)
 	// 「[Fable 5.2] Show has what is on the phone say something else, without alerting: after a press that」
-	// 「[Fable 5.2] stands, what became of it. A pair that never came up, or was taken off, is refused.」
+	// 「[Fable 5.2] stands, what became of it. A pair that never started, or was ended, is refused.」
 	Show(context.Context, *v1.ShowRequest) (*v1.ShowResponse, error)
-	// 「[Fable 5.2] Pressed says what the person pressed. The caller asks; the service never calls back.」
+	// 「[Fable 5.2] Answer says what the person pressed. The caller asks; the service never calls back.」
 	// 「[Fable 5.2] The phone says a press as PhoneService.Press: its proposal is the name of what was shown,」
 	// 「[Fable 5.2] its option the option's name.」
-	Pressed(context.Context, *v1.PressedRequest) (*v1.PressedResponse, error)
-	// 「[Fable 5.2] TakeOff takes the pair off the phone, at once. The service takes it off itself at its」
+	Answer(context.Context, *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error)
+	// 「[Fable 5.2] End takes the pair off the phone, at once. The service takes it off itself at its」
 	// 「[Fable 5.2] most hours, a setting, as it ends an activity.」
-	TakeOff(context.Context, *v1.TakeOffRequest) (*v1.TakeOffResponse, error)
+	End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error)
 }
 
 // NewA2A2HServiceClient constructs a client for the rns.v1.A2A2HService service. Multiple service
@@ -541,61 +541,61 @@ type A2A2HServiceHandler interface {
 	// "The live activity starts on the phone. It says A wants to speak to B, and the message."
 	// "If the live activity is not on the phone, it comes up again."
 	// "The live activity notifies a second time."
-	// 「[Fable 5.2] ComeUp is C2, C3 and C5, each time the caller says it: what waits of the pair comes up on」
+	// 「[Fable 5.2] Start is C2, C3 and C5, each time the caller says it: what waits of the pair starts on」
 	// 「[Fable 5.2] the phone, alerting. The service does not see the phone's screen, so it does not know」
 	// 「[Fable 5.2] whether the one before is still on it: that one is ended, and this one started.」
 	// "but i can dismiss it for now, like not want to deal with it now, which is different from delay"
 	// 「[Fable 5.2] Taken off the phone by the person, nothing is pressed and nobody is told: the pair waits on.」
-	ComeUp(context.Context, *v1.ComeUpRequest) (*v1.ComeUpResponse, error)
+	Start(context.Context, *v1.A2A2HServiceStartRequest) (*v1.A2A2HServiceStartResponse, error)
 	// 「[Fable 5.2] Show has what is on the phone say something else, without alerting: after a press that」
-	// 「[Fable 5.2] stands, what became of it. A pair that never came up, or was taken off, is refused.」
+	// 「[Fable 5.2] stands, what became of it. A pair that never started, or was ended, is refused.」
 	Show(context.Context, *v1.ShowRequest) (*v1.ShowResponse, error)
-	// 「[Fable 5.2] Pressed says what the person pressed. The caller asks; the service never calls back.」
+	// 「[Fable 5.2] Answer says what the person pressed. The caller asks; the service never calls back.」
 	// 「[Fable 5.2] The phone says a press as PhoneService.Press: its proposal is the name of what was shown,」
 	// 「[Fable 5.2] its option the option's name.」
-	Pressed(context.Context, *v1.PressedRequest) (*v1.PressedResponse, error)
-	// 「[Fable 5.2] TakeOff takes the pair off the phone, at once. The service takes it off itself at its」
+	Answer(context.Context, *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error)
+	// 「[Fable 5.2] End takes the pair off the phone, at once. The service takes it off itself at its」
 	// 「[Fable 5.2] most hours, a setting, as it ends an activity.」
-	TakeOff(context.Context, *v1.TakeOffRequest) (*v1.TakeOffResponse, error)
+	End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error)
 }
 
 // RegisterA2A2HServiceHandler registers svc as the rns.v1.A2A2HService implementation on server.
 func RegisterA2A2HServiceHandler(server *connect.Server, svc A2A2HServiceHandler) {
 	adapter := a2A2HServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: a2A2HServiceComeUpSpec(), Handler: adapter.comeUp},
+		connect.Method{Spec: a2A2HServiceStartSpec(), Handler: adapter.start},
 		connect.Method{Spec: a2A2HServiceShowSpec(), Handler: adapter.show},
-		connect.Method{Spec: a2A2HServicePressedSpec(), Handler: adapter.pressed},
-		connect.Method{Spec: a2A2HServiceTakeOffSpec(), Handler: adapter.takeOff},
+		connect.Method{Spec: a2A2HServiceAnswerSpec(), Handler: adapter.answer},
+		connect.Method{Spec: a2A2HServiceEndSpec(), Handler: adapter.end},
 	)
 }
 
 // UnimplementedA2A2HServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedA2A2HServiceHandler struct{}
 
-func (UnimplementedA2A2HServiceHandler) ComeUp(context.Context, *v1.ComeUpRequest) (*v1.ComeUpResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.ComeUp is not implemented")
+func (UnimplementedA2A2HServiceHandler) Start(context.Context, *v1.A2A2HServiceStartRequest) (*v1.A2A2HServiceStartResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Start is not implemented")
 }
 
 func (UnimplementedA2A2HServiceHandler) Show(context.Context, *v1.ShowRequest) (*v1.ShowResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Show is not implemented")
 }
 
-func (UnimplementedA2A2HServiceHandler) Pressed(context.Context, *v1.PressedRequest) (*v1.PressedResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Pressed is not implemented")
+func (UnimplementedA2A2HServiceHandler) Answer(context.Context, *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Answer is not implemented")
 }
 
-func (UnimplementedA2A2HServiceHandler) TakeOff(context.Context, *v1.TakeOffRequest) (*v1.TakeOffResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.TakeOff is not implemented")
+func (UnimplementedA2A2HServiceHandler) End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.End is not implemented")
 }
 
 type a2A2HServiceClient struct {
 	client *connect.Client
 }
 
-func (c *a2A2HServiceClient) ComeUp(ctx context.Context, req *v1.ComeUpRequest) (*v1.ComeUpResponse, error) {
-	var res v1.ComeUpResponse
-	if err := c.client.CallUnary(ctx, a2A2HServiceComeUpSpec(), req, &res); err != nil {
+func (c *a2A2HServiceClient) Start(ctx context.Context, req *v1.A2A2HServiceStartRequest) (*v1.A2A2HServiceStartResponse, error) {
+	var res v1.A2A2HServiceStartResponse
+	if err := c.client.CallUnary(ctx, a2A2HServiceStartSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -609,17 +609,17 @@ func (c *a2A2HServiceClient) Show(ctx context.Context, req *v1.ShowRequest) (*v1
 	return &res, nil
 }
 
-func (c *a2A2HServiceClient) Pressed(ctx context.Context, req *v1.PressedRequest) (*v1.PressedResponse, error) {
-	var res v1.PressedResponse
-	if err := c.client.CallUnary(ctx, a2A2HServicePressedSpec(), req, &res); err != nil {
+func (c *a2A2HServiceClient) Answer(ctx context.Context, req *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error) {
+	var res v1.A2A2HServiceAnswerResponse
+	if err := c.client.CallUnary(ctx, a2A2HServiceAnswerSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *a2A2HServiceClient) TakeOff(ctx context.Context, req *v1.TakeOffRequest) (*v1.TakeOffResponse, error) {
-	var res v1.TakeOffResponse
-	if err := c.client.CallUnary(ctx, a2A2HServiceTakeOffSpec(), req, &res); err != nil {
+func (c *a2A2HServiceClient) End(ctx context.Context, req *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error) {
+	var res v1.A2A2HServiceEndResponse
+	if err := c.client.CallUnary(ctx, a2A2HServiceEndSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -627,12 +627,12 @@ func (c *a2A2HServiceClient) TakeOff(ctx context.Context, req *v1.TakeOffRequest
 
 type a2A2HServiceHandler struct{ svc A2A2HServiceHandler }
 
-func (h a2A2HServiceHandler) comeUp(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ComeUpRequest
+func (h a2A2HServiceHandler) start(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.A2A2HServiceStartRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.ComeUp(ctx, &req)
+	res, err := h.svc.Start(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -651,24 +651,24 @@ func (h a2A2HServiceHandler) show(ctx context.Context, _ connect.Spec, stream co
 	return stream.Send(res)
 }
 
-func (h a2A2HServiceHandler) pressed(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.PressedRequest
+func (h a2A2HServiceHandler) answer(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.A2A2HServiceAnswerRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.Pressed(ctx, &req)
+	res, err := h.svc.Answer(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h a2A2HServiceHandler) takeOff(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.TakeOffRequest
+func (h a2A2HServiceHandler) end(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.A2A2HServiceEndRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.TakeOff(ctx, &req)
+	res, err := h.svc.End(ctx, &req)
 	if err != nil {
 		return err
 	}
