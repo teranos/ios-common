@@ -13,5 +13,5 @@ Spec: [ADR-060-Live-Activity](https://github.com/teranos/QNTX/blob/main/docs/adr
 5. Great uncompromised [[developer experience]]
 
 
-[[activity cli]]
+[activity cli](activity%20cli.md)
 
