@@ -76,6 +76,45 @@ service PhoneService {
   rpc Press(PressRequest) returns (PressResponse);
 }
 
+// "rns is for agent to human right now"
+// "rns needs to also be a2a2h"
+//
+// 「[Fable 5.2] A2A2HService is what one agent of a person wants to say to another agent of theirs, on that」
+// 「[Fable 5.2] person's phone while it waits for them. C and R numbers are the rules of the person's flow for」
+// 「[Fable 5.2] agent to agent messages, 25 December 2026: https://claude.ai/artifact/4p38JG4EZsiNAQHrCwPbr7」
+// "Two agents of the same person: agent A and agent B. Alice and Bob are not in this."
+// "Agent to agent messages use the same infrastructure for their live activity."
+// "Agent to agent messages get their own contract in remote notification service."
+// 「[Fable 5.2] The caller holds the messages, lets them through, and keeps every time. The service has them」
+// 「[Fable 5.2] on the phone and says what was pressed: what an option does is its caller's, and the service」
+// 「[Fable 5.2] keeps no clock for a pair. A pair is one agent and the agent it wants to speak to, by the name」
+// 「[Fable 5.2] its caller gives it. A caller is known by its signature, and a call refused is refused with a」
+// 「[Fable 5.2] Reason, as ActivityService's.」
+service A2A2HService {
+  // "The live activity starts on the phone. It says A wants to speak to B, and the message."
+  // "If the live activity is not on the phone, it comes up again."
+  // "The live activity notifies a second time."
+  // 「[Fable 5.2] ComeUp is C2, C3 and C5, each time the caller says it: what waits of the pair comes up on」
+  // 「[Fable 5.2] the phone, alerting. The service does not see the phone's screen, so it does not know」
+  // 「[Fable 5.2] whether the one before is still on it: that one is ended, and this one started.」
+  // "but i can dismiss it for now, like not want to deal with it now, which is different from delay"
+  // 「[Fable 5.2] Taken off the phone by the person, nothing is pressed and nobody is told: the pair waits on.」
+  rpc ComeUp(ComeUpRequest) returns (ComeUpResponse);
+
+  // 「[Fable 5.2] Show has what is on the phone say something else, without alerting: after a press that」
+  // 「[Fable 5.2] stands, what became of it. A pair that never came up, or was taken off, is refused.」
+  rpc Show(ShowRequest) returns (ShowResponse);
+
+  // 「[Fable 5.2] Pressed says what the person pressed. The caller asks; the service never calls back.」
+  // 「[Fable 5.2] The phone says a press as PhoneService.Press: its proposal is the name of what was shown,」
+  // 「[Fable 5.2] its option the option's name.」
+  rpc Pressed(PressedRequest) returns (PressedResponse);
+
+  // 「[Fable 5.2] TakeOff takes the pair off the phone, at once. The service takes it off itself at its」
+  // 「[Fable 5.2] most hours, a setting, as it ends an activity.」
+  rpc TakeOff(TakeOffRequest) returns (TakeOffResponse);
+}
+
 message StartRequest {
   // "oh, right, name of agent does go in 1B"
   // 「[Fable 5.2] The caller's name for it. The island shows it beside what it displays.」
@@ -199,6 +238,102 @@ message PressRequest {
 message PressResponse {
   // 「[Fable 5.2] When the service ends the activity.」
   google.protobuf.Timestamp closes = 1;
+}
+
+message ComeUpRequest {
+  // 「[Fable 5.2] The caller's name for the pair.」
+  string pair = 1;
+  // 「[Fable 5.2] The phone it comes up on.」
+  string phone = 2;
+  // 「[Fable 5.2] The agent that wants to speak, and the agent it wants to speak to, by the names they hold.」
+  string from = 3;
+  string to = 4;
+  // 「[Fable 5.2] The caller's name for this coming up. Said again, it is the same coming up: nothing」
+  // 「[Fable 5.2] comes up twice. Pressed says it back.」
+  string showing = 5;
+  // 「[Fable 5.2] Every message of the pair that waits, oldest first.」
+  repeated Said messages = 6;
+  // 「[Fable 5.2] When the caller releases it if nobody presses: drawn as the time left. The service does」
+  // 「[Fable 5.2] nothing at it. May be unset.」
+  google.protobuf.Timestamp releases = 7;
+  // 「[Fable 5.2] What can be pressed, at most four, in the order of slots 4a to 4d.」
+  repeated Option options = 8;
+}
+
+message ComeUpResponse {
+  // 「[Fable 5.2] The service's name of this start, as StartResponse gives it.」
+  string start = 1;
+  // 「[Fable 5.2] When Apple took it.」
+  google.protobuf.Timestamp at = 2;
+}
+
+// 「[Fable 5.2] One thing the agent said that waits.」
+message Said {
+  // 「[Fable 5.2] The caller's name for it. Pressed says back the ones a press was on.」
+  string name = 1;
+  string says = 2;
+}
+
+// 「[Fable 5.2] One thing to press, as its caller says it.」
+message Option {
+  // 「[Fable 5.2] The caller's name for it. Pressed says it back.」
+  string name = 1;
+  // 「[Fable 5.2] Its words: read out, and drawn where it has no mark.」
+  string text = 2;
+  // 「[Fable 5.2] The island's mark it is drawn as, where it has one: yes, no or later.」
+  string mark = 3;
+  // "and i think delay should open up its own menu in a sense, so pressing delay should make slots 4a and 4d not be approve/deny but 4a is time, like delay quick, like not now but in 15min, 4b 1h, 4c 6h, 4d 1d"
+  // "then make a1 30m, a2 2h, 4c 8h,"
+  // 「[Fable 5.2] The options it opens in place of the ones shown, at most four, 4a to 4d. Pressing it sends」
+  // 「[Fable 5.2] nothing: the phone shows these, and one of them pressed is the press. Which they are and」
+  // 「[Fable 5.2] what each does is the caller's.」
+  repeated Option opens = 4;
+  // 「[Fable 5.2] Pressed, what is on the phone stands until the caller shows what became of it or takes it」
+  // 「[Fable 5.2] off. Unset, it is off the phone at once.」
+  bool stands = 5;
+}
+
+message ShowRequest {
+  string pair = 1;
+  // 「[Fable 5.2] The caller's name for what is shown from here on. Pressed says it back.」
+  string showing = 2;
+  // 「[Fable 5.2] The line that stands where it said who wants to speak to whom.」
+  string head = 3;
+  // 「[Fable 5.2] What it says in place of the messages.」
+  string says = 4;
+  // 「[Fable 5.2] When the caller takes it off if nobody presses: drawn as the time left. May be unset.」
+  google.protobuf.Timestamp leaves = 5;
+  repeated Option options = 6;
+}
+
+message ShowResponse {
+  // 「[Fable 5.2] When Apple took it.」
+  google.protobuf.Timestamp at = 1;
+}
+
+message PressedRequest {
+  string pair = 1;
+}
+
+message PressedResponse {
+  // 「[Fable 5.2] The option pressed last on the pair, by its name. Empty while nothing was pressed.」
+  string option = 1;
+  // 「[Fable 5.2] What was shown as it was pressed, by the name its caller gave it.」
+  string showing = 2;
+  // 「[Fable 5.2] The messages that were on the phone as it was pressed, by their names: the press is on」
+  // 「[Fable 5.2] these alone.」
+  repeated string messages = 3;
+  // 「[Fable 5.2] When it was pressed.」
+  google.protobuf.Timestamp at = 4;
+}
+
+message TakeOffRequest {
+  string pair = 1;
+}
+
+message TakeOffResponse {
+  // 「[Fable 5.2] When Apple took it.」
+  google.protobuf.Timestamp at = 1;
 }
 
 // 「[Fable 5.2] Reason is why a call was refused. Each is refused with the Connect code」
