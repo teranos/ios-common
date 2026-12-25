@@ -41,14 +41,6 @@
 "Agent to agent messages get their own contract in remote notification service."
 "Agent to agent messages use the same infrastructure for their live activity."
 
-"Do you also understand that this is like, moving existing functionality to rns in a sense ?"
-"that what we have already works to some degree ?"
-"but just not entirely how i want it to work ?"
-
-"What should happen is how RNS is built, That RNS should support more than what we have now."
-
-"i see, the reason i put the version in it is because i need you and toher sessions to understand we will do the same thing, we are extending its contracty, and to say honestly it's like complete, we need to do some things"
-
 "Can you see how each row would need to be proven with activity cli, so other pieces know what to build and how ?"
 
 | | PR | After it | Where it stands |

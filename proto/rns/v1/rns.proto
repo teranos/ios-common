@@ -78,7 +78,6 @@ service PhoneService {
 }
 
 // "Agent to agent messages get their own contract in remote notification service."
-// "What should happen is how RNS is built, That RNS should support more than what we have now."
 // "i dont think ios-common should hold opinions on things outside of it,"
 //
 // 「[Fable 5.2] The caller says what the phone shows. An activity stays until End.」
