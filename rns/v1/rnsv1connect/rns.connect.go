@@ -361,7 +361,7 @@ type PhoneServiceClient interface {
 	// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
 	// 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
 	// 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
-	// 「[Fable 5.2] On an activity of A2A2HService a press ends nothing.」
+	// 「[Fable 5.2] On an activity of A2A2HService every press is kept, not only the first, and a press ends nothing.」
 	Press(context.Context, *v1.PressRequest) (*v1.PressResponse, error)
 }
 
@@ -383,7 +383,7 @@ type PhoneServiceHandler interface {
 	// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
 	// 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
 	// 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
-	// 「[Fable 5.2] On an activity of A2A2HService a press ends nothing.」
+	// 「[Fable 5.2] On an activity of A2A2HService every press is kept, not only the first, and a press ends nothing.」
 	Press(context.Context, *v1.PressRequest) (*v1.PressResponse, error)
 }
 
