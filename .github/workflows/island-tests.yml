@@ -1,4 +1,8 @@
 {
+  "concurrency": {
+    "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}",
+    "group": "${{ github.workflow }}-${{ github.ref }}"
+  },
   "jobs": {
     "tests": {
       "name": "The island, tested in the iPhone Simulator",

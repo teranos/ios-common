@@ -1,4 +1,8 @@
 {
+  "concurrency": {
+    "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}",
+    "group": "${{ github.workflow }}-${{ github.ref }}"
+  },
   "jobs": {
     "activity": {
       "runs-on": "ubuntu-latest",
@@ -92,7 +96,7 @@
         },
         {
           "name": "Every workflow is what its nix says",
-          "run": "for f in ci/*.nix; do\n  [ \"$f\" = ci/ios.nix ] && continue\n  [ \"$f\" = ci/xcode.nix ] && continue\n  nix eval --json --file \"$f\" | jq . | diff - \".github/workflows/$(basename \"$f\" .nix).yml\"\ndone\n"
+          "run": "for f in ci/*.nix; do\n  [ \"$f\" = ci/ios.nix ] && continue\n  [ \"$f\" = ci/xcode.nix ] && continue\n  [ \"$f\" = ci/newest.nix ] && continue\n  nix eval --json --file \"$f\" | jq . | diff - \".github/workflows/$(basename \"$f\" .nix).yml\"\ndone\n"
         }
       ]
     }
@@ -100,6 +104,10 @@
   "name": "ci",
   "on": {
     "pull_request": {},
-    "push": {}
+    "push": {
+      "branches": [
+        "main"
+      ]
+    }
   }
 }
