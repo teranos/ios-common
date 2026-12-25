@@ -35,3 +35,19 @@ Presentation is governed by: [AXIOMAS](../island/AXIOMAS.md)
 | 9 | Nothing beside the contract | What callers and phones said before the contract is no longer answered. | |
 | 10 | The island's own bounds | Past `due`, or past `closes` once answered, the island ends itself, told or not. | |
 | 11 | The Signum | "this will need to be a QNTX Signum, so very likely is that Agents would actually bbe using that more than the actual D cli, but the cli is still usefull for reference i would say" | teranos/QNTX#2149, merged |
+
+## 「[Fable 5.2] The plan」a2a2h
+
+"Agent to agent messages get their own contract in remote notification service."
+"Agent to agent messages use the same infrastructure for their live activity."
+
+"Can you see how each row would need to be proven with activity cli, so other pieces know what to build and how ?"
+
+| | PR | After it | Where it stands |
+|---|---|---|---|
+| 1 | The contract | a2a2h is in the contract. | #57, draft |
+| 2 | Start | `activity a2a2h start <B> <word> <a2ui>`: the phone alerts, and shows that this session wants to speak to B, and the a2ui. Run again, it comes up again. | |
+| 3 | Feed | `activity a2a2h feed <a2ui>`: what it shows changes at once. With a title it alerts. | |
+| 4 | Press, Answer | Any option shown can be pressed, and the activity stays. `activity a2a2h answer` prints every press. | |
+| 5 | End | `activity a2a2h end`: off the phone at once. | |
+| 6 | The island | "the cller decides what does go into those 4 buttons" An option is drawn with its text. An option that holds options opens them. | |
