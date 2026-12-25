@@ -21,10 +21,11 @@
 
   jobs.wall = {
     name = "The island lets no failure go";
-    runs-on = "macos-15";
+    runs-on = (import ./xcode.nix).image;
     timeout-minutes = 30;
     steps = [
       { uses = "actions/checkout@v5"; }
+      (import ./xcode.nix).step
       {
         name = "Build the wall";
         working-directory = "ci/island-wall";
@@ -42,7 +43,17 @@
           set -e
           cat refused.txt
           test "$status" -eq 1
-          tail -1 refused.txt | grep -q -F "1 files read, 13 refused"
+          tail -1 refused.txt | grep -q -F "1 files read, 17 refused"
+        '';
+      }
+      {
+        # "It want it to not budge not change , it will be rhia shape forever"
+        # 「[Fable 5.2] The one file that lays the island out (AXIOMAS.md), held to the character:」
+        # 「[Fable 5.2] a change to it fails here until this line is changed with it, in the open.」
+        name = "The axioma is the one agreed to";
+        run = ''
+          shasum -a 256 island/widget/Axioma.swift
+          echo "4e5c628e9c667fe7f296b853897c3817c34b8efc25450a5b2d4382b4f23268fa  island/widget/Axioma.swift" | shasum -a 256 -c -
         '';
       }
       {

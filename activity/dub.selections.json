@@ -1,0 +1,8 @@
+{
+	"fileVersion": 1,
+	"versions": {
+		"dq": {"version":"e7a119aebbdcebf111bc394301a483e995bdcb96","repository":"git+https://github.com/teranos/dq.git"},
+		"protobuf": "0.7.2",
+		"sacred-error": {"version":"9f80d5ce1a87efdf842b3dd80a6283da34f344d7","repository":"git+https://github.com/teranos/sacred-error.git"}
+	}
+}

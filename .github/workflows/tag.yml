@@ -1,0 +1,40 @@
+{
+  "concurrency": {
+    "cancel-in-progress": false,
+    "group": "tag"
+  },
+  "jobs": {
+    "tag": {
+      "name": "main is the next tag",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v5",
+          "with": {
+            "fetch-depth": 0
+          }
+        },
+        {
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "name": "Tag main",
+          "run": "set -euo pipefail\ngit config user.name \"github-actions[bot]\"\ngit config user.email \"41898282+github-actions[bot]@users.noreply.github.com\"\nlast=$(git tag --list 'v*' --sort=-v:refname | head -1)\n# 「[Opus 5.5] Every merge on main since the newest tag, oldest first: a run waiting behind another is」\n# 「[Opus 5.5] dropped by GitHub when a newer one arrives, so the run that does go tags what it skipped.」\nfor sha in $(git rev-list --reverse --first-parent \"$last..HEAD\"); do\n  if git tag --points-at \"$sha\" | grep -q '^v'; then\n    continue\n  fi\n  IFS=. read -r major minor patch <<< \"${last#v}\"\n  next=\"v$major.$minor.$((patch + 1))\"\n  # 「[Opus 5.5] The merged pull request's title; a merge commit's own message only names the branch.」\n  title=$(gh api \"repos/$GITHUB_REPOSITORY/commits/$sha/pulls\" --jq '.[0].title // empty' || true)\n  [ -n \"$title\" ] || title=$(git log -1 --format=%s \"$sha^2\" 2>/dev/null || true)\n  [ -n \"$title\" ] || title=$(git log -1 --format=%s \"$sha\")\n  git tag -a \"$next\" -m \"$next: $title\" \"$sha\"\n  git push origin \"$next\"\n  echo \"$next on $(git rev-parse --short \"$sha\"): $title\"\n  last=$next\ndone\n"
+        }
+      ],
+      "timeout-minutes": 5
+    }
+  },
+  "name": "Tag",
+  "on": {
+    "push": {
+      "branches": [
+        "main"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "write",
+    "pull-requests": "read"
+  }
+}

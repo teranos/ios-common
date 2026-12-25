@@ -1,5 +1,66 @@
 {
   "jobs": {
+    "activity": {
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v5"
+        },
+        {
+          "uses": "cachix/install-nix-action@v31"
+        },
+        {
+          "run": "nix develop -c sh -c 'dub test && dub build'",
+          "working-directory": "activity"
+        }
+      ]
+    },
+    "rns": {
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v5"
+        },
+        {
+          "uses": "actions/setup-go@v6",
+          "with": {
+            "go-version-file": "rns/go.mod"
+          }
+        },
+        {
+          "uses": "bufbuild/buf-action@v1",
+          "with": {
+            "format": true,
+            "lint": true,
+            "pr_comment": false,
+            "push": false,
+            "version": "1.76.0"
+          }
+        },
+        {
+          "run": "go generate ./...\ngit diff --exit-code -- .\ntest -z \"$(git status --porcelain -- .)\"\ngo vet ./...\n",
+          "working-directory": "rns"
+        }
+      ]
+    },
+    "service": {
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v5"
+        },
+        {
+          "uses": "actions/setup-go@v6",
+          "with": {
+            "go-version-file": "remote-notification-service/go.mod"
+          }
+        },
+        {
+          "run": "test -z \"$(gofmt -l .)\"\ngo vet ./...\ngo test ./...\n",
+          "working-directory": "remote-notification-service"
+        }
+      ]
+    },
     "sheet": {
       "runs-on": "macos-latest",
       "steps": [
@@ -31,7 +92,7 @@
         },
         {
           "name": "Every workflow is what its nix says",
-          "run": "for f in ci/*.nix; do\n  [ \"$f\" = ci/ios.nix ] && continue\n  nix eval --json --file \"$f\" | jq . | diff - \".github/workflows/$(basename \"$f\" .nix).yml\"\ndone\n"
+          "run": "for f in ci/*.nix; do\n  [ \"$f\" = ci/ios.nix ] && continue\n  [ \"$f\" = ci/xcode.nix ] && continue\n  nix eval --json --file \"$f\" | jq . | diff - \".github/workflows/$(basename \"$f\" .nix).yml\"\ndone\n"
         }
       ]
     }

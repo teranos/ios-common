@@ -27,3 +27,14 @@ struct APress {
     _ = kept
   }
 }
+
+// "They will all follow the axioma and cant do anything else"
+// 「[Fable 5.2] A view of its own outside Axioma.swift, laying something out: the struct, the stack, the text」
+// 「[Fable 5.2] and the padding are each refused.」
+struct ALayoutNeverAgreedTo: View {
+  var body: some View {
+    VStack {
+      Text("x").padding(4)
+    }
+  }
+}

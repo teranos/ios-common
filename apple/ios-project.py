@@ -71,8 +71,8 @@ ISLAND_TARGET = """  IslandWidget:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 {widget_info}
     dependencies:
-      - package: Sentry
       - package: SacredError
+        products: [SacredError, SacredErrorReport]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: {id}
@@ -84,15 +84,12 @@ ISLAND_TARGET = """  IslandWidget:
 """
 
 # 「[Opus 5.5] What the island's every failure is, and where it is sent (island/shared/Island.swift).」
-# 「[Opus 5.5] Pinned, as everything a build signs is: sacred-error by the commit that added」
-# 「[Opus 5.5] Swift and its CI, Sentry by a release.」
+# 「[Opus 5.5] Pinned, as everything a build signs is: sacred-error by the commit that owns」
+# 「[Opus 5.5] the sending. It pins Sentry itself.」
 ISLAND_PACKAGES = """packages:
-  Sentry:
-    url: https://github.com/getsentry/sentry-cocoa
-    exactVersion: 9.32.0
   SacredError:
     url: https://github.com/teranos/sacred-error
-    revision: f22fc765f6e2338c8617c3182ba87634648e6df0
+    revision: 08be9e1b413c497bdb452a1cc621e161dd14d9de
 """
 
 
@@ -192,6 +189,12 @@ def the_island(path, lines, island):
             raise SystemExit("apple.json's island names no " + key + " (island/README.md)")
     of_the_app = {"IslandNode": node, "IslandSentry": sentry, "IslandSession": island["session"],
                   "IslandAgent": island["agent"], "IslandRelease": island["release"]}
+    # 「[Opus 5.5] remote-notification-service's PhoneService (island/app/ServiceTokens.swift): all three, or none.」
+    service = {key: os.environ.get("ISLAND_SERVICE_" + key.upper(), "") for key in ("url", "secret", "phone")}
+    if any(service.values()):
+        if not all(service.values()) or not service["url"].startswith("https://"):
+            raise SystemExit("ISLAND_SERVICE_URL, _SECRET and _PHONE name the service's PhoneService together, over https")
+        of_the_app["RemoteNotificationService"] = service
     of_the_widget = {"IslandSentry": sentry, "IslandRelease": island["release"], "IslandMark": island["mark"],
                      "IslandName": island["name"], "IslandAccent": island["accent"]}
 
@@ -199,8 +202,8 @@ def the_island(path, lines, island):
     lines[embed + 1:embed + 1] = [
         "      - target: IslandWidget",
         "        embed: true",
-        "      - package: Sentry",
         "      - package: SacredError",
+        "        products: [SacredError, SacredErrorReport]",
     ]
     before = lines.index(SOURCES_BEFORE)
     lines[before:before] = ["      - path: " + where + "/app", "      - path: " + where + "/shared"]

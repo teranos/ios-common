@@ -16,6 +16,10 @@ import SacredError
 struct PressWaits: LiveActivityIntent {
   static var title: LocalizedStringResource = "Answer what waits"
   static var isDiscoverable: Bool = false
+  // "make face required"
+  // 「[Opus 5.5] On a locked phone the system asks for Face ID or the passcode before a press runs. Unsaid, it is」
+  // 「[Opus 5.5] alwaysAllowed: "including when the device is locked" (Apple, AppIntent.authenticationPolicy).」
+  static var authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
   @Parameter(title: "What waits")
   var activity: String
@@ -96,20 +100,29 @@ struct PressWaits: LiveActivityIntent {
     var asking = shown
     asking.asking = true
     asking.told = pressed.label + "…"
-    await stands.update(ActivityContent(state: asking, staleDate: nil))
+    // 「[Opus 5.5] What the island says over the node keeps the node's stale-date: nil here erased it.」
+    await stands.update(ActivityContent(state: asking, staleDate: stands.content.staleDate))
 
     do {
-      try await waitsNodeIsAsked(actionPath, action.foundation)
+      // "WY CANT THE SERVICE, THE LAMBDA OWN THIS"
+      // 「[Opus 5.5] What the service started is answered to the service, by the name it gave it; the rest to the node.」
+      if let named = stands.attributes.activity {
+        try await ServiceTokens.pressed(named, action.foundation)
+      } else {
+        try await waitsNodeIsAsked(actionPath, action.foundation)
+      }
       await waitsIsHeard("press-done \(pressed.label) of=\(stands.attributes.waits)")
-      // 「[Opus 5.5] Done: it says what became of it and leaves. What was put later leaves at once, for it is」
-      // 「[Opus 5.5] not over: the node starts it again before its new time. Anything else leaves in a minute,」
-      // 「[Opus 5.5] or stands as the node says next.」
+      // 「[Opus 5.5] Done: it leaves at once, or stands as the node says next.」
+      // "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
       // "WHEN DELAY CANT WE MAKE IT BE DISMISSED UNTIL ITS TIME TO SHOW AGAIN /"
+      // "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
       var done = asking
       done.told = pressed.says
-      await stands.end(
-        ActivityContent(state: done, staleDate: nil),
-        dismissalPolicy: pressed.mark == "later" ? .immediate : .after(Date().addingTimeInterval(60)))
+      let says = ActivityContent(state: done, staleDate: stands.content.staleDate)
+      switch pressed.leaves {
+      case .stands: await stands.update(says)
+      case .atOnce: await stands.end(says, dismissalPolicy: .immediate)
+      }
     } catch {
       // Not done: it says so. What the node said meanwhile stands; where it
       // 「[Fable 5.2, Opus 5.5] said nothing, the options are there to press again.」
@@ -131,6 +144,12 @@ func shows(_ failure: SacredError, on stands: Activity<WaitsAttributes>, over st
 {
   var failed = state
   failed.asking = nil
+  // 「[Opus 5.5] A tap opens this press's Error, not the one the node showed before it (errorURL prefers opens).」
+  failed.opens = nil
+  failed.shows = nil
+  // 「[Opus 5.5] Nor where the node's day opened, and not its rows: this Error is what stands now.」
+  failed.link = nil
+  failed.rows = nil
   failed.told = failure.title
   do {
     failed.failure = try JSONDecoder().decode(JSON.self, from: JSONEncoder().encode(failure))
@@ -138,7 +157,7 @@ func shows(_ failure: SacredError, on stands: Activity<WaitsAttributes>, over st
     // 「[Opus 5.5] Its title still stands; that it could not be kept whole is sent too.」
     Island.failed("a press's Error was not kept on the island", from: error, region: "press")
   }
-  await stands.update(ActivityContent(state: failed, staleDate: nil))
+  await stands.update(ActivityContent(state: failed, staleDate: stands.content.staleDate))
 }
 
 /// 「[Opus 5.5] A press's Error with nowhere to be drawn: sent when it was made, and why it is not drawn」

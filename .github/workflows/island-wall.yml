@@ -2,10 +2,14 @@
   "jobs": {
     "wall": {
       "name": "The island lets no failure go",
-      "runs-on": "macos-15",
+      "runs-on": "xcode-27",
       "steps": [
         {
           "uses": "actions/checkout@v5"
+        },
+        {
+          "name": "Xcode 27.2",
+          "run": "sudo xcode-select -s /Applications/Xcode_27.2.app\nxcodebuild -version\nxcrun --sdk iphoneos --show-sdk-version\n"
         },
         {
           "name": "Build the wall",
@@ -14,8 +18,12 @@
         },
         {
           "name": "The wall refuses every way it is to refuse",
-          "run": "set +e\n.build/release/island-wall refused > refused.txt\nstatus=$?\nset -e\ncat refused.txt\ntest \"$status\" -eq 1\ntail -1 refused.txt | grep -q -F \"1 files read, 13 refused\"\n",
+          "run": "set +e\n.build/release/island-wall refused > refused.txt\nstatus=$?\nset -e\ncat refused.txt\ntest \"$status\" -eq 1\ntail -1 refused.txt | grep -q -F \"1 files read, 17 refused\"\n",
           "working-directory": "ci/island-wall"
+        },
+        {
+          "name": "The axioma is the one agreed to",
+          "run": "shasum -a 256 island/widget/Axioma.swift\necho \"4e5c628e9c667fe7f296b853897c3817c34b8efc25450a5b2d4382b4f23268fa  island/widget/Axioma.swift\" | shasum -a 256 -c -\n"
         },
         {
           "name": "Read the island's Swift",

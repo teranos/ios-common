@@ -37,6 +37,31 @@ private let waits = """
     ]}}]
   """
 
+// "they are composite of the raw slot number specifications."
+final class AChoiceIsItsSlotsByNumber: XCTestCase {
+  private func choice(_ text: String) throws -> Result<Choice, NoSurface> {
+    Choice.of(try JSONDecoder().decode(JSON.self, from: Data(text.utf8)))
+  }
+
+  func testEachSlotIsReadUnderItsNumber() throws {
+    let said = try choice(#"{"2+3": "It is whole. Merge?", "4b+4c": {"+": 175, "-": 0}}"#).get()
+    XCTAssertEqual(said, Choice(twoThree: "It is whole. Merge?", plus: 175, minus: 0))
+  }
+
+  func testASlotNotSaidIsNamed() throws {
+    for (text, why) in [
+      (#"{"4b+4c": {"+": 1, "-": 1}}"#, "slots says no text in 2+3"),
+      (#"{"2+3": "", "4b+4c": {"+": 1, "-": 1}}"#, "slots says no text in 2+3"),
+      (#"{"2+3": "b"}"#, "slots says no + and - of a diff in 4b+4c"),
+      (#"{"2+3": "b", "4b+4c": {"+": 1.5, "-": 1}}"#, "slots says no + and - of a diff in 4b+4c"),
+      (#"{"2+3": "b", "4b+4c": {"+": 1, "-": -1}}"#, "slots says no + and - of a diff in 4b+4c"),
+    ] {
+      guard case .failure(let refused) = try choice(text) else { return XCTFail("\(text) was read as a Choice") }
+      XCTAssertEqual(refused.why, why)
+    }
+  }
+}
+
 final class ASurfaceIsReadAsItsMessagesSay: XCTestCase {
   func testWhatWaitsIsTheTitleTheLeadAndALineForEachAfter() throws {
     let surface = try Surface.of(messages(waits)).get()
@@ -49,6 +74,20 @@ final class ASurfaceIsReadAsItsMessagesSay: XCTestCase {
     XCTAssertEqual(shown.after, ["Hazel: deploy k"])
     XCTAssertEqual(shown.due, 1_795_000_000)
     XCTAssertEqual(shown.notDrawn, [])
+  }
+
+  // "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
+  func testAPressTheNodeSaysStandsLeavesTheActivityStanding() throws {
+    let released = try messages(
+      waits.replacingOccurrences(
+        of: #"{"label": "send now", "means": "yes"}"#,
+        with: #"{"label": "send now", "means": "yes", "steps": [{"says": "released to Alder", "settles": "stands"}]}"#))
+    let options = try XCTUnwrap(try Surface.of(released).get().shown.lead?.options)
+    XCTAssertEqual(options.map(\.label), ["send now", "delay", "cancel"])
+    XCTAssertEqual(options.map(\.leaves), [.stands, .atOnce, .atOnce])
+    XCTAssertEqual(options.first?.says, "released to Alder")
+    // "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
+    XCTAssertEqual(try Surface.of(messages(waits)).get().shown.lead?.options.first?.leaves, .atOnce)
   }
 
   func testWhatTheDataModelIsToldAfterIsWhatIsDrawn() throws {

@@ -1,0 +1,10 @@
+version: v2
+inputs:
+  - directory: ../proto
+plugins:
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: .
+    opt: module=github.com/teranos/ios-common/rns
+  - local: ["go", "tool", "protoc-gen-connect-go"]
+    out: .
+    opt: module=github.com/teranos/ios-common/rns

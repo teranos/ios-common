@@ -27,10 +27,8 @@
         python3 "$IOS_COMMON/export-island.py"
       '',
   env ? { },
-  # ITMS-90725: from April 2027 an upload is built with the iOS 27 SDK, which
-  # Xcode 27 carries. GitHub's xcode-27 image holds it (actions/runner-images
-  # images/macos/xcode-27-arm64-Readme.md).
-  xcode ? "27.2",
+  # 「[Opus 5.5] ci/xcode.nix」
+  xcode ? (import ./xcode.nix).version,
 }:
 let
   held = "steps.signing.outputs.held == 'true'";
@@ -48,7 +46,7 @@ let
   team.APPLE_DEVELOPMENT_TEAM = "\${{ secrets.APPLE_DEVELOPMENT_TEAM }}";
 in
 {
-  runs-on = "xcode-27";
+  runs-on = (import ./xcode.nix).image;
   defaults.run.working-directory = dir;
   inherit env;
   steps = [
@@ -137,10 +135,10 @@ in
     }
     # The release binary, not a six-minute compile of the CLI on every run.
     {
-      name = "Fetch tauri-cli 2.12.6";
+      name = "Fetch tauri-cli 2.13.0";
       "if" = held;
       run = ''
-        curl -sSL -o cargo-tauri.zip https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.12.6/cargo-tauri-aarch64-apple-darwin.zip
+        curl -sSL -o cargo-tauri.zip https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v2.13.0/cargo-tauri-aarch64-apple-darwin.zip
         mkdir -p "$HOME/.cargo/bin"
         unzip -o -q cargo-tauri.zip -d "$HOME/.cargo/bin"
         rm cargo-tauri.zip
@@ -168,6 +166,9 @@ in
               ISLAND = "\${{ runner.temp }}/ios-common/island";
               ISLAND_NODE = island.node;
               ISLAND_SENTRY_DSN = island.sentry;
+              ISLAND_SERVICE_URL = island.service.url or "";
+              ISLAND_SERVICE_SECRET = island.service.secret or "";
+              ISLAND_SERVICE_PHONE = island.service.phone or "";
             }
         );
       run = ''python3 "$IOS_COMMON/ios-project.py" gen/apple/project.yml'';

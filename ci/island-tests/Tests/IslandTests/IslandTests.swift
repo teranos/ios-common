@@ -131,3 +131,83 @@ final class APressIsDrawnAndHeld: XCTestCase {
         PressesInHand.give("activity-1")
     }
 }
+
+// "Don't we have room for a third one if you used space more efficiently? Thin line between each item."
+final class TheIslandShowsTheNodesErrorsUnderTheOneWorn: XCTestCase {
+    // 「[Opus 5.5] As QNTX sends it under Sentry's refusal (server/phones_island.go): the refusal worn, and the」
+    // 「[Opus 5.5] two errors whose turn it is, each whole, each read as the expanded island draws it.」
+    func testEachErrorTheNodeShowsIsReadWithItsOwnSeverity() throws {
+        let said = """
+            {"a2ui": [],
+             "failure": {"severity": "panic", "title": "Sentry refuses this node's errors", "why": "error_usage_exceeded for the organization"},
+             "opens": {"severity": "warn", "title": "the Node Agent is not in a turn in Claude Code, so there is no stream to tail", "why": ""},
+             "shows": [
+               {"severity": "warn", "title": "the Node Agent is not in a turn in Claude Code, so there is no stream to tail", "why": ""},
+               {"severity": "error", "title": "laye answered 503 Service Unavailable", "why": "GET /am/statusline"}]}
+            """
+        let state = try JSONDecoder().decode(WaitsAttributes.ContentState.self, from: Data(said.utf8))
+        XCTAssertEqual(keptOf(state.failure)?.severity, "panic")
+        let shown = (state.shows ?? []).compactMap(keptOf)
+        XCTAssertEqual(shown.map(\.severity), ["warn", "error"])
+        XCTAssertEqual(shown.map(\.why), ["", "GET /am/statusline"])
+        XCTAssertEqual(shown.first?.title, keptOf(state.opens)?.title, "the first is the one a tap on the lock screen opens")
+
+        // 「[Opus 5.5] A node that says none: the island draws what stands, as before.」
+        let none = try JSONDecoder().decode(WaitsAttributes.ContentState.self, from: Data(#"{"a2ui": []}"#.utf8))
+        XCTAssertNil(none.shows)
+    }
+}
+
+// "One row per violating project and a link to the App and an element for it in Web"
+final class TheIslandDrawsAFullDayAsRowsAndALink: XCTestCase {
+    // 「[Opus 5.5] As QNTX sends a full Sentry day (server/phones_sentry.go): the Error worn, a row per project,」
+    // 「[Opus 5.5] and the element a tap opens, under the app's scheme.」
+    func testEachFullProjectIsARowAndATapOpensTheElement() throws {
+        let said = """
+            {"a2ui": [],
+             "failure": {"severity": "panic", "title": "Sentry's day is full for qntx-app, qntx-go", "why": ""},
+             "rows": ["qntx-app took 173 of 100 (counted by sentry)", "qntx-go took 140 of 110 (counted by node)"],
+             "link": "sentry-day"}
+            """
+        let state = try JSONDecoder().decode(WaitsAttributes.ContentState.self, from: Data(said.utf8))
+        XCTAssertEqual(state.rows, ["qntx-app took 173 of 100 (counted by sentry)", "qntx-go took 140 of 110 (counted by node)"])
+        XCTAssertEqual(state.linked("qntx")?.absoluteString, "qntx://sentry-day")
+
+        // 「[Opus 5.5] A node that names no place: a tap opens the Error, as before.」
+        let none = try JSONDecoder().decode(WaitsAttributes.ContentState.self, from: Data(#"{"a2ui": []}"#.utf8))
+        XCTAssertNil(none.rows)
+        XCTAssertNil(none.linked("qntx"))
+    }
+    // "But why am I not being shown which project went over budget?"
+    // "And are those errors on the rows errors that belong to the quota breaking project?"
+    // 「[Opus 5.5] As QNTX sends the month's shade (server/phones_sentry.go): a row per source it holds back, the」
+    // 「[Opus 5.5] errors it holds back under them, each read as drawn, and the element a tap opens.」
+    func testTheShadeIsARowPerSourceItHoldsBackAndItsErrors() throws {
+        let said = """
+            {"a2ui": [],
+             "failure": {"severity": "error", "title": "Sentry is sent only this node's own errors", "why": "253 of 2000 errors sent to Sentry this month"},
+             "rows": ["qntx-web: 63 different errors held back today", "laye: 2 different errors held back today"],
+             "shows": [{"severity": "error", "title": "[Canvas] Result element missing content", "why": "", "source": "qntx-web"}],
+             "link": "sentry-day"}
+            """
+        let state = try JSONDecoder().decode(WaitsAttributes.ContentState.self, from: Data(said.utf8))
+        XCTAssertEqual(state.rows, ["qntx-web: 63 different errors held back today", "laye: 2 different errors held back today"])
+        XCTAssertEqual((state.shows ?? []).compactMap(keptOf).map(\.title), ["[Canvas] Result element missing content"])
+        XCTAssertEqual(state.linked("qntx")?.absoluteString, "qntx://sentry-day")
+    }
+}
+
+// "and the island shows it when its in the smallest state."
+final class TheStartsWordIsTheIslands: XCTestCase {
+  // 「[Opus 5.5] The attributes as remote-notification-service starts an activity (remote-notification-service/start.go).」
+  func testTheWordIsReadAsTheStartGaveIt() throws {
+    let started = #"{"waits": "activity/ANTELOPE", "kind": "activity", "title": "", "word": "proof", "activity": "did:key:z/ANTELOPE#0"}"#
+    let attributes = try JSONDecoder().decode(WaitsAttributes.self, from: Data(started.utf8))
+    XCTAssertEqual(attributes.word, "proof")
+    XCTAssertEqual(attributes.activity, "did:key:z/ANTELOPE#0")
+
+    // 「[Opus 5.5] What the node starts carries no word.」
+    let node = try JSONDecoder().decode(WaitsAttributes.self, from: Data(#"{"waits": "collected/a", "kind": "collected", "title": ""}"#.utf8))
+    XCTAssertNil(node.word)
+  }
+}

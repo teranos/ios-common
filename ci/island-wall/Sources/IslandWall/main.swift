@@ -27,6 +27,33 @@ final class Wall: SyntaxVisitor {
         super.init(viewMode: .sourceAccurate)
     }
 
+    // "Every pixel is at least member of one of the slots."
+    // "They will all follow the axioma and cant do anything else"
+    // 「[Fable 5.2] The island is laid out in one file, Axioma.swift, which the wall's workflow holds the」
+    // 「[Fable 5.2] SHA-256 of. Everywhere else in the island, what would lay anything out is refused: a view,」
+    // 「[Fable 5.2] a shape or a widget of its own, and a call that makes or places one. The rest of the island」
+    // 「[Fable 5.2] says what the slots hold (AXIOMAS.md) and nothing of where.」
+    static let axioma = "Axioma.swift"
+    static let laidOut: Set<String> = [
+        "VStack", "HStack", "ZStack", "LazyVStack", "LazyHStack", "Grid", "Spacer", "GeometryReader", "ViewThatFits",
+        "Group", "ForEach", "ScrollView", "Text", "Image", "Label", "Button", "Link", "Divider", "Rectangle",
+        "RoundedRectangle", "Circle", "Capsule", "Path", "ActivityConfiguration", "DynamicIsland",
+        "DynamicIslandExpandedRegion",
+    ]
+    static let placed: Set<String> = [
+        "frame", "padding", "font", "overlay", "background", "offset", "position", "fixedSize", "lineLimit",
+        "minimumScaleFactor", "contentMargins", "layoutPriority", "widgetURL", "buttonStyle",
+    ]
+    static let drawn: Set<String> = ["View", "Shape", "Widget", "ViewModifier"]
+    var isAxioma: Bool { (file as NSString).lastPathComponent == Wall.axioma }
+
+    override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
+        if !isAxioma, let kind = node.inheritanceClause?.inheritedTypes.first(where: { Wall.drawn.contains($0.type.trimmedDescription) }) {
+            refuse(node, "\(node.name.text) is a \(kind.type.trimmedDescription) outside \(Wall.axioma): the island is laid out there and nowhere else (AXIOMAS.md)")
+        }
+        return .visitChildren
+    }
+
     private func refuse(_ node: some SyntaxProtocol, _ what: String) {
         found.append(Found(file: file, line: node.startLocation(converter: converter).line, what: what))
     }
@@ -90,6 +117,14 @@ final class Wall: SyntaxVisitor {
 
     // What is printed reaches no one: a phone has no console.
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        if !isAxioma {
+            if let made = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text, Wall.laidOut.contains(made) {
+                refuse(node, "\(made) outside \(Wall.axioma): the island is laid out there and nowhere else (AXIOMAS.md)")
+            }
+            if let put = node.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text, Wall.placed.contains(put) {
+                refuse(node, ".\(put) outside \(Wall.axioma): the island is laid out there and nowhere else (AXIOMAS.md)")
+            }
+        }
         if let called = node.calledExpression.as(DeclReferenceExprSyntax.self) {
             switch called.baseName.text {
             case "NSLog", "print", "debugPrint", "dump":

@@ -1,0 +1,6 @@
+version: v2
+inputs:
+  - directory: ../proto
+plugins:
+  - local: ["dub", "run", "--quiet", "protobuf:protoc-gen-d@0.7.2"]
+    out: source
