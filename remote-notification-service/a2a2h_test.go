@@ -321,6 +321,76 @@ func TestItStaysUntilEndPastTheHoursOfEveryOther(t *testing.T) {
 	}
 }
 
+func feedsOf(t *testing.T, name, says, title string) *rnsv1.A2A2HServiceFeedRequest {
+	t.Helper()
+	return &rnsv1.A2A2HServiceFeedRequest{Activity: name, A2Ui: wantsToSpeak(t, name, "Tulip", says).GetA2Ui(), Title: title}
+}
+
+func TestAFeedChangesWhatIsShownAtOnceAndAlertsOnlyWithATitle(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, _, caller := speaking(t, s, clock)
+	started, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	phoneSays(t, s, started.GetStart(), "its-own")
+	began := clock.t
+	for _, title := range []string{"", "Rose has more to say"} {
+		if _, err := calls.Feed(context.Background(), feedsOf(t, "Rose", "one and two", title)); err != nil {
+			t.Fatalf("it was refused: %v", err)
+		}
+		last := a.told[len(a.told)-1]
+		if last.Event != eventUpdate || last.Token != "its-own" || last.Title != title || string(last.State) != `{"a2ui":[{"says":"one and two"}],"head":["Rose","to Tulip"]}` {
+			t.Fatalf("Apple was told %+v, to display %s", last, last.State)
+		}
+	}
+	if !clock.t.Equal(began) {
+		t.Fatalf("it waited %s", clock.t.Sub(began))
+	}
+	if kept := k[a2a2hID(caller, "Rose")]; kept.Sending != "" || kept.Queued != "" || string(kept.State) != string(a.told[2].State) {
+		t.Fatalf("kept %+v", kept)
+	}
+}
+
+func TestAFeedPastTheHoursOfEveryOtherIsShown(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, _ := serviceAt(clock)
+	calls, _, _ := speaking(t, s, clock)
+	started, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	phoneSays(t, s, started.GetStart(), "its-own")
+	clock.t = clock.t.Add(6 * time.Hour)
+	if _, err := calls.Feed(context.Background(), feedsOf(t, "Rose", "two", "")); err != nil {
+		t.Fatalf("it was refused: %v", err)
+	}
+}
+
+func TestAFeedOfWhatIsNotOnThePhoneSaysWhy(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, _, caller := speaking(t, s, clock)
+	_, err := calls.Feed(context.Background(), feedsOf(t, "Rose", "two", ""))
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_NEVER_STARTED)
+	started, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	phoneSays(t, s, started.GetStart(), "its-own")
+	_, err = calls.Feed(context.Background(), &rnsv1.A2A2HServiceFeedRequest{Activity: "Rose", A2Ui: feedsOf(t, "Rose", "two", "").GetA2Ui(), Body: "alone"})
+	refusedWith(t, err, connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID)
+	a.no = &refused{Status: 410, Reason: "Unregistered", Gone: true}
+	_, err = calls.Feed(context.Background(), feedsOf(t, "Rose", "two", ""))
+	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
+	if !k[a2a2hID(caller, "Rose")].Ended {
+		t.Fatal("it is on no phone, and is kept as going")
+	}
+	_, err = calls.Feed(context.Background(), feedsOf(t, "Rose", "two", ""))
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_ENDED)
+}
+
 func TestAnEndOfWhatIsNotOnThePhoneSaysWhy(t *testing.T) {
 	clock := &at{time.Unix(1_800_000_000, 0)}
 	s, k, a := serviceAt(clock)

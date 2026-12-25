@@ -68,7 +68,7 @@ int run(string[] args)
 
 int usage()
 {
-    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end | activity a2a2h start <B> <a2ui> | activity a2a2h end");
+    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end | activity a2a2h start <B> <a2ui> | activity a2a2h feed <a2ui> [<title>] | activity a2a2h end");
     return 2;
 }
 
@@ -77,9 +77,11 @@ int a2a2h(string name, string[] args)
 {
     if (args.length == 3 && args[0] == "start")
         return speak(name, args[1], args[2]);
+    if ((args.length == 2 || args.length == 3) && args[0] == "feed")
+        return says(name, args[1], args.length == 3 ? args[2] : "");
     if (args.length == 1 && args[0] == "end")
         return unspoken(name);
-    refused("a2a2h", "nothing was done", "activity a2a2h start <B> <a2ui> | activity a2a2h end");
+    refused("a2a2h", "nothing was done", "activity a2a2h start <B> <a2ui> | activity a2a2h feed <a2ui> [<title>] | activity a2a2h end");
     return 2;
 }
 
@@ -122,6 +124,28 @@ int speak(string name, string to, string typed)
         return refused("a2a2h start", "nothing was started", why);
     A2A2HServiceStartResponse said;
     if (const failed = call("Start", speaking(name, to, a2ui, environment.get("ACTIVITY_PHONE", phoneDefault)), said, a2a2hService))
+        return failed;
+    writeln(said.toJSONValue.toString);
+    return 0;
+}
+
+A2A2HServiceFeedRequest saying(string name, Struct[] a2ui, string title)
+{
+    auto asked = new A2A2HServiceFeedRequest;
+    asked.activity = name;
+    asked.a2ui = a2ui;
+    asked.title = title;
+    return asked;
+}
+
+int says(string name, string typed, string title)
+{
+    Struct[] a2ui;
+    string why;
+    if (!messages(typed, a2ui, why))
+        return refused("a2a2h feed", "nothing was fed", why);
+    A2A2HServiceFeedResponse said;
+    if (const failed = call("Feed", saying(name, a2ui, title), said, a2a2hService))
         return failed;
     writeln(said.toJSONValue.toString);
     return 0;
@@ -743,6 +767,10 @@ unittest
     auto back = bytes.fromProtobuf!A2A2HServiceStartRequest;
     assert(back.activity == "Rose" && back.to == "Tulip" && back.word.length == 0 && back.phone == "phone");
     assert(back.title == "Rose wants to speak to Tulip" && back.a2ui[1].toJSONValue["says"].str == "two");
+    auto fed = saying("Rose", a2ui, "Rose has more to say");
+    auto fedBytes = fed.toProtobuf.array;
+    auto fedBack = fedBytes.fromProtobuf!A2A2HServiceFeedRequest;
+    assert(fedBack.activity == "Rose" && fedBack.title == "Rose has more to say" && fedBack.a2ui.length == 2);
     foreach (wrong; ["one", `"one"`, `[1]`])
     {
         a2ui = null;

@@ -157,24 +157,37 @@ func (s *service) Feed(ctx context.Context, said *rnsv1.FeedRequest) (*rnsv1.Fee
 	if kept.Asked != "" && kept.Answered == "" {
 		return nil, refusal(connect.CodeFailedPrecondition, origin.Make(not(surface, title, rnsv1.Reason_REASON_ASKING, "%s asks %q, which has no answer yet", name, kept.Asked)))
 	}
-	start := kept.Start
+	stands := func(a *activity, now time.Time) *why { return s.standing(name, id, "", a, now) }
+	took, displayed, no := s.feeds(ctx, name, id, kept.Start, fed, t, s.rules.FeedEvery, stands)
+	if no != nil {
+		if displayed {
+			title = name + " was fed, and not kept so"
+		}
+		return nil, refusal(no.code, origin.Make(not(surface, title, no.reason, "%s", no.why)))
+	}
+	return &rnsv1.FeedResponse{At: timestamppb.New(took)}, nil
+}
+
+// 「[Opus 5.6] feeds puts t on the phone in its turn, every after what was displayed before it: when Apple took it.」
+// 「[Opus 5.6] displayed is that Apple took it, though it was not kept so.」
+func (s *service) feeds(ctx context.Context, name, id, start, fed string, t told, every time.Duration, stands func(*activity, time.Time) *why) (took time.Time, displayed bool, no *why) {
 	ticket, err := newTicket()
 	if err != nil {
-		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "the feed was given no ticket: %v", err)))
+		return took, false, because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the feed was given no ticket: %v", err)
 	}
 	switch queued, err := s.store.queue(ctx, id, start, ticket); {
 	case err != nil:
-		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "the feed was not queued: %v", err)))
+		return took, false, because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the feed was not queued: %v", err)
 	case !queued:
-		return nil, refusal(connect.CodeNotFound, origin.Make(not(surface, title, rnsv1.Reason_REASON_STARTED_ANEW, "%s was ended or started anew as the feed was queued", name)))
+		return took, false, because(connect.CodeNotFound, rnsv1.Reason_REASON_STARTED_ANEW, "%s was ended or started anew as the feed was queued", name)
 	}
-	taken, no := s.turn(ctx, name, id, start, ticket)
+	taken, no := s.turn(ctx, name, id, start, ticket, every, stands)
 	if no != nil {
 		// 「[Opus 5.5] What will never be displayed leaves the queue, so it is never taken after.」
 		if err := s.store.unqueue(context.WithoutCancel(ctx), id, ticket); err != nil {
 			no.why += ", and it was not taken out of the queue: " + err.Error()
 		}
-		return nil, refusal(no.code, origin.Make(not(surface, title, no.reason, "%s", no.why)))
+		return took, false, no
 	}
 	now := s.now()
 	t.Token = taken.Token
@@ -183,7 +196,7 @@ func (s *service) Feed(ctx context.Context, said *rnsv1.FeedRequest) (*rnsv1.Fee
 		if err := s.store.unput(context.WithoutCancel(ctx), id, ticket); err != nil {
 			why += ", and it was not taken off its way: " + err.Error()
 		}
-		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "%s", why)))
+		return took, false, because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "%s", why)
 	}
 	if _, err := s.apple.send(ctx, t); err != nil {
 		var no *refused
@@ -198,7 +211,7 @@ func (s *service) Feed(ctx context.Context, said *rnsv1.FeedRequest) (*rnsv1.Fee
 			back += ", and it was not taken off its way: " + err.Error()
 		}
 		if no == nil {
-			return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_AGAIN, "%v%s", err, back)))
+			return took, false, because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "%v%s", err, back)
 		}
 		// 「[Opus 5.5] A token Apple says is gone is on no phone: the activity is over, with what it displayed. Only」
 		// 「[Opus 5.5] while that is its token still: one the phone said since is not the one gone.」
@@ -207,27 +220,27 @@ func (s *service) Feed(ctx context.Context, said *rnsv1.FeedRequest) (*rnsv1.Fee
 				back += ", and it was not kept as over: " + err.Error()
 			}
 		}
-		return nil, refusal(connect.CodeUnavailable, origin.Make(not(surface, title, rnsv1.Reason_REASON_APPLE_REFUSED, "%v%s", no, back)))
+		return took, false, because(connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED, "%v%s", no, back)
 	}
 	// 「[Fable 5.2] When Apple took it. The next 6 seconds count from here.」
-	took := s.now()
-	written, err := s.store.fed(context.WithoutCancel(ctx), id, start, ticket, fed, state, took.UnixMilli())
+	took = s.now()
+	written, err := s.store.fed(context.WithoutCancel(ctx), id, start, ticket, fed, t.State, took.UnixMilli())
 	switch {
 	case err != nil:
-		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, name+" was fed, and not kept so", rnsv1.Reason_REASON_FAILED, "Apple took the feed, and it was not kept: %v", err)))
+		return took, true, because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "Apple took the feed, and it was not kept: %v", err)
 	case !written:
 		// 「[Opus 5.5] Ended while it was on its way, after an End stopped waiting for it: Apple took it, and the end」
 		// 「[Opus 5.5] is what stands.」
 		if err := s.store.unput(context.WithoutCancel(ctx), id, ticket); err != nil {
-			return nil, refusal(connect.CodeInternal, origin.Make(not(surface, name+" was fed, and not kept so", rnsv1.Reason_REASON_FAILED, "Apple took the feed, %s was ended or started anew meanwhile, and it was not taken off its way: %v", name, err)))
+			return took, true, because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "Apple took the feed, %s was ended or started anew meanwhile, and it was not taken off its way: %v", name, err)
 		}
 	}
-	return &rnsv1.FeedResponse{At: timestamppb.New(took)}, nil
+	return took, true, nil
 }
 
 // 「[Opus 5.5] turn holds the feed queued as ticket until it is its turn, and takes it on its way to Apple: the」
 // 「[Opus 5.5] activity as taken, or why it will never be displayed.」
-func (s *service) turn(ctx context.Context, name, id, start, ticket string) (*activity, *why) {
+func (s *service) turn(ctx context.Context, name, id, start, ticket string, every time.Duration, stands func(*activity, time.Time) *why) (*activity, *why) {
 	for {
 		a, err := s.store.current(ctx, id)
 		now := s.now()
@@ -237,7 +250,7 @@ func (s *service) turn(ctx context.Context, name, id, start, ticket string) (*ac
 		case a != nil && a.Start != start:
 			return nil, because(connect.CodeNotFound, rnsv1.Reason_REASON_STARTED_ANEW, "%s was started anew while the feed waited", name)
 		}
-		no := s.standing(name, id, "", a, now)
+		no := stands(a, now)
 		token := tokenSoon(no, a)
 		if no != nil && !token {
 			return nil, no
@@ -252,9 +265,9 @@ func (s *service) turn(ctx context.Context, name, id, start, ticket string) (*ac
 		}
 		pause := looks
 		onItsWay := a.Sending != "" && a.SendingAt > now.Add(-onItsWayAtMost).UnixMilli()
-		due := time.UnixMilli(max(a.Put, a.Started*1000)).Add(s.rules.FeedEvery)
+		due := time.UnixMilli(max(a.Put, a.Started*1000)).Add(every)
 		if !token && !onItsWay && !now.Before(due) {
-			latest := now.Add(-s.rules.FeedEvery).UnixMilli()
+			latest := now.Add(-every).UnixMilli()
 			taken, err := s.store.reserve(ctx, id, start, ticket, latest, now.Add(-onItsWayAtMost).UnixMilli(), now.UnixMilli())
 			switch {
 			case err != nil:

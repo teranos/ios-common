@@ -243,6 +243,75 @@ func (s *service) offThePhone(ctx context.Context, id string, a *activity) (took
 	return took, false, nil
 }
 
+func stands(name string, a *activity, now time.Time) *why {
+	switch {
+	case a != nil && a.Ended:
+		return because(connect.CodeNotFound, rnsv1.Reason_REASON_ENDED, "%s was ended", name)
+	case !isGoing(a, now):
+		return because(connect.CodeNotFound, rnsv1.Reason_REASON_NEVER_STARTED, "%s was never started here", name)
+	case a.Token == "":
+		return because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "%s's phone has not said the activity's own token yet", name)
+	}
+	return nil
+}
+
+func (c a2a2hCalls) Feed(ctx context.Context, said *rnsv1.A2A2HServiceFeedRequest) (*rnsv1.A2A2HServiceFeedResponse, error) {
+	const surface = rnsv1connect.A2A2HServiceFeedProcedure
+	s := c.s
+	caller, _ := ctx.Value(callerKey{}).(string)
+	name := said.GetActivity()
+	title := name + " was not fed"
+	refuses := func(no *why) error {
+		return refusal(no.code, origin.Make(not(surface, title, no.reason, "%s", no.why)))
+	}
+	invalid := func(why string) error {
+		return refuses(because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "%s", why))
+	}
+	switch {
+	case caller == "":
+		return nil, refuses(because(connect.CodeUnauthenticated, rnsv1.Reason_REASON_UNKNOWN, "a caller is known by its signature, and this call came with none checked"))
+	case name == "":
+		return nil, invalid("an activity is named for the agent that wants to speak, and this names none")
+	case len(said.GetA2Ui()) == 0:
+		return nil, invalid("a feed says what it displays, and this has no a2ui")
+	case said.GetTitle() == "" && said.GetBody() != "":
+		return nil, invalid("a feed alerts with a title, and this has a body alone")
+	}
+	id := a2a2hID(caller, name)
+	kept, err := s.store.current(ctx, id)
+	if err != nil {
+		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the activity was not read: %v", err))
+	}
+	if no := stands(name, kept, s.now()); no != nil && !tokenSoon(no, kept) {
+		return nil, refuses(no)
+	}
+	// 「[Opus 5.6] Who wants to speak to whom stays as the start said it.」
+	var before struct {
+		Head []string `json:"head"`
+	}
+	if err := json.Unmarshal(kept.State, &before); err != nil {
+		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "what it displays was not read: %v", err))
+	}
+	state, err := headed(before.Head, said.GetA2Ui())
+	if err != nil {
+		return nil, invalid("its a2ui did not marshal: " + err.Error())
+	}
+	t := told{Event: eventUpdate, State: state, Title: said.GetTitle(), Body: said.GetBody(), Priority: 10}
+	if body, err := t.body(s.now().Unix()); err != nil {
+		return nil, invalid("what Apple is to be told did not marshal: " + err.Error())
+	} else if len(body) > atMost {
+		return nil, refuses(because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "what Apple is to be told is %d bytes, and it takes %d at most", len(body), atMost))
+	}
+	took, displayed, no := s.feeds(ctx, name, id, kept.Start, "", t, 0, func(a *activity, now time.Time) *why { return stands(name, a, now) })
+	if no != nil {
+		if displayed {
+			title = name + " was fed, and not kept so"
+		}
+		return nil, refuses(no)
+	}
+	return &rnsv1.A2A2HServiceFeedResponse{At: timestamppb.New(took)}, nil
+}
+
 func (c a2a2hCalls) End(ctx context.Context, said *rnsv1.A2A2HServiceEndRequest) (*rnsv1.A2A2HServiceEndResponse, error) {
 	const surface = rnsv1connect.A2A2HServiceEndProcedure
 	s := c.s
@@ -262,12 +331,8 @@ func (c a2a2hCalls) End(ctx context.Context, said *rnsv1.A2A2HServiceEndRequest)
 	switch {
 	case no != nil:
 		return nil, refuses(no)
-	case a != nil && a.Ended:
-		return nil, refuses(because(connect.CodeNotFound, rnsv1.Reason_REASON_ENDED, "%s was ended", name))
-	case !isGoing(a, s.now()):
-		return nil, refuses(because(connect.CodeNotFound, rnsv1.Reason_REASON_NEVER_STARTED, "%s was never started here", name))
-	case a.Token == "":
-		return nil, refuses(because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "%s's phone has not said the activity's own token yet", name))
+	case stands(name, a, s.now()) != nil:
+		return nil, refuses(stands(name, a, s.now()))
 	}
 	took, _, no := s.offThePhone(ctx, id, a)
 	if no != nil {
