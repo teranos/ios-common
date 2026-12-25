@@ -19,6 +19,8 @@
     workflow_dispatch = null;
   };
 
+  concurrency = import ./newest.nix;
+
   jobs.draw = {
     name = "The island draws what waits, in the iPhone Simulator";
     runs-on = (import ./xcode.nix).image;

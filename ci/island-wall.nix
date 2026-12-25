@@ -19,6 +19,8 @@
     workflow_dispatch = null;
   };
 
+  concurrency = import ./newest.nix;
+
   jobs.wall = {
     name = "The island lets no failure go";
     runs-on = (import ./xcode.nix).image;

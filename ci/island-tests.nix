@@ -21,6 +21,8 @@
     workflow_dispatch = null;
   };
 
+  concurrency = import ./newest.nix;
+
   jobs.tests = {
     name = "The island, tested in the iPhone Simulator";
     runs-on = (import ./xcode.nix).image;

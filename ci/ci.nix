@@ -6,6 +6,7 @@
     push = { };
     pull_request = { };
   };
+  concurrency = import ./newest.nix;
   jobs = {
     # The sheet builds for a phone with every warning denied, the scripts
     # parse, the template evaluates, and every workflow is what its nix says.
@@ -47,6 +48,7 @@
             for f in ci/*.nix; do
               [ "$f" = ci/ios.nix ] && continue
               [ "$f" = ci/xcode.nix ] && continue
+              [ "$f" = ci/newest.nix ] && continue
               nix eval --json --file "$f" | jq . | diff - ".github/workflows/$(basename "$f" .nix).yml"
             done
           '';
