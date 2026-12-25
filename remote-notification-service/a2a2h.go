@@ -243,6 +243,9 @@ func (s *service) offThePhone(ctx context.Context, id string, a *activity) (took
 	return took, false, nil
 }
 
+// 「[Opus 5.6] Apple is told the time of a feed in whole seconds: two of the same second are not in order.」
+const betweenFeeds = time.Second
+
 func stands(name string, a *activity, now time.Time) *why {
 	switch {
 	case a != nil && a.Ended:
@@ -302,7 +305,7 @@ func (c a2a2hCalls) Feed(ctx context.Context, said *rnsv1.A2A2HServiceFeedReques
 	} else if len(body) > atMost {
 		return nil, refuses(because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "what Apple is to be told is %d bytes, and it takes %d at most", len(body), atMost))
 	}
-	took, displayed, no := s.feeds(ctx, name, id, kept.Start, "", t, 0, func(a *activity, now time.Time) *why { return stands(name, a, now) })
+	took, displayed, no := s.feeds(ctx, name, id, kept.Start, "", t, betweenFeeds, func(a *activity, now time.Time) *why { return stands(name, a, now) })
 	if no != nil {
 		if displayed {
 			title = name + " was fed, and not kept so"

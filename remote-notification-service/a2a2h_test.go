@@ -345,11 +345,34 @@ func TestAFeedChangesWhatIsShownAtOnceAndAlertsOnlyWithATitle(t *testing.T) {
 			t.Fatalf("Apple was told %+v, to display %s", last, last.State)
 		}
 	}
-	if !clock.t.Equal(began) {
-		t.Fatalf("it waited %s", clock.t.Sub(began))
+	if waited := clock.t.Sub(began); waited > 2*betweenFeeds {
+		t.Fatalf("it waited %s", waited)
 	}
 	if kept := k[a2a2hID(caller, "Rose")]; kept.Sending != "" || kept.Queued != "" || string(kept.State) != string(a.told[2].State) {
 		t.Fatalf("kept %+v", kept)
+	}
+}
+
+func TestTwoFeedsAreNeverOfTheSameSecondToApple(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0).Add(900 * time.Millisecond)}
+	s, _, _ := serviceAt(clock)
+	calls, _, _ := speaking(t, s, clock)
+	started, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	phoneSays(t, s, started.GetStart(), "its-own")
+	last := clock.t.Unix()
+	for _, says := range []string{"two", "three", "four"} {
+		fed, err := calls.Feed(context.Background(), feedsOf(t, "Rose", says, ""))
+		if err != nil {
+			t.Fatalf("it was refused: %v", err)
+		}
+		if at := fed.GetAt().AsTime().Unix(); at <= last {
+			t.Fatalf("%q went to Apple in second %d, and the one before it in %d", says, at, last)
+		} else {
+			last = at
+		}
 	}
 }
 
