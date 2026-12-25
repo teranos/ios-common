@@ -4,6 +4,8 @@ What waits on a person, on the island, the lock screen and the Mac's menu
 bar, for any app that takes it in. The story is QNTX's node's:
 [ADR-060](https://github.com/teranos/QNTX/blob/main/docs/adr/ADR-060-What-Waits-On-A-Person-Is-A-Live-Activity.md).
 
+[AXIOMAS](AXIOMAS.md)
+
 "i really like having the island be available to both the existing QNTX App and laye now as well,"
 
 ## Three folders, two targets
