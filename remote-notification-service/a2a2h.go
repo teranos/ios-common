@@ -1,0 +1,252 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	rnsv1 "github.com/teranos/ios-common/rns/v1"
+	"github.com/teranos/ios-common/rns/v1/rnsv1connect"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// "Agent to agent messages get their own contract in remote notification service."
+// "Agent to agent messages use the same infrastructure for their live activity."
+
+type a2a2hCalls struct {
+	rnsv1connect.UnimplementedA2A2HServiceHandler
+	s *service
+}
+
+// 「[Opus 5.6] Kept apart from ActivityService's: one agent may have one of each going under its name.」
+const a2a2hKept = "a2a2h:"
+
+func a2a2hID(caller, name string) string { return a2a2hKept + caller + "/" + name }
+
+func isGoing(a *activity, now time.Time) bool {
+	return a != nil && !a.Ended && (a.Sent || a.Started > now.Add(-untold).Unix())
+}
+
+func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequest) (*rnsv1.A2A2HServiceStartResponse, error) {
+	const surface = rnsv1connect.A2A2HServiceStartProcedure
+	s := c.s
+	caller, _ := ctx.Value(callerKey{}).(string)
+	name, to, phone, word := said.GetActivity(), said.GetTo(), said.GetPhone(), said.GetWord()
+	title := name + " to " + to + " was not started"
+	refuses := func(no *why) error {
+		return refusal(no.code, origin.Make(not(surface, title, no.reason, "%s", no.why)))
+	}
+	invalid := func(why string) error {
+		return refuses(because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "%s", why))
+	}
+	switch {
+	case caller == "":
+		return nil, refuses(because(connect.CodeUnauthenticated, rnsv1.Reason_REASON_UNKNOWN, "a caller is known by its signature, and this call came with none checked"))
+	case name == "":
+		return nil, invalid("an activity is named for the agent that wants to speak, and this names none")
+	case to == "":
+		return nil, invalid("an agent wants to speak to another, and this names none")
+	case phone == "":
+		return nil, invalid("a Live Activity starts on a phone, and this names none")
+	case said.GetTitle() == "":
+		return nil, invalid("a start alerts the person, and this has no title to alert with")
+	case len(said.GetA2Ui()) == 0:
+		return nil, invalid("a start displays something, and this has no a2ui")
+	}
+	if word != "" {
+		if no := oneWord(word); no != nil {
+			return nil, refuses(no)
+		}
+	}
+	var nonce [8]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the start was not named: %v", err))
+	}
+	id, start := a2a2hID(caller, name), hex.EncodeToString(nonce[:])
+	state, err := headed([]string{name, "to " + to}, said.GetA2Ui())
+	if err != nil {
+		return nil, invalid("its a2ui did not marshal: " + err.Error())
+	}
+	held := map[string]string{"waits": "a2a2h/" + name, "kind": attributesKind, "title": "", "activity": id + "#" + start}
+	// "and we dont need to display a2a"
+	// 「[Opus 5.6] The lock screen draws a word in the place of who is spoken to, so it is sent only where one is given.」
+	if word != "" {
+		held["word"] = word
+	}
+	attributes, err := json.Marshal(held)
+	if err != nil {
+		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "its attributes did not marshal: %v", err))
+	}
+	t := told{Event: eventStart, Type: attributesType, Attributes: attributes, State: state, Title: said.GetTitle(), Body: said.GetBody(), Priority: 10}
+	if body, err := t.body(s.now().Unix()); err != nil {
+		return nil, invalid("what Apple is to be told did not marshal: " + err.Error())
+	} else if len(body) > atMost {
+		return nil, refuses(because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "what Apple is to be told is %d bytes, and it takes %d at most", len(body), atMost))
+	}
+	registered, err := s.store.get(ctx, phoneID(phone))
+	switch {
+	case err != nil:
+		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the phone's token was not read: %v", err))
+	case registered == nil || registered.Token == "":
+		return nil, refuses(because(connect.CodeFailedPrecondition, rnsv1.Reason_REASON_NO_PHONE, "%s has given no token here", phone))
+	}
+	t.Token = registered.Token
+	before, no := s.settled(ctx, id)
+	if no != nil {
+		return nil, refuses(no)
+	}
+	now := s.now()
+	since := now.Add(-time.Duration(s.rules.MaxHours) * time.Hour).Unix()
+	others, err := s.store.active(ctx, phone, since, now.Add(-untold).Unix())
+	if err != nil {
+		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the phone's activities were not counted: %v", err))
+	}
+	if isGoing(before, now) && before.Phone == phone && before.Started > since {
+		others--
+	}
+	if others >= s.rules.MaxActive {
+		return nil, refuses(because(connect.CodeResourceExhausted, rnsv1.Reason_REASON_TOO_MANY, "the phone has %d other Live Activities going, and %d is the most", others, s.rules.MaxActive))
+	}
+	// 「[Opus 5.6] Everything that can refuse this start has been asked, so what is on the phone is not ended for nothing.」
+	ended := ""
+	if isGoing(before, now) {
+		if no := s.replaced(ctx, id, before); no != nil {
+			return nil, refuses(no)
+		}
+		ended = ", and the one of " + name + " that was going is ended"
+	}
+	now = s.now()
+	starting := &activity{ID: id, Caller: caller, Phone: phone, Started: now.Unix(), Start: start, State: state, Urgent: []int64{now.Unix()}, Expires: now.Add(24 * time.Hour).Unix()}
+	began, err := s.store.begin(ctx, starting, now.Add(-untold).Unix())
+	switch {
+	case err != nil:
+		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the start was not kept, and Apple was not told: %v%s", err, ended))
+	case !began:
+		return nil, refuses(because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "another start of %s came meanwhile%s", name, ended))
+	}
+	if _, err := s.apple.send(ctx, t); err != nil {
+		var no *refused
+		if errors.As(err, &no) {
+			if _, err := s.store.over(context.WithoutCancel(ctx), id, start, nil, nil); err != nil {
+				ended += ", and this start was not kept as over: " + err.Error()
+			}
+			return nil, refuses(because(connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED, "%v%s", err, ended))
+		}
+		up, unread := s.upAnyway(context.WithoutCancel(ctx), id, start)
+		if unread != nil {
+			ended += ", and whether the phone has it was not learned: " + unread.Error()
+		}
+		if !up {
+			return nil, refuses(because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "%v%s", err, ended))
+		}
+	}
+	if err := s.store.markSent(context.WithoutCancel(ctx), id, start); err != nil {
+		title = name + " to " + to + " was started, and not kept so"
+		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "Apple took the start, and it was not marked sent: %v", err))
+	}
+	return &rnsv1.A2A2HServiceStartResponse{Start: id + "#" + start, At: timestamppb.New(now)}, nil
+}
+
+// 「[Opus 5.6] upAnyway is whether the phone said this start's token though Apple's answer was lost. Where it did」
+// 「[Opus 5.6] not, the start is kept as over, and a token said later ends it on the phone.」
+func (s *service) upAnyway(ctx context.Context, id, start string) (bool, error) {
+	over, err := s.store.over(ctx, id, start, holding(""), nil)
+	if err != nil || over {
+		return false, err
+	}
+	a, err := s.store.current(ctx, id)
+	return err == nil && a != nil && a.Start == start && !a.Ended, err
+}
+
+// 「[Opus 5.6] replaced ends the one going before another starts in its place. One the phone swiped off is off」
+// 「[Opus 5.6] already. One whose token the phone has not said yet is kept as over, and is ended when it says it.」
+func (s *service) replaced(ctx context.Context, id string, a *activity) *why {
+	if a.Token == "" {
+		was, err := s.store.over(ctx, id, a.Start, holding(""), nil)
+		switch {
+		case err != nil:
+			return because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the one going was not kept as over: %v", err)
+		case !was:
+			return because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "the phone said the token of the one going meanwhile")
+		}
+		return nil
+	}
+	if _, gone, no := s.offThePhone(ctx, id, a); no != nil && !gone {
+		return no
+	}
+	return nil
+}
+
+// 「[Opus 5.6] offThePhone ends a on the phone and keeps it so: when Apple took it. gone is that Apple says the」
+// 「[Opus 5.6] activity is on no phone any more, and it is kept so.」
+func (s *service) offThePhone(ctx context.Context, id string, a *activity) (took time.Time, gone bool, no *why) {
+	now := s.now()
+	priority, err := s.priority(ctx, id, a, now)
+	if err != nil {
+		return took, false, because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "its send at priority 10 was not kept, and Apple was not told: %v", err)
+	}
+	if _, err := s.apple.send(ctx, told{Token: a.Token, Event: eventEnd, State: a.State, Dismissal: now.Unix(), Priority: priority}); err != nil {
+		back := ""
+		if priority == 10 {
+			back = s.giveBack(context.WithoutCancel(ctx), id, a.Start, now)
+		}
+		var said *refused
+		if !errors.As(err, &said) {
+			return took, false, because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "%v%s", err, back)
+		}
+		if said.Gone {
+			was, err := s.store.over(context.WithoutCancel(ctx), id, a.Start, holding(a.Token), nil)
+			if err != nil {
+				back += ", and it was not kept as over: " + err.Error()
+			}
+			gone = was
+		}
+		return took, gone, because(connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED, "%v%s", said, back)
+	}
+	took = s.now()
+	was, err := s.store.over(context.WithoutCancel(ctx), id, a.Start, nil, nil)
+	switch {
+	case err != nil:
+		return took, false, because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "Apple took the end, and it was not kept: %v", err)
+	case !was:
+		return took, false, because(connect.CodeNotFound, rnsv1.Reason_REASON_STARTED_ANEW, "Apple took the end of the start before, and it was started anew since")
+	}
+	return took, false, nil
+}
+
+func (c a2a2hCalls) End(ctx context.Context, said *rnsv1.A2A2HServiceEndRequest) (*rnsv1.A2A2HServiceEndResponse, error) {
+	const surface = rnsv1connect.A2A2HServiceEndProcedure
+	s := c.s
+	caller, _ := ctx.Value(callerKey{}).(string)
+	name := said.GetActivity()
+	refuses := func(no *why) error {
+		return refusal(no.code, origin.Make(not(surface, name+" was not ended", no.reason, "%s", no.why)))
+	}
+	switch {
+	case caller == "":
+		return nil, refuses(because(connect.CodeUnauthenticated, rnsv1.Reason_REASON_UNKNOWN, "a caller is known by its signature, and this call came with none checked"))
+	case name == "":
+		return nil, refuses(because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "an activity is named for the agent that wants to speak, and this names none"))
+	}
+	id := a2a2hID(caller, name)
+	a, no := s.settled(ctx, id)
+	switch {
+	case no != nil:
+		return nil, refuses(no)
+	case a != nil && a.Ended:
+		return nil, refuses(because(connect.CodeNotFound, rnsv1.Reason_REASON_ENDED, "%s was ended", name))
+	case !isGoing(a, s.now()):
+		return nil, refuses(because(connect.CodeNotFound, rnsv1.Reason_REASON_NEVER_STARTED, "%s was never started here", name))
+	case a.Token == "":
+		return nil, refuses(because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "%s's phone has not said the activity's own token yet", name))
+	}
+	took, _, no := s.offThePhone(ctx, id, a)
+	if no != nil {
+		return nil, refuses(no)
+	}
+	return &rnsv1.A2A2HServiceEndResponse{At: timestamppb.New(took)}, nil
+}

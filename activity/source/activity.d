@@ -27,6 +27,7 @@ enum phoneDefault = "operator";
 
 /// 「[Fable 5.2] The contract's ActivityService, as Connect paths it: its calls are named after it.」
 enum activityService = "/rns.v1.ActivityService/";
+enum a2a2hService = "/rns.v1.A2A2HService/";
 
 /// 「[Opus 5.5] The caller cant go longer than 25 minutes.」
 enum lastsSeconds = 25 * 60;
@@ -58,6 +59,8 @@ int run(string[] args)
         return args.length != 3 ? refused("ask", "nothing was asked", "activity ask takes its yes or no question, as one argument") : ask(name, args[2], sessionAt(environment.get("HOME", ""), session));
     case "end":
         return args.length != 2 ? refused("end", "nothing was ended", "activity end takes nothing more") : end(name, startAt(environment.get("HOME", ""), session));
+    case "a2a2h":
+        return a2a2h(name, args[2 .. $]);
     default:
         return usage();
     }
@@ -65,8 +68,74 @@ int run(string[] args)
 
 int usage()
 {
-    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end");
+    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end | activity a2a2h start <B> <a2ui> | activity a2a2h end");
     return 2;
+}
+
+// "Agent to agent messages get their own contract in remote notification service."
+int a2a2h(string name, string[] args)
+{
+    if (args.length == 3 && args[0] == "start")
+        return speak(name, args[1], args[2]);
+    if (args.length == 1 && args[0] == "end")
+        return unspoken(name);
+    refused("a2a2h", "nothing was done", "activity a2a2h start <B> <a2ui> | activity a2a2h end");
+    return 2;
+}
+
+/// 「[Opus 5.6] The a2ui as it was typed: one message, or an array of them.」
+bool messages(string typed, out Struct[] a2ui, out string why)
+{
+    JSONValue said;
+    try
+        said = parseJSON(typed);
+    catch (JSONException e)
+        return fail(why, "the a2ui is no JSON: " ~ e.msg);
+    const one = said.type == JSONType.object;
+    if (!one && said.type != JSONType.array)
+        return fail(why, "the a2ui is a message or an array of them, and this is neither");
+    foreach (message; one ? [said] : said.array)
+    {
+        if (message.type != JSONType.object)
+            return fail(why, "each message of the a2ui is a JSON object, and one is " ~ message.toString);
+        a2ui ~= new Struct(message);
+    }
+    return true;
+}
+
+A2A2HServiceStartRequest speaking(string name, string to, Struct[] a2ui, string phone)
+{
+    auto asked = new A2A2HServiceStartRequest;
+    asked.activity = name;
+    asked.to = to;
+    asked.phone = phone;
+    asked.title = name ~ " wants to speak to " ~ to;
+    asked.a2ui = a2ui;
+    return asked;
+}
+
+int speak(string name, string to, string typed)
+{
+    Struct[] a2ui;
+    string why;
+    if (!messages(typed, a2ui, why))
+        return refused("a2a2h start", "nothing was started", why);
+    A2A2HServiceStartResponse said;
+    if (const failed = call("Start", speaking(name, to, a2ui, environment.get("ACTIVITY_PHONE", phoneDefault)), said, a2a2hService))
+        return failed;
+    writeln(said.toJSONValue.toString);
+    return 0;
+}
+
+int unspoken(string name)
+{
+    auto asked = new A2A2HServiceEndRequest;
+    asked.activity = name;
+    A2A2HServiceEndResponse said;
+    if (const failed = call("End", asked, said, a2a2hService))
+        return failed;
+    writeln(said.toJSONValue.toString);
+    return 0;
 }
 
 // "the activity name will be derived from the Agent name"
@@ -393,7 +462,7 @@ int end(string name, string at)
 
 /// 「[Fable 5.2] One call of the contract, signed for the service alone and said in protobuf. 0 where the」
 /// 「[Fable 5.2] service did what was asked, with its answer in said; otherwise 1, the Error printed whole.」
-int call(Asked, Said)(string named, Asked asked, out Said said)
+int call(Asked, Said)(string named, Asked asked, out Said said, string contract = activityService)
 {
     import std.algorithm.searching : endsWith, startsWith;
     import std.array : array;
@@ -415,7 +484,7 @@ int call(Asked, Said)(string named, Asked asked, out Said said)
 
     int status;
     ubyte[] answered;
-    if (const failed = post(service ~ activityService ~ named, key, asked.toProtobuf.array, named, status, answered, why))
+    if (const failed = post(service ~ contract ~ named, key, asked.toProtobuf.array, named, status, answered, why))
         return failed;
     if (status != 200)
     {
@@ -657,4 +726,26 @@ unittest
     assert(endsAt(sessionAt(home, "ses-1"), due, why) && due == 3000);
     write(buildPath(sessionAt(home, "ses-1"), "ends"), "soon");
     assert(!endsAt(sessionAt(home, "ses-1"), due, why) && why.canFind("no time"));
+}
+
+unittest
+{
+    import std.algorithm.searching : canFind;
+    import std.array : array;
+
+    Struct[] a2ui;
+    string why;
+    assert(messages(`{"says":"one"}`, a2ui, why) && a2ui.length == 1, why);
+    a2ui = null;
+    assert(messages(`[{"says":"one"},{"says":"two"}]`, a2ui, why) && a2ui.length == 2, why);
+    auto asked = speaking("Rose", "Tulip", a2ui, "phone");
+    auto bytes = asked.toProtobuf.array;
+    auto back = bytes.fromProtobuf!A2A2HServiceStartRequest;
+    assert(back.activity == "Rose" && back.to == "Tulip" && back.word.length == 0 && back.phone == "phone");
+    assert(back.title == "Rose wants to speak to Tulip" && back.a2ui[1].toJSONValue["says"].str == "two");
+    foreach (wrong; ["one", `"one"`, `[1]`])
+    {
+        a2ui = null;
+        assert(!messages(wrong, a2ui, why) && why.canFind("a2ui"), wrong);
+    }
 }
