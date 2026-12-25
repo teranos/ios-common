@@ -205,6 +205,7 @@ func (k kept) overdue(_ context.Context, before, now int64) ([]*activity, error)
 type apple struct {
 	told []told
 	no   *refused
+	lost error
 	// 「[Opus 5.5] seen runs as Apple is told, to look at what is kept at that moment.」
 	seen func()
 }
@@ -216,6 +217,9 @@ func (a *apple) send(_ context.Context, t told) (string, error) {
 	}
 	if a.no != nil {
 		return "", a.no
+	}
+	if a.lost != nil {
+		return "", a.lost
 	}
 	return "apns-1", nil
 }

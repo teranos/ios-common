@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -192,6 +193,40 @@ func TestAStartAppleRefusesAfterTheOneBeforeWasEndedSaysBoth(t *testing.T) {
 	made := refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
 	if !strings.Contains(made.Why(), "400 BadDeviceToken") || !strings.Contains(made.Why(), "that was going is ended") {
 		t.Fatalf("it says %q", made.Why())
+	}
+}
+
+func TestAStartThePhoneSaidIsUpIsStartedWhateverBecameOfApplesAnswer(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, _, caller := speaking(t, s, clock)
+	a.lost = errors.New("the connection to Apple was lost")
+	a.seen = func() { phoneSays(t, s, a2a2hID(caller, "Rose")+"#"+k[a2a2hID(caller, "Rose")].Start, "its-own") }
+	if _, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one")); err != nil {
+		t.Fatalf("it is on the phone, and was refused: %v", err)
+	}
+	a.lost, a.seen = nil, nil
+	if _, err := calls.End(context.Background(), &rnsv1.A2A2HServiceEndRequest{Activity: "Rose"}); err != nil {
+		t.Fatalf("it is on the phone, and could not be ended: %v", err)
+	}
+	if last := a.told[len(a.told)-1]; last.Event != eventEnd || last.Token != "its-own" {
+		t.Fatalf("Apple was told %+v", last)
+	}
+}
+
+func TestAStartLostOnItsWayToAppleIsOverAndMayBeMadeAgain(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, _, caller := speaking(t, s, clock)
+	a.lost = errors.New("the connection to Apple was lost")
+	_, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN)
+	if !k[a2a2hID(caller, "Rose")].Ended {
+		t.Fatal("it is kept as going")
+	}
+	a.lost = nil
+	if _, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one")); err != nil {
+		t.Fatalf("made again, it was refused: %v", err)
 	}
 }
 

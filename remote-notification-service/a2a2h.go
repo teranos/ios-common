@@ -129,20 +129,37 @@ func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequ
 		return nil, refuses(because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "another start of %s came meanwhile%s", name, ended))
 	}
 	if _, err := s.apple.send(ctx, t); err != nil {
-		if _, err := s.store.over(context.WithoutCancel(ctx), id, start, nil, nil); err != nil {
-			ended += ", and this start was not kept as over: " + err.Error()
-		}
 		var no *refused
 		if errors.As(err, &no) {
+			if _, err := s.store.over(context.WithoutCancel(ctx), id, start, nil, nil); err != nil {
+				ended += ", and this start was not kept as over: " + err.Error()
+			}
 			return nil, refuses(because(connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED, "%v%s", err, ended))
 		}
-		return nil, refuses(because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "%v%s", err, ended))
+		up, unread := s.upAnyway(context.WithoutCancel(ctx), id, start)
+		if unread != nil {
+			ended += ", and whether the phone has it was not learned: " + unread.Error()
+		}
+		if !up {
+			return nil, refuses(because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "%v%s", err, ended))
+		}
 	}
 	if err := s.store.markSent(context.WithoutCancel(ctx), id, start); err != nil {
 		title = name + " to " + to + " was started, and not kept so"
 		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "Apple took the start, and it was not marked sent: %v", err))
 	}
 	return &rnsv1.A2A2HServiceStartResponse{Start: id + "#" + start, At: timestamppb.New(now)}, nil
+}
+
+// 「[Opus 5.6] upAnyway is whether the phone said this start's token though Apple's answer was lost. Where it did」
+// 「[Opus 5.6] not, the start is kept as over, and a token said later ends it on the phone.」
+func (s *service) upAnyway(ctx context.Context, id, start string) (bool, error) {
+	over, err := s.store.over(ctx, id, start, holding(""), nil)
+	if err != nil || over {
+		return false, err
+	}
+	a, err := s.store.current(ctx, id)
+	return err == nil && a != nil && a.Start == start && !a.Ended, err
 }
 
 // 「[Opus 5.6] replaced ends the one going before another starts in its place. One the phone swiped off is off」
