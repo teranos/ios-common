@@ -161,11 +161,14 @@ private struct HourLines: Shape {
 
 // "Never cut text."
 // 「[Fable 5.2] A title and its why on one line, the why at the right; where both do not fit whole, the title」
-// 「[Fable 5.2] alone; where it does not fit whole, the title smaller on as many lines as it takes.」
+// 「[Fable 5.2, Opus 5.6] alone; where it does not fit whole, the title smaller on as many lines as it takes, and smaller」
+// 「[Opus 5.6] still where those lines are higher than its slot: it never leaves it. open is it at its full height, to see」
+// 「[Opus 5.6] whether it fits.」
 private struct TitleWhy: View {
   let title: String
   let why: String
   let color: Color
+  var open = false
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
@@ -175,8 +178,13 @@ private struct TitleWhy: View {
         if !why.isEmpty { Text(why).foregroundColor(sacredTrace).fixedSize() }
       }
       Text(title).foregroundColor(color).fixedSize().frame(maxWidth: .infinity, alignment: .leading)
-      Text(title).foregroundColor(color).font(Law.small).fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
+      if open {
+        Text(title).foregroundColor(color).font(Law.small).fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      } else {
+        Text(title).foregroundColor(color).font(Law.small).minimumScaleFactor(Law.least)
+          .frame(maxWidth: .infinity, maxHeight: Law.slot, alignment: .leading)
+      }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(why.isEmpty ? title : "\(title), \(why)")
@@ -216,6 +224,7 @@ private struct DiffSplit: View {
 private struct SaidDrawn: View {
   let said: Said?
   let slots: Slots
+  var open = false
 
   var body: some View {
     switch said {
@@ -234,7 +243,7 @@ private struct SaidDrawn: View {
     case .error(let title, let why, let color)?:
       TitleWhy(title: title, why: why, color: color)
     case .line(let line)?:
-      TitleWhy(title: line, why: "", color: .white)
+      TitleWhy(title: line, why: "", color: .white, open: open)
     case .diff(let plus, let minus)?:
       DiffSplit(plus: plus, minus: minus)
     case nil:
@@ -257,12 +266,40 @@ private func justText(_ said: [Said], four: Four?) -> String? {
   return lines.joined(separator: "\n")
 }
 
+// "Your redrawn version is an improvement over what we had first" / "It's an improvement, so it's approved."
+// 「[Opus 5.6] What stands in slots 2 and 3 over a press, where both are lines: the message, to be drawn in the two as one」
+// 「[Opus 5.6] where it is one line, or where one of the two is higher than its slot. Nil where it is not.」
+private func messageOf(_ said: [Said], four: Four?) -> (text: String, one: Bool)? {
+  guard four != nil else { return nil }
+  var lines: [String] = []
+  for one in said.prefix(2) {
+    guard case .line(let line) = one else { return nil }
+    lines.append(line)
+  }
+  return lines.isEmpty ? nil : (lines.joined(separator: "\n"), lines.count == 1)
+}
+
 // 「[Opus 5.5] Just text, as one block in the slots it takes as one, the same gap above it and under it.」
 // 「[Opus 5.5] Lines are aloneLine apart; where the block does not fit whole, it is drawn smaller, never cut.」
+// 「[Opus 5.6] Where it does not fit at its smallest either, the paragraphs that do are drawn, each whole; the rest is」
+// 「[Opus 5.6] behind the tap. A first paragraph that alone does not fit is drawn smaller still.」
 private struct TextAlone: View {
   let text: String
 
-  private func drawn(_ size: CGFloat) -> some View {
+  private var paragraphs: [String] {
+    text.split(separator: "\n").map(String.init)
+  }
+
+  // 「[Opus 5.6] Its paragraphs with no empty line between, then less the last, less the last two, down to the first alone.」
+  private var fewer: [String] {
+    let all = paragraphs
+    return (1...max(all.count, 1)).reversed().map { all.prefix($0).joined(separator: "\n") }
+  }
+
+  private func drawn(_ size: CGFloat) -> some View { drawn(text, size) }
+  private func drawn(_ some: String) -> some View { drawn(some, Law.smallSize) }
+
+  private func drawn(_ text: String, _ size: CGFloat) -> some View {
     let natural = UIFont.monospacedSystemFont(ofSize: size, weight: .regular).lineHeight
     return Text(text).font(.system(size: size, design: .monospaced)).foregroundColor(.white)
       .lineSpacing(Law.aloneLine * size / Law.aloneSize - natural)
@@ -275,6 +312,9 @@ private struct TextAlone: View {
       drawn(Law.aloneSize)
       drawn(Law.textSize)
       drawn(Law.smallSize)
+      ForEach(fewer, id: \.self) { drawn($0) }
+      Text(paragraphs.first ?? text).font(Law.small).foregroundColor(.white).minimumScaleFactor(Law.least)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
   }
 }
@@ -291,6 +331,8 @@ private struct SlotRule: View {
 private struct SlotRow: View {
   let said: Said?
   let slots: Slots
+  // 「[Opus 5.6] As high as what it holds, where that is more than a slot, to see whether it fits.」
+  var open = false
 
   private var symbol: Bool { if case .spark? = said { return true } else { return false } }
 
@@ -303,11 +345,11 @@ private struct SlotRow: View {
         }
       }
       .frame(width: Law.textAt - Law.symbolAt)
-      SaidDrawn(said: said, slots: slots)
+      SaidDrawn(said: said, slots: slots, open: open)
     }
     .font(Law.text)
     .padding(.leading, Law.inset + Law.symbolAt).padding(.trailing, Law.inset + Law.trailing)
-    .frame(maxWidth: .infinity).frame(height: Law.slot)
+    .frame(maxWidth: .infinity).frame(minHeight: Law.slot, maxHeight: open ? nil : Law.slot)
     .overlay(alignment: .top) { SlotRule() }
   }
 }
@@ -404,16 +446,38 @@ private struct ExpandedSlots: View {
     } else if let choice = slots.choice {
       // "slots 2+3 combined, icm the slot 4a slot 4d setup."
       VStack(spacing: 0) {
-        TextAlone(text: choice.twoThree)
-          .padding(.leading, Law.textAt).padding(.trailing, Law.trailing - Law.inset)
-          .frame(maxWidth: .infinity).frame(height: Law.slot * 2)
-          .overlay(alignment: .top) { SlotRule() }
+        twoThree(choice.twoThree)
         SlotFour(slots: slots, said: .diff(plus: choice.plus, minus: choice.minus))
+      }
+      .frame(height: Law.under, alignment: .top)
+    } else if let message = messageOf(slots.rows, four: slots.four) {
+      VStack(spacing: 0) {
+        if message.one {
+          twoThree(message.text)
+        } else {
+          ViewThatFits(in: .vertical) {
+            VStack(spacing: 0) {
+              SlotRow(said: slots.rows.first, slots: slots, open: true)
+              SlotRow(said: slots.rows.dropFirst().first, slots: slots, open: true)
+            }
+            twoThree(message.text)
+          }
+          .frame(height: Law.slot * 2)
+        }
+        SlotFour(slots: slots, said: slots.rows.dropFirst().dropFirst().first)
       }
       .frame(height: Law.under, alignment: .top)
     } else {
       slotted
     }
+  }
+
+  // 「[Opus 5.6] Slots 2 and 3 as one.」
+  private func twoThree(_ text: String) -> some View {
+    TextAlone(text: text)
+      .padding(.leading, Law.textAt).padding(.trailing, Law.trailing - Law.inset)
+      .frame(maxWidth: .infinity).frame(height: Law.slot * 2)
+      .overlay(alignment: .top) { SlotRule() }
   }
 
   private var slotted: some View {

@@ -243,6 +243,9 @@ differs=0
 for name in sentry four-1 four-2 four-3 four-4 choice text; do
   swift same.swift "agreed/expanded-$name.png" "seen/expanded-$name.png" 95 93 || differs=1
 done
+# "For example, this breaks axiom"
+# 「[Opus 5.6] No text over a line, in any of them; message and message-cut are drawn for this, and have no agreed picture yet.」
+swift slots.swift 41 41 seen/expanded-*.png || differs=1
 # 「[Fable 5.2] The lock screen's card is the system's material over the wallpaper, and no two runs draw it the」
 # 「[Fable 5.2] same: against run 49140288541's, run 49145364372 drew 20706 of its 252396 pixels 1 step of 255」
 # 「[Fable 5.2] away and none further, and run 49149240396 drew 12376 more than 1 away and none more than 4. The」

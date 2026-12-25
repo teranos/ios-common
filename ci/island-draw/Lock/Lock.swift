@@ -120,6 +120,7 @@ final class Lock: XCTestCase {
     for (name, arguments) in [
       ("sentry", ["shade"]), ("four-1", ["four", "1"]), ("four-2", ["four", "2"]), ("four-3", ["four", "3"]),
       ("four-4", ["four", "4"]), ("text", ["text"]), ("choice", ["choice"]),
+      ("message", ["message", "whole"]), ("message-cut", ["message", "cut"]),
     ] {
       let app = XCUIApplication()
       app.launchArguments = arguments
