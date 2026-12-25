@@ -110,8 +110,8 @@ func (s *service) Start(ctx context.Context, said *rnsv1.StartRequest) (*rnsv1.S
 	if err != nil {
 		return nil, refusal(connect.CodeInternal, origin.Make(not(surface, title, rnsv1.Reason_REASON_FAILED, "the phone's activities were not counted: %v", err)))
 	}
-	if going >= s.rules.MaxActive {
-		return nil, refusal(connect.CodeResourceExhausted, origin.Make(not(surface, title, rnsv1.Reason_REASON_TOO_MANY, "the phone has %d Live Activities going, and %d is the most", going, s.rules.MaxActive)))
+	if len(going) >= s.rules.MaxActive {
+		return nil, refusal(connect.CodeResourceExhausted, origin.Make(not(surface, title, rnsv1.Reason_REASON_TOO_MANY, "the phone has %d Live Activities going, and %d is the most", len(going), s.rules.MaxActive)))
 	}
 	// 「[Opus 5.5] A start is kept before Apple is told: the phone may hand its token for it as soon as the」
 	// 「[Opus 5.5] activity is up, and finds its start. It is not written again after, so that token stays.」

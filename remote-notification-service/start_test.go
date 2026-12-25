@@ -426,9 +426,9 @@ func (b breaks) get(ctx context.Context, id string) (*activity, error) {
 	return b.kept.get(ctx, id)
 }
 
-func (b breaks) active(ctx context.Context, phone string, since, untold int64) (int, error) {
+func (b breaks) active(ctx context.Context, phone string, since, untold int64) ([]*activity, error) {
 	if err := b.failing("active"); err != nil {
-		return 0, err
+		return nil, err
 	}
 	return b.kept.active(ctx, phone, since, untold)
 }

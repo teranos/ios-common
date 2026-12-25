@@ -181,14 +181,15 @@ func (k kept) unurgent(_ context.Context, id, start string, at int64) (bool, err
 	return false, nil
 }
 
-func (k kept) active(_ context.Context, phone string, since, untold int64) (int, error) {
-	n := 0
+func (k kept) active(_ context.Context, phone string, since, untold int64) ([]*activity, error) {
+	var going []*activity
 	for _, a := range k {
 		if a.Phone == phone && !a.Ended && a.Started > since && (a.Sent || a.Started > untold) {
-			n++
+			copied := *a
+			going = append(going, &copied)
 		}
 	}
-	return n, nil
+	return going, nil
 }
 
 func (k kept) overdue(_ context.Context, before, now int64) ([]*activity, error) {
@@ -449,8 +450,8 @@ func TestAStartReachesThePhoneByTheTokenItGaveHere(t *testing.T) {
 	if said := s.ask(ctx, "caller", quiet); said.Status != http.StatusOK || a.told[1].Token != "its-own" {
 		t.Fatalf("answered %+v, Apple told %+v", said, a.told)
 	}
-	if n, _ := k.active(ctx, "phone", 0, 0); n != 1 {
-		t.Fatalf("the phone's own token is counted as an activity: %d", n)
+	if going, _ := k.active(ctx, "phone", 0, 0); len(going) != 1 {
+		t.Fatalf("the phone's own token is counted as an activity: %d", len(going))
 	}
 }
 

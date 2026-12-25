@@ -87,8 +87,8 @@ type store interface {
 	// 「[Fable 5.2] begin keeps a as a start, in one step, only where nothing of its name is going: it answers whether」
 	// 「[Fable 5.2] it was kept. A start never sent, started at or before untold, is not going.」
 	begin(ctx context.Context, a *activity, untold int64) (bool, error)
-	// 「[Opus 5.5] active counts the phone's activities going since since; one never sent and started before untold is not going.」
-	active(ctx context.Context, phone string, since, untold int64) (int, error)
+	// 「[Opus 5.5] active is the phone's activities going since since; one never sent and started before untold is not going.」
+	active(ctx context.Context, phone string, since, untold int64) ([]*activity, error)
 	// 「[Fable 5.2] overdue are the activities going that started at or before before, or whose own end is at or before now.」
 	// 「[Opus 5.6] One of a2a2h stays until End (rns.proto, A2A2HService): its hours never make it overdue.」
 	overdue(ctx context.Context, before, now int64) ([]*activity, error)
@@ -272,8 +272,8 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 		if err != nil {
 			return refuse(http.StatusInternalServerError, "the phone's activities were not counted: %v", err)
 		}
-		if running >= s.rules.MaxActive {
-			return refuse(http.StatusTooManyRequests, "the phone has %d Live Activities going, and %d is the most", running, s.rules.MaxActive)
+		if len(running) >= s.rules.MaxActive {
+			return refuse(http.StatusTooManyRequests, "the phone has %d Live Activities going, and %d is the most", len(running), s.rules.MaxActive)
 		}
 		kept = &activity{ID: id, Caller: caller, Phone: phone, Started: now.Unix(), Start: start, Expires: now.Add(24 * time.Hour).Unix()}
 	} else {
