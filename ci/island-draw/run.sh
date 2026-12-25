@@ -240,11 +240,11 @@ ls seen
 # 「[Fable 5.2] pixel (same.swift): the part of the screen inside the expanded island, and inside the lock screen's」
 # 「[Fable 5.2] card. Every one is compared before the draw fails, so one run says all that differ.」
 differs=0
-for name in sentry four-1 four-2 four-3 four-4 choice text; do
+for name in sentry four-1 four-2 four-3 four-4 choice text message; do
   swift same.swift "agreed/expanded-$name.png" "seen/expanded-$name.png" 95 93 || differs=1
 done
 # "For example, this breaks axiom"
-# 「[Opus 5.6] No text over a line, in any of them; message and message-cut are drawn for this, and have no agreed picture yet.」
+# 「[Opus 5.6] No text over a line, in any of them; message-cut is drawn for this, and has no agreed picture.」
 swift slots.swift 41 41 seen/expanded-*.png || differs=1
 # 「[Fable 5.2] The lock screen's card is the system's material over the wallpaper, and no two runs draw it the」
 # 「[Fable 5.2] same: against run 49140288541's, run 49145364372 drew 20706 of its 252396 pixels 1 step of 255」
