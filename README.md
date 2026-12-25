@@ -12,7 +12,7 @@
 | `ci/ios.nix`                                | The iOS job every app follows.                                                                                                  |
 | `remote-notification-service/`, `activity/` | Live Activities on a phone, asked through one contract: [remote-notification-service/README.md](remote-notification-service/README.md). |
 
-## 「[Fable 5.2] How to use this:」
+## How to use this:
 
 An app names one tag of this repo, in its Cargo.toml:
 
