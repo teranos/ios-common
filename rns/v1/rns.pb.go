@@ -31,17 +31,13 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// 「[Fable 5.2] What the person decided with a press. What its caller does at each is the caller's.」
 type Decision int32
 
 const (
 	Decision_DECISION_UNSPECIFIED Decision = 0
-	// 「[Fable 5.2] 4a: what was on the phone may reach B now.」
-	Decision_DECISION_APPROVE Decision = 1
-	// 「[Fable 5.2] 4d: what was on the phone does not reach B.」
-	Decision_DECISION_DENY Decision = 2
-	// 「[Fable 5.2] One of the delays: not now.」
-	Decision_DECISION_DELAY Decision = 3
+	Decision_DECISION_APPROVE     Decision = 1
+	Decision_DECISION_DENY        Decision = 2
+	Decision_DECISION_DELAY       Decision = 3
 )
 
 // Enum value maps for Decision.
@@ -87,20 +83,19 @@ func (Decision) EnumDescriptor() ([]byte, []int) {
 	return file_rns_v1_rns_proto_rawDescGZIP(), []int{0}
 }
 
-// 「[Fable 5.2] The consequence of a decision, or of a release by itself, as its caller says it.」
 type Consequence int32
 
 const (
 	Consequence_CONSEQUENCE_UNSPECIFIED Consequence = 0
-	// 「[Fable 5.2] What was let through reached B, and B's turn runs: it stays on the phone, saying so.」
+	// 「[Fable 5.2] B's turn runs. The pair stays on the phone.」
 	Consequence_CONSEQUENCE_RUNS Consequence = 1
-	// 「[Fable 5.2] B's turn ended: it is off the phone at once.」
+	// 「[Fable 5.2] B's turn ended. Its answer is shown, with dismiss.」
 	Consequence_CONSEQUENCE_ENDED Consequence = 2
-	// 「[Fable 5.2] It does not reach B: it is off the phone at once.」
+	// 「[Fable 5.2] Denied. The pair leaves the phone.」
 	Consequence_CONSEQUENCE_DENIED Consequence = 3
-	// 「[Fable 5.2] It is delayed: it is off the phone at once, until its caller warns again.」
+	// 「[Fable 5.2] Delayed. The pair leaves the phone.」
 	Consequence_CONSEQUENCE_DELAYED Consequence = 4
-	// 「[Fable 5.2] What was pressed, or its release, was not done: the Error is on the phone.」
+	// 「[Fable 5.2] It failed. The Error is shown, with an alert, and stays.」
 	Consequence_CONSEQUENCE_FAILED Consequence = 5
 )
 
@@ -201,7 +196,7 @@ const (
 	// "why not with MAX8CHAR"
 	// 「[Opus 5.5] invalid_argument: the start's word is 8 characters or more.」
 	Reason_REASON_MAX8CHAR Reason = 21
-	// 「[Fable 5.2] failed_precondition: the pair has a decision whose consequence its caller has not said.」
+	// 「[Fable 5.2] failed_precondition: the pair has a decision, and its caller has not said the consequence.」
 	Reason_REASON_NO_CONSEQUENCE Reason = 22
 )
 
@@ -1147,8 +1142,7 @@ type PressRequest struct {
 	Option string `protobuf:"bytes,4,opt,name=option,proto3" json:"option,omitempty"`
 	// 「[Fable 5.2] The press whole, as A2UI's action.」
 	Action *structpb.Struct `protobuf:"bytes,5,opt,name=action,proto3" json:"action,omitempty"`
-	// 「[Fable 5.2] On a pair, where the option is delay: the delay pressed, by its name. Empty where delay was」
-	// 「[Fable 5.2] only opened, which is no answer yet.」
+	// 「[Fable 5.2] On a pair: the delay picked, by name. Empty when delay was only opened.」
 	Delay         string `protobuf:"bytes,6,opt,name=delay,proto3" json:"delay,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1271,27 +1265,26 @@ func (x *PressResponse) GetCloses() *timestamppb.Timestamp {
 	return nil
 }
 
-// 「[Fable 5.2] What waits of a pair, as its caller says it with Announce and with Warn.」
+// 「[Fable 5.2] A pair that waits, as its caller says it.」
 type Waits struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 「[Fable 5.2] The caller's name for the pair.」
 	Pair string `protobuf:"bytes,1,opt,name=pair,proto3" json:"pair,omitempty"`
-	// 「[Fable 5.2] The phone it starts on.」
+	// 「[Fable 5.2] The phone.」
 	Phone string `protobuf:"bytes,2,opt,name=phone,proto3" json:"phone,omitempty"`
-	// 「[Fable 5.2] The agent that wants to speak, and the agent it wants to speak to, by the names they hold.」
+	// 「[Fable 5.2] A, by its name.」
 	From string `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
-	To   string `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
-	// 「[Fable 5.2] One single word, fewer than 8 characters, as a start's: the island shows it in its smallest state.」
+	// 「[Fable 5.2] B, by its name.」
+	To string `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
+	// 「[Fable 5.2] One word, fewer than 8 characters. The island shows it in its smallest state.」
 	Word string `protobuf:"bytes,5,opt,name=word,proto3" json:"word,omitempty"`
-	// 「[Fable 5.2] The caller's name for this showing. Said again, it is the same showing: nothing starts twice.」
-	// 「[Fable 5.2] Answer says it back.」
+	// 「[Fable 5.2] The caller's name for this showing. The same name again changes nothing.」
 	Showing string `protobuf:"bytes,6,opt,name=showing,proto3" json:"showing,omitempty"`
-	// 「[Fable 5.2] Every message of the pair that waits, oldest first. None is ever cut. Where Apple does not take」
-	// 「[Fable 5.2] them all, the oldest that fit whole are on the phone, with how many more wait. One that Apple」
-	// 「[Fable 5.2] cannot take whole on its own is on the phone as how long it is.」
+	// 「[Fable 5.2] The messages that wait, oldest first. No message is cut. If they do not all fit, the oldest」
+	// 「[Fable 5.2] that fit are shown, with how many more wait. A message that does not fit on its own is」
+	// 「[Fable 5.2] shown as its length.」
 	Messages []*Said `protobuf:"bytes,7,rep,name=messages,proto3" json:"messages,omitempty"`
-	// 「[Fable 5.2] When its caller releases it if nobody presses: drawn as the time left. The service does nothing」
-	// 「[Fable 5.2] at it.」
+	// 「[Fable 5.2] When the caller releases it if the person decides nothing. Shown as the time left.」
 	Releases      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=releases,proto3" json:"releases,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1383,10 +1376,10 @@ func (x *Waits) GetReleases() *timestamppb.Timestamp {
 	return nil
 }
 
-// 「[Fable 5.2] One thing the agent said that waits.」
+// 「[Fable 5.2] One message.」
 type Said struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 「[Fable 5.2] The caller's name for it. Answer says back the ones a press was on.」
+	// 「[Fable 5.2] The caller's name for it.」
 	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Says          string `protobuf:"bytes,2,opt,name=says,proto3" json:"says,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1437,12 +1430,12 @@ func (x *Said) GetSays() string {
 	return ""
 }
 
-// 「[Fable 5.2] One delay pressing delay opens. Which they are, and what one does, is the caller's.」
+// 「[Fable 5.2] One delay the person can pick. What it does is the caller's.」
 type Delay struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 「[Fable 5.2] The caller's name for it. Answer says it back.」
+	// 「[Fable 5.2] The caller's name for it.」
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// 「[Fable 5.2] What its subslot says, drawn as it is: at most 4 characters.」
+	// 「[Fable 5.2] What the button says: at most 4 characters.」
 	Text          string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1538,11 +1531,11 @@ func (x *AnnounceRequest) GetWaits() *Waits {
 
 type AnnounceResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 「[Fable 5.2] The service's name of this start, as StartResponse gives it.」
+	// 「[Fable 5.2] The service's name of this start.」
 	Start string `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
 	// 「[Fable 5.2] When Apple took it.」
 	At *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
-	// 「[Fable 5.2] The messages on the phone, by their names: a press is on these alone.」
+	// 「[Fable 5.2] The messages that are on the phone, by name. A decision is on these only.」
 	Shown         []string `protobuf:"bytes,3,rep,name=shown,proto3" json:"shown,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1602,7 +1595,7 @@ func (x *AnnounceResponse) GetShown() []string {
 type WarnRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Waits *Waits                 `protobuf:"bytes,1,opt,name=waits,proto3" json:"waits,omitempty"`
-	// 「[Fable 5.2] The delays pressing delay opens: one to four, in the order of 4a to 4d.」
+	// 「[Fable 5.2] One to four delays, in the order they are shown.」
 	Delays        []*Delay `protobuf:"bytes,2,rep,name=delays,proto3" json:"delays,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1654,11 +1647,11 @@ func (x *WarnRequest) GetDelays() []*Delay {
 
 type WarnResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 「[Fable 5.2] The service's name of this start, as StartResponse gives it.」
+	// 「[Fable 5.2] The service's name of this start.」
 	Start string `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
 	// 「[Fable 5.2] When Apple took it.」
 	At *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
-	// 「[Fable 5.2] The messages on the phone, by their names: a press is on these alone.」
+	// 「[Fable 5.2] The messages that are on the phone, by name. A decision is on these only.」
 	Shown         []string `protobuf:"bytes,3,rep,name=shown,proto3" json:"shown,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1763,9 +1756,9 @@ type A2A2HServiceAnswerResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 「[Fable 5.2] The start that is going.」
 	Start string `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
-	// 「[Fable 5.2] The showing on the phone, by the name its caller gave it.」
+	// 「[Fable 5.2] The showing on the phone.」
 	Showing string `protobuf:"bytes,2,opt,name=showing,proto3" json:"showing,omitempty"`
-	// 「[Fable 5.2] What was pressed on it. Unset while nothing was.」
+	// 「[Fable 5.2] Unset until the person decided.」
 	Pressed       *Pressed `protobuf:"bytes,3,opt,name=pressed,proto3" json:"pressed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1825,9 +1818,9 @@ func (x *A2A2HServiceAnswerResponse) GetPressed() *Pressed {
 type Pressed struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Decision Decision               `protobuf:"varint,1,opt,name=decision,proto3,enum=rns.v1.Decision" json:"decision,omitempty"`
-	// 「[Fable 5.2] Where it is delay: the delay pressed, by its name.」
+	// 「[Fable 5.2] The delay picked, by name. Only with DECISION_DELAY.」
 	Delay string `protobuf:"bytes,2,opt,name=delay,proto3" json:"delay,omitempty"`
-	// 「[Fable 5.2] The messages that were on the phone as it was pressed, by their names.」
+	// 「[Fable 5.2] The messages the decision is on, by name.」
 	Messages []string `protobuf:"bytes,3,rep,name=messages,proto3" json:"messages,omitempty"`
 	// 「[Fable 5.2] When it was pressed.」
 	At            *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`
@@ -1897,8 +1890,13 @@ type ConsequenceRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Pair        string                 `protobuf:"bytes,1,opt,name=pair,proto3" json:"pair,omitempty"`
 	Consequence Consequence            `protobuf:"varint,2,opt,name=consequence,proto3,enum=rns.v1.Consequence" json:"consequence,omitempty"`
-	// 「[Fable 5.2] Where it failed: the Error whole, as sacred-error writes it.」
-	Error         *structpb.Struct `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	// 「[Fable 5.2] With CONSEQUENCE_FAILED: the Error, whole.」
+	Error *structpb.Struct `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	// "and i see the first sentence of the last message of an agent in the live activity as the last thing"
+	// 「[Fable 5.2] With CONSEQUENCE_ENDED: what B answered.」
+	Answered string `protobuf:"bytes,4,opt,name=answered,proto3" json:"answered,omitempty"`
+	// 「[Fable 5.2] With CONSEQUENCE_ENDED: when it leaves the phone if the person does not dismiss it.」
+	Leaves        *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=leaves,proto3" json:"leaves,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1950,6 +1948,20 @@ func (x *ConsequenceRequest) GetConsequence() Consequence {
 func (x *ConsequenceRequest) GetError() *structpb.Struct {
 	if x != nil {
 		return x.Error
+	}
+	return nil
+}
+
+func (x *ConsequenceRequest) GetAnswered() string {
+	if x != nil {
+		return x.Answered
+	}
+	return ""
+}
+
+func (x *ConsequenceRequest) GetLeaves() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Leaves
 	}
 	return nil
 }
@@ -2194,11 +2206,13 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\bdecision\x18\x01 \x01(\x0e2\x10.rns.v1.DecisionR\bdecision\x12\x14\n" +
 	"\x05delay\x18\x02 \x01(\tR\x05delay\x12\x1a\n" +
 	"\bmessages\x18\x03 \x03(\tR\bmessages\x12*\n" +
-	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\x8e\x01\n" +
+	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\xde\x01\n" +
 	"\x12ConsequenceRequest\x12\x12\n" +
 	"\x04pair\x18\x01 \x01(\tR\x04pair\x125\n" +
 	"\vconsequence\x18\x02 \x01(\x0e2\x13.rns.v1.ConsequenceR\vconsequence\x12-\n" +
-	"\x05error\x18\x03 \x01(\v2\x17.google.protobuf.StructR\x05error\"A\n" +
+	"\x05error\x18\x03 \x01(\v2\x17.google.protobuf.StructR\x05error\x12\x1a\n" +
+	"\banswered\x18\x04 \x01(\tR\banswered\x122\n" +
+	"\x06leaves\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x06leaves\"A\n" +
 	"\x13ConsequenceResponse\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\",\n" +
 	"\x16A2A2HServiceEndRequest\x12\x12\n" +
@@ -2338,39 +2352,40 @@ var file_rns_v1_rns_proto_depIdxs = []int32{
 	35, // 23: rns.v1.Pressed.at:type_name -> google.protobuf.Timestamp
 	1,  // 24: rns.v1.ConsequenceRequest.consequence:type_name -> rns.v1.Consequence
 	34, // 25: rns.v1.ConsequenceRequest.error:type_name -> google.protobuf.Struct
-	35, // 26: rns.v1.ConsequenceResponse.at:type_name -> google.protobuf.Timestamp
-	35, // 27: rns.v1.A2A2HServiceEndResponse.at:type_name -> google.protobuf.Timestamp
-	3,  // 28: rns.v1.ActivityService.Start:input_type -> rns.v1.StartRequest
-	5,  // 29: rns.v1.ActivityService.Feed:input_type -> rns.v1.FeedRequest
-	7,  // 30: rns.v1.ActivityService.Ask:input_type -> rns.v1.AskRequest
-	9,  // 31: rns.v1.ActivityService.Answer:input_type -> rns.v1.AnswerRequest
-	12, // 32: rns.v1.ActivityService.End:input_type -> rns.v1.EndRequest
-	14, // 33: rns.v1.PhoneService.RegisterPhone:input_type -> rns.v1.RegisterPhoneRequest
-	16, // 34: rns.v1.PhoneService.RegisterActivity:input_type -> rns.v1.RegisterActivityRequest
-	18, // 35: rns.v1.PhoneService.Press:input_type -> rns.v1.PressRequest
-	23, // 36: rns.v1.A2A2HService.Announce:input_type -> rns.v1.AnnounceRequest
-	25, // 37: rns.v1.A2A2HService.Warn:input_type -> rns.v1.WarnRequest
-	27, // 38: rns.v1.A2A2HService.Answer:input_type -> rns.v1.A2A2HServiceAnswerRequest
-	30, // 39: rns.v1.A2A2HService.Consequence:input_type -> rns.v1.ConsequenceRequest
-	32, // 40: rns.v1.A2A2HService.End:input_type -> rns.v1.A2A2HServiceEndRequest
-	4,  // 41: rns.v1.ActivityService.Start:output_type -> rns.v1.StartResponse
-	6,  // 42: rns.v1.ActivityService.Feed:output_type -> rns.v1.FeedResponse
-	8,  // 43: rns.v1.ActivityService.Ask:output_type -> rns.v1.AskResponse
-	10, // 44: rns.v1.ActivityService.Answer:output_type -> rns.v1.AnswerResponse
-	13, // 45: rns.v1.ActivityService.End:output_type -> rns.v1.EndResponse
-	15, // 46: rns.v1.PhoneService.RegisterPhone:output_type -> rns.v1.RegisterPhoneResponse
-	17, // 47: rns.v1.PhoneService.RegisterActivity:output_type -> rns.v1.RegisterActivityResponse
-	19, // 48: rns.v1.PhoneService.Press:output_type -> rns.v1.PressResponse
-	24, // 49: rns.v1.A2A2HService.Announce:output_type -> rns.v1.AnnounceResponse
-	26, // 50: rns.v1.A2A2HService.Warn:output_type -> rns.v1.WarnResponse
-	28, // 51: rns.v1.A2A2HService.Answer:output_type -> rns.v1.A2A2HServiceAnswerResponse
-	31, // 52: rns.v1.A2A2HService.Consequence:output_type -> rns.v1.ConsequenceResponse
-	33, // 53: rns.v1.A2A2HService.End:output_type -> rns.v1.A2A2HServiceEndResponse
-	41, // [41:54] is the sub-list for method output_type
-	28, // [28:41] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	35, // 26: rns.v1.ConsequenceRequest.leaves:type_name -> google.protobuf.Timestamp
+	35, // 27: rns.v1.ConsequenceResponse.at:type_name -> google.protobuf.Timestamp
+	35, // 28: rns.v1.A2A2HServiceEndResponse.at:type_name -> google.protobuf.Timestamp
+	3,  // 29: rns.v1.ActivityService.Start:input_type -> rns.v1.StartRequest
+	5,  // 30: rns.v1.ActivityService.Feed:input_type -> rns.v1.FeedRequest
+	7,  // 31: rns.v1.ActivityService.Ask:input_type -> rns.v1.AskRequest
+	9,  // 32: rns.v1.ActivityService.Answer:input_type -> rns.v1.AnswerRequest
+	12, // 33: rns.v1.ActivityService.End:input_type -> rns.v1.EndRequest
+	14, // 34: rns.v1.PhoneService.RegisterPhone:input_type -> rns.v1.RegisterPhoneRequest
+	16, // 35: rns.v1.PhoneService.RegisterActivity:input_type -> rns.v1.RegisterActivityRequest
+	18, // 36: rns.v1.PhoneService.Press:input_type -> rns.v1.PressRequest
+	23, // 37: rns.v1.A2A2HService.Announce:input_type -> rns.v1.AnnounceRequest
+	25, // 38: rns.v1.A2A2HService.Warn:input_type -> rns.v1.WarnRequest
+	27, // 39: rns.v1.A2A2HService.Answer:input_type -> rns.v1.A2A2HServiceAnswerRequest
+	30, // 40: rns.v1.A2A2HService.Consequence:input_type -> rns.v1.ConsequenceRequest
+	32, // 41: rns.v1.A2A2HService.End:input_type -> rns.v1.A2A2HServiceEndRequest
+	4,  // 42: rns.v1.ActivityService.Start:output_type -> rns.v1.StartResponse
+	6,  // 43: rns.v1.ActivityService.Feed:output_type -> rns.v1.FeedResponse
+	8,  // 44: rns.v1.ActivityService.Ask:output_type -> rns.v1.AskResponse
+	10, // 45: rns.v1.ActivityService.Answer:output_type -> rns.v1.AnswerResponse
+	13, // 46: rns.v1.ActivityService.End:output_type -> rns.v1.EndResponse
+	15, // 47: rns.v1.PhoneService.RegisterPhone:output_type -> rns.v1.RegisterPhoneResponse
+	17, // 48: rns.v1.PhoneService.RegisterActivity:output_type -> rns.v1.RegisterActivityResponse
+	19, // 49: rns.v1.PhoneService.Press:output_type -> rns.v1.PressResponse
+	24, // 50: rns.v1.A2A2HService.Announce:output_type -> rns.v1.AnnounceResponse
+	26, // 51: rns.v1.A2A2HService.Warn:output_type -> rns.v1.WarnResponse
+	28, // 52: rns.v1.A2A2HService.Answer:output_type -> rns.v1.A2A2HServiceAnswerResponse
+	31, // 53: rns.v1.A2A2HService.Consequence:output_type -> rns.v1.ConsequenceResponse
+	33, // 54: rns.v1.A2A2HService.End:output_type -> rns.v1.A2A2HServiceEndResponse
+	42, // [42:55] is the sub-list for method output_type
+	29, // [29:42] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_rns_v1_rns_proto_init() }

@@ -363,8 +363,7 @@ type PhoneServiceClient interface {
 	// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
 	// 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
 	// 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
-	// 「[Fable 5.2] On a pair of A2A2HService the proposal is the showing, the option is approve, deny or delay, and」
-	// 「[Fable 5.2] it stays until its caller says its consequence.」
+	// 「[Fable 5.2] On a pair, the proposal is the showing and the option is approve, deny or delay.」
 	Press(context.Context, *v1.PressRequest) (*v1.PressResponse, error)
 }
 
@@ -386,8 +385,7 @@ type PhoneServiceHandler interface {
 	// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
 	// 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
 	// 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
-	// 「[Fable 5.2] On a pair of A2A2HService the proposal is the showing, the option is approve, deny or delay, and」
-	// 「[Fable 5.2] it stays until its caller says its consequence.」
+	// 「[Fable 5.2] On a pair, the proposal is the showing and the option is approve, deny or delay.」
 	Press(context.Context, *v1.PressRequest) (*v1.PressResponse, error)
 }
 
@@ -522,40 +520,28 @@ var (
 
 // A2A2HServiceClient is a client for the rns.v1.A2A2HService service.
 type A2A2HServiceClient interface {
-	// "The live activity starts on the phone. It says A wants to speak to B, and the message."
-	// "It cannot be delayed here. It releases itself in 8 hours anyway."
-	// 「[Fable 5.2] Announce is C2 and C4. The pair starts on the phone, alerting: who wants to speak to whom, the」
-	// 「[Fable 5.2] messages that wait, the time left until it releases, approve in 4a and deny in 4d.」
+	// "was just requested, user could quickly resolve now"
+	// "that delay should not be an option when it just arrived"
+	// 「[Fable 5.2] Announce puts a pair on the phone, with an alert. Its options are approve and deny.」
 	// "If the live activity is not on the phone, it comes up again."
-	// 「[Fable 5.2] Announced again while it waits is C3. The service does not see the phone's screen: what was there」
-	// 「[Fable 5.2] is ended and this one started, alerting, whether the person had taken it off or not.」
+	// 「[Fable 5.2] The service cannot see whether the activity is still on the phone. So every Announce ends it」
+	// 「[Fable 5.2] and starts it again.」
 	// "but i can dismiss it for now, like not want to deal with it now, which is different from delay"
-	// 「[Fable 5.2] Taken off the phone by the person, nothing is pressed and nobody is told: the pair waits on, and」
-	// 「[Fable 5.2] its caller's next Announce or Warn brings it up.」
+	// 「[Fable 5.2] When the person takes the activity off the phone, nothing is decided and nobody is told.」
 	Announce(context.Context, *v1.AnnounceRequest) (*v1.AnnounceResponse, error)
-	// "The live activity notifies a second time."
-	// "delay is something you get a chance to do in the 15 minute window when its about to hit."
-	// 「[Fable 5.2] Warn is C5. It starts as Announce does, alerting with the time left, and has delay between approve」
-	// 「[Fable 5.2] and deny: 4b+4c as one button.」
-	// "and i think delay should open up its own menu in a sense, so pressing delay should make slots 4a and 4d not be approve/deny but 4a is time, like delay quick, like not now but in 15min, 4b 1h, 4c 6h, 4d 1d"
-	// "then make a1 30m, a2 2h, 4c 8h,"
-	// 「[Fable 5.2] Pressing delay opens its caller's delays in 4a to 4d, in the order given: one of them pressed is」
-	// 「[Fable 5.2] the answer. With none pressed within a minute, a setting, the service shows approve, delay and」
-	// 「[Fable 5.2] deny again. A pair that comes back after its delay is warned again: the same call.」
+	// "is about to hit, needs action now otherwise it releases on its own"
+	// 「[Fable 5.2] Warn is Announce with a third option: delay. Pressing delay shows the caller's delays.」
+	// 「[Fable 5.2] Pressing one of them is the decision. If none is pressed within a minute, approve, delay」
+	// 「[Fable 5.2] and deny are shown again.」
 	Warn(context.Context, *v1.WarnRequest) (*v1.WarnResponse, error)
-	// 「[Fable 5.2] Answer says what the person pressed. The caller asks; the service never calls back.」
-	// 「[Fable 5.2] A press is on what was on the phone as it was pressed: Answer names that showing and its messages.」
+	// 「[Fable 5.2] Answer gives the caller the person's decision. The service never calls back.」
 	Answer(context.Context, *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error)
 	// "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
-	// "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
-	// "It releases by itself. Everything A said reaches agent B."
-	// 「[Fable 5.2] Consequence says what a decision led to, or the release of a pair by itself (C6), each time」
-	// 「[Fable 5.2] it moves on. From a press until its consequence the phone shows that press as being done, and neither」
-	// 「[Fable 5.2] Announce nor Warn is taken. A consequence never alerts but a failure: that one comes up, alerting,」
-	// 「[Fable 5.2] with the Error whole, and stays until the person takes it off or the service's most hours.」
+	// 「[Fable 5.2] Consequence tells the phone what a decision led to. Only a failure alerts.」
+	// 「[Fable 5.2] Between a decision and its consequence, Announce and Warn of that pair are refused.」
 	Consequence(context.Context, *v1.ConsequenceRequest) (*v1.ConsequenceResponse, error)
-	// 「[Fable 5.2] End takes the pair off the phone at once, whatever it showed. The service takes it off itself at」
-	// 「[Fable 5.2] its most hours, a setting: the pair waits on, as when the person took it off.」
+	// "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
+	// 「[Fable 5.2] End takes a pair off the phone at once. The activity ends when it holds no pair.」
 	End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error)
 }
 
@@ -567,40 +553,28 @@ func NewA2A2HServiceClient(client *connect.Client) A2A2HServiceClient {
 
 // A2A2HServiceHandler is an implementation of the rns.v1.A2A2HService service.
 type A2A2HServiceHandler interface {
-	// "The live activity starts on the phone. It says A wants to speak to B, and the message."
-	// "It cannot be delayed here. It releases itself in 8 hours anyway."
-	// 「[Fable 5.2] Announce is C2 and C4. The pair starts on the phone, alerting: who wants to speak to whom, the」
-	// 「[Fable 5.2] messages that wait, the time left until it releases, approve in 4a and deny in 4d.」
+	// "was just requested, user could quickly resolve now"
+	// "that delay should not be an option when it just arrived"
+	// 「[Fable 5.2] Announce puts a pair on the phone, with an alert. Its options are approve and deny.」
 	// "If the live activity is not on the phone, it comes up again."
-	// 「[Fable 5.2] Announced again while it waits is C3. The service does not see the phone's screen: what was there」
-	// 「[Fable 5.2] is ended and this one started, alerting, whether the person had taken it off or not.」
+	// 「[Fable 5.2] The service cannot see whether the activity is still on the phone. So every Announce ends it」
+	// 「[Fable 5.2] and starts it again.」
 	// "but i can dismiss it for now, like not want to deal with it now, which is different from delay"
-	// 「[Fable 5.2] Taken off the phone by the person, nothing is pressed and nobody is told: the pair waits on, and」
-	// 「[Fable 5.2] its caller's next Announce or Warn brings it up.」
+	// 「[Fable 5.2] When the person takes the activity off the phone, nothing is decided and nobody is told.」
 	Announce(context.Context, *v1.AnnounceRequest) (*v1.AnnounceResponse, error)
-	// "The live activity notifies a second time."
-	// "delay is something you get a chance to do in the 15 minute window when its about to hit."
-	// 「[Fable 5.2] Warn is C5. It starts as Announce does, alerting with the time left, and has delay between approve」
-	// 「[Fable 5.2] and deny: 4b+4c as one button.」
-	// "and i think delay should open up its own menu in a sense, so pressing delay should make slots 4a and 4d not be approve/deny but 4a is time, like delay quick, like not now but in 15min, 4b 1h, 4c 6h, 4d 1d"
-	// "then make a1 30m, a2 2h, 4c 8h,"
-	// 「[Fable 5.2] Pressing delay opens its caller's delays in 4a to 4d, in the order given: one of them pressed is」
-	// 「[Fable 5.2] the answer. With none pressed within a minute, a setting, the service shows approve, delay and」
-	// 「[Fable 5.2] deny again. A pair that comes back after its delay is warned again: the same call.」
+	// "is about to hit, needs action now otherwise it releases on its own"
+	// 「[Fable 5.2] Warn is Announce with a third option: delay. Pressing delay shows the caller's delays.」
+	// 「[Fable 5.2] Pressing one of them is the decision. If none is pressed within a minute, approve, delay」
+	// 「[Fable 5.2] and deny are shown again.」
 	Warn(context.Context, *v1.WarnRequest) (*v1.WarnResponse, error)
-	// 「[Fable 5.2] Answer says what the person pressed. The caller asks; the service never calls back.」
-	// 「[Fable 5.2] A press is on what was on the phone as it was pressed: Answer names that showing and its messages.」
+	// 「[Fable 5.2] Answer gives the caller the person's decision. The service never calls back.」
 	Answer(context.Context, *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error)
 	// "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
-	// "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
-	// "It releases by itself. Everything A said reaches agent B."
-	// 「[Fable 5.2] Consequence says what a decision led to, or the release of a pair by itself (C6), each time」
-	// 「[Fable 5.2] it moves on. From a press until its consequence the phone shows that press as being done, and neither」
-	// 「[Fable 5.2] Announce nor Warn is taken. A consequence never alerts but a failure: that one comes up, alerting,」
-	// 「[Fable 5.2] with the Error whole, and stays until the person takes it off or the service's most hours.」
+	// 「[Fable 5.2] Consequence tells the phone what a decision led to. Only a failure alerts.」
+	// 「[Fable 5.2] Between a decision and its consequence, Announce and Warn of that pair are refused.」
 	Consequence(context.Context, *v1.ConsequenceRequest) (*v1.ConsequenceResponse, error)
-	// 「[Fable 5.2] End takes the pair off the phone at once, whatever it showed. The service takes it off itself at」
-	// 「[Fable 5.2] its most hours, a setting: the pair waits on, as when the person took it off.」
+	// "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
+	// 「[Fable 5.2] End takes a pair off the phone at once. The activity ends when it holds no pair.」
 	End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error)
 }
 
