@@ -38,12 +38,18 @@
 
 ## 「[Fable 5.2] The plan」a2a2h
 
-"rns is for agent to human right now"
-"rns needs to also be a2a2h"
+"Agent to agent messages get their own contract in remote notification service."
+"Agent to agent messages use the same infrastructure for their live activity."
+
+"Do you also understand that this is like, moving existing functionality to rns in a sense ?"
+"that what we have already works to some degree ?"
+"but just not entirely how i want it to work ?"
+
+"What should happen is how RNS is built, That RNS should support more than what we have now."
 
 "i see, the reason i put the version in it is because i need you and toher sessions to understand we will do the same thing, we are extending its contracty, and to say honestly it's like complete, we need to do some things"
 
-「[Fable 5.2] Each row is proven from a session with the `activity` CLI, on the phone.」
+"Can you see how each row would need to be proven with activity cli, so other pieces know what to build and how ?"
 
 | | PR | After it | Where it stands |
 |---|---|---|---|
@@ -52,4 +58,4 @@
 | 3 | Feed | `activity a2a2h feed <a2ui>`: what it shows changes at once. With a title it alerts. | |
 | 4 | Press, Answer | Any option shown can be pressed, and the activity stays. `activity a2a2h answer` prints every press. | |
 | 5 | End | `activity a2a2h end`: off the phone at once. | |
-| 6 | The island | An option is drawn with its text. An option that holds options opens them. | |
+| 6 | The island | "the cller decides what does go into those 4 buttons" An option is drawn with its text. An option that holds options opens them. | |
