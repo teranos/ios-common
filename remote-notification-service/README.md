@@ -1,6 +1,11 @@
 # 「[Fable 5.2] remote-notification-service」
 
-"here is the shape, the contract of what is on the boundary and people will care about when using the rns"
+
+「[Fable 5.2] A generalised multi-purpose human interact-able Remote Activity Service communicating with  [[APN]], built as an [[AWS Lambda]], a simple cli designed for Agentic Use called `activity`, according to a common contract boundary defined in [[proto]].」
+
+「[Fable 5.2] Presentation is governed by: [AXIOMAS](../island/AXIOMAS.md)」
+
+
 
 | Path | What it is |
 |---|---|
@@ -9,7 +14,7 @@
 | `remote-notification-service/` | The service, built to the contract call by call. |
 | [`activity/`](../activity) | The CLI an agent asks it with, command by command as the service is built. |
 
-## 「[Fable 5.2] The plan」
+## 「[Fable 5.2] The plan」v0.4.41
 
 "we land the common contract first, and then the rest will also be following."
 

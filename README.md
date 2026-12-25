@@ -1,23 +1,18 @@
 # ios-common
 
-"
-Having the island infra be available to both the existing QNTX App and laye as well,
-the same really goes for everything else that laye app would be using from QNTX-App.
-"
-
-| Path | What it is |
-|---|---|
-| `sheet/` | The Tauri plugin `sheet`: the provider ceremony in `ASWebAuthenticationSession`. One command, `run`. |
-| `apple/apple.py` | The app's App IDs, their capabilities, and its App Store profile at Apple, made where missing. |
-| `apple/ios-project.py` | Signing against that profile instead of an account, in the generated Xcode project. |
-| `apple/upload.sh` | An IPA to App Store Connect. |
-| `apple/delivered.py` | Waits until App Store Connect says testers can install a build. |
-| `apple/export-island.py` | The archive exported with the app's profile and the island's. |
-| `island/` | What waits on a person, as a Live Activity: `island/README.md`. |
-| `ci/ios.nix` | The iOS job every app follows. |
+| Path                                        | What it is                                                                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `sheet/`                                    | The Tauri plugin `sheet`: the provider ceremony in `ASWebAuthenticationSession`. One command, `run`.                            |
+| `apple/apple.py`                            | The app's App IDs, their capabilities, and its App Store profile at Apple, made where missing.                                  |
+| `apple/ios-project.py`                      | Signing against that profile instead of an account, in the generated Xcode project.                                             |
+| `apple/upload.sh`                           | An IPA to App Store Connect.                                                                                                    |
+| `apple/delivered.py`                        | Waits until App Store Connect says testers can install a build.                                                                 |
+| `apple/export-island.py`                    | The archive exported with the app's profile and the island's.                                                                   |
+| `island/`                                   | What waits on a person, as a Live Activity: `island/README.md`.                                                                 |
+| `ci/ios.nix`                                | The iOS job every app follows.                                                                                                  |
 | `remote-notification-service/`, `activity/` | Live Activities on a phone, asked through one contract: [remote-notification-service/README.md](remote-notification-service/README.md). |
 
-## Taking it in
+## 「[Fable 5.2] How to use this:」
 
 An app names one tag of this repo, in its Cargo.toml:
 
