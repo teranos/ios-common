@@ -26,7 +26,7 @@ xcrun swiftc "${flags[@]}" -D ISLAND_USAGE -Onone -suppress-warnings -parse-as-l
 codesign -s - -f "$app"
 rm -rf seen && mkdir seen
 xcrun simctl install "$UDID" "$app"
-xcrun simctl launch --console-pty "$UDID" nl.sbvh.islandfast "$PWD/seen" "$PWD/../island-draw/App/shade-start.json"
+xcrun simctl launch --console-pty "$UDID" nl.sbvh.islandfast "$PWD/seen" "$PWD/../island-draw/App/shade-start.json" || echo "the launch ended with $?"
 ls seen
 if [ ! -f seen/home-lasts-medium-smallest.png ]; then
   # 「[Opus 5.6] The system writes why an app ended a moment after it did.」
