@@ -80,10 +80,12 @@ func answering(ctx context.Context) context.Context {
 func (s *service) calls() http.Handler {
 	server := connect.NewServer()
 	rnsv1connect.RegisterActivityServiceHandler(server, s)
+	rnsv1connect.RegisterA2A2HServiceHandler(server, a2a2hCalls{s: s})
 	contract := http.NewServeMux()
 	connecthttp.Mount(contract, server)
 	mux := http.NewServeMux()
 	mux.Handle("/"+rnsv1connect.ActivityServiceName+"/", s.signed(contract))
+	mux.Handle("/"+rnsv1connect.A2A2HServiceName+"/", s.signed(contract))
 	mux.HandleFunc("/", s.before)
 	return mux
 }

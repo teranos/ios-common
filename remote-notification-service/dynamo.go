@@ -214,8 +214,9 @@ func (d dynamo) active(ctx context.Context, phone string, since, untold int64) (
 }
 
 func (d dynamo) overdue(ctx context.Context, before, now int64) ([]*activity, error) {
-	return d.scan(ctx, "ended = :no AND (started <= :before OR (ends > :never AND ends <= :now) OR (closes > :never AND closes <= :now))", map[string]types.AttributeValue{
+	return d.scan(ctx, "ended = :no AND ((started <= :before AND NOT begins_with(id, :a2a2h)) OR (ends > :never AND ends <= :now) OR (closes > :never AND closes <= :now))", map[string]types.AttributeValue{
 		":no": &types.AttributeValueMemberBOOL{Value: false}, ":before": number(before), ":never": number(0), ":now": number(now),
+		":a2a2h": &types.AttributeValueMemberS{Value: a2a2hKept},
 	})
 }
 

@@ -194,7 +194,7 @@ func (k kept) active(_ context.Context, phone string, since, untold int64) (int,
 func (k kept) overdue(_ context.Context, before, now int64) ([]*activity, error) {
 	var over []*activity
 	for _, a := range k {
-		if !a.Ended && (a.Started <= before || (a.Ends > 0 && a.Ends <= now) || (a.Closes > 0 && a.Closes <= now)) {
+		if !a.Ended && ((a.Started <= before && !strings.HasPrefix(a.ID, a2a2hKept)) || (a.Ends > 0 && a.Ends <= now) || (a.Closes > 0 && a.Closes <= now)) {
 			copied := *a
 			over = append(over, &copied)
 		}

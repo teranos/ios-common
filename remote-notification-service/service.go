@@ -90,6 +90,7 @@ type store interface {
 	// 「[Opus 5.5] active counts the phone's activities going since since; one never sent and started before untold is not going.」
 	active(ctx context.Context, phone string, since, untold int64) (int, error)
 	// 「[Fable 5.2] overdue are the activities going that started at or before before, or whose own end is at or before now.」
+	// 「[Opus 5.6] One of a2a2h stays until End (rns.proto, A2A2HService): its hours never make it overdue.」
 	overdue(ctx context.Context, before, now int64) ([]*activity, error)
 	// 「[Opus 5.5] spend keeps id until the moment given, and answers whether it was not kept already.」
 	spend(ctx context.Context, id string, until int64) (bool, error)

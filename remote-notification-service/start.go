@@ -39,6 +39,18 @@ func displayed(name string, a2ui []*structpb.Struct) ([]byte, error) {
 
 // "when a start happens, perhaps you can give it one single word, less than 8 characters,"
 // "and the island shows it when its in the smallest state."
+func oneWord(word string) *why {
+	switch {
+	case word == "":
+		return because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a start is given one word, less than 8 characters, which the island shows in its smallest form")
+	case strings.IndexFunc(word, unicode.IsSpace) >= 0:
+		return because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a start is given one single word, and %q is more", word)
+	case utf8.RuneCountInString(word) >= 8:
+		return because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_MAX8CHAR, "a start is given a word of less than 8 characters, and %q is longer", word)
+	}
+	return nil
+}
+
 func (s *service) Start(ctx context.Context, said *rnsv1.StartRequest) (*rnsv1.StartResponse, error) {
 	const surface = rnsv1connect.ActivityServiceStartProcedure
 	caller, _ := ctx.Value(callerKey{}).(string)
@@ -52,18 +64,15 @@ func (s *service) Start(ctx context.Context, said *rnsv1.StartRequest) (*rnsv1.S
 		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, "an activity was not started", rnsv1.Reason_REASON_INVALID, "an activity is named by the caller, and this names none")))
 	case phone == "":
 		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "a Live Activity starts on a phone, and this names none")))
-	case word == "":
-		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "a start is given one word, less than 8 characters, which the island shows in its smallest form")))
-	case strings.IndexFunc(word, unicode.IsSpace) >= 0:
-		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "a start is given one single word, and %q is more", word)))
-	case utf8.RuneCountInString(word) >= 8:
-		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_MAX8CHAR, "a start is given a word of less than 8 characters, and %q is longer", word)))
 	case said.GetTitle() == "":
 		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "a start alerts the person, and this has no title to alert with")))
 	case len(said.GetA2Ui()) == 0:
 		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "a start displays something, and this has no a2ui")))
 	case said.GetEnds() != nil && !said.GetEnds().AsTime().After(now):
 		return nil, refusal(connect.CodeInvalidArgument, origin.Make(not(surface, title, rnsv1.Reason_REASON_INVALID, "it ends at %s, and that is not after now", said.GetEnds().AsTime().UTC().Format(time.RFC3339))))
+	}
+	if no := oneWord(word); no != nil {
+		return nil, refusal(no.code, origin.Make(not(surface, title, no.reason, "%s", no.why)))
 	}
 	var nonce [8]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
