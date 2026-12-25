@@ -53,14 +53,12 @@ const (
 	PhoneServiceRegisterActivityProcedure = "/rns.v1.PhoneService/RegisterActivity"
 	// PhoneServicePressProcedure is the procedure name of the PhoneService's Press RPC.
 	PhoneServicePressProcedure = "/rns.v1.PhoneService/Press"
-	// A2A2HServiceAnnounceProcedure is the procedure name of the A2A2HService's Announce RPC.
-	A2A2HServiceAnnounceProcedure = "/rns.v1.A2A2HService/Announce"
-	// A2A2HServiceWarnProcedure is the procedure name of the A2A2HService's Warn RPC.
-	A2A2HServiceWarnProcedure = "/rns.v1.A2A2HService/Warn"
+	// A2A2HServiceStartProcedure is the procedure name of the A2A2HService's Start RPC.
+	A2A2HServiceStartProcedure = "/rns.v1.A2A2HService/Start"
+	// A2A2HServiceFeedProcedure is the procedure name of the A2A2HService's Feed RPC.
+	A2A2HServiceFeedProcedure = "/rns.v1.A2A2HService/Feed"
 	// A2A2HServiceAnswerProcedure is the procedure name of the A2A2HService's Answer RPC.
 	A2A2HServiceAnswerProcedure = "/rns.v1.A2A2HService/Answer"
-	// A2A2HServiceConsequenceProcedure is the procedure name of the A2A2HService's Consequence RPC.
-	A2A2HServiceConsequenceProcedure = "/rns.v1.A2A2HService/Consequence"
 	// A2A2HServiceEndProcedure is the procedure name of the A2A2HService's End RPC.
 	A2A2HServiceEndProcedure = "/rns.v1.A2A2HService/End"
 )
@@ -363,7 +361,7 @@ type PhoneServiceClient interface {
 	// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
 	// 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
 	// 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
-	// 「[Fable 5.2] On a pair, the proposal is the showing and the option is approve, deny or delay.」
+	// 「[Fable 5.2] On an activity of A2A2HService a press ends nothing.」
 	Press(context.Context, *v1.PressRequest) (*v1.PressResponse, error)
 }
 
@@ -385,7 +383,7 @@ type PhoneServiceHandler interface {
 	// "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
 	// 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
 	// 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
-	// 「[Fable 5.2] On a pair, the proposal is the showing and the option is approve, deny or delay.」
+	// 「[Fable 5.2] On an activity of A2A2HService a press ends nothing.」
 	Press(context.Context, *v1.PressRequest) (*v1.PressResponse, error)
 }
 
@@ -481,18 +479,18 @@ func (h phoneServiceHandler) press(ctx context.Context, _ connect.Spec, stream c
 }
 
 var (
-	a2A2HServiceAnnounceSpec = sync.OnceValue(func() connect.Spec {
+	a2A2HServiceStartSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Announce"),
-			Procedure:  A2A2HServiceAnnounceProcedure,
+			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Start"),
+			Procedure:  A2A2HServiceStartProcedure,
 		}
 	})
-	a2A2HServiceWarnSpec = sync.OnceValue(func() connect.Spec {
+	a2A2HServiceFeedSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Warn"),
-			Procedure:  A2A2HServiceWarnProcedure,
+			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Feed"),
+			Procedure:  A2A2HServiceFeedProcedure,
 		}
 	})
 	a2A2HServiceAnswerSpec = sync.OnceValue(func() connect.Spec {
@@ -500,13 +498,6 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Answer"),
 			Procedure:  A2A2HServiceAnswerProcedure,
-		}
-	})
-	a2A2HServiceConsequenceSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Consequence"),
-			Procedure:  A2A2HServiceConsequenceProcedure,
 		}
 	})
 	a2A2HServiceEndSpec = sync.OnceValue(func() connect.Spec {
@@ -520,28 +511,12 @@ var (
 
 // A2A2HServiceClient is a client for the rns.v1.A2A2HService service.
 type A2A2HServiceClient interface {
-	// "was just requested, user could quickly resolve now"
-	// "that delay should not be an option when it just arrived"
-	// 「[Fable 5.2] Announce puts a pair on the phone, with an alert. Its options are approve and deny.」
-	// "If the live activity is not on the phone, it comes up again."
-	// 「[Fable 5.2] The service cannot see whether the activity is still on the phone. So every Announce ends it」
-	// 「[Fable 5.2] and starts it again.」
-	// "but i can dismiss it for now, like not want to deal with it now, which is different from delay"
-	// 「[Fable 5.2] When the person takes the activity off the phone, nothing is decided and nobody is told.」
-	Announce(context.Context, *v1.AnnounceRequest) (*v1.AnnounceResponse, error)
-	// "is about to hit, needs action now otherwise it releases on its own"
-	// 「[Fable 5.2] Warn is Announce with a third option: delay. Pressing delay shows the caller's delays.」
-	// 「[Fable 5.2] Pressing one of them is the decision. If none is pressed within a minute, approve, delay」
-	// 「[Fable 5.2] and deny are shown again.」
-	Warn(context.Context, *v1.WarnRequest) (*v1.WarnResponse, error)
-	// 「[Fable 5.2] Answer gives the caller the person's decision. The service never calls back.」
+	// 「[Fable 5.2] Alerts. One of the same name that is going is ended first.」
+	Start(context.Context, *v1.A2A2HServiceStartRequest) (*v1.A2A2HServiceStartResponse, error)
+	// 「[Fable 5.2] Alerts only with a title.」
+	Feed(context.Context, *v1.A2A2HServiceFeedRequest) (*v1.A2A2HServiceFeedResponse, error)
+	// 「[Fable 5.2] Every press after the one named.」
 	Answer(context.Context, *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error)
-	// "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
-	// 「[Fable 5.2] Consequence tells the phone what a decision led to. Only a failure alerts.」
-	// 「[Fable 5.2] Between a decision and its consequence, Announce and Warn of that pair are refused.」
-	Consequence(context.Context, *v1.ConsequenceRequest) (*v1.ConsequenceResponse, error)
-	// "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
-	// 「[Fable 5.2] End takes a pair off the phone at once. The activity ends when it holds no pair.」
 	End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error)
 }
 
@@ -553,28 +528,12 @@ func NewA2A2HServiceClient(client *connect.Client) A2A2HServiceClient {
 
 // A2A2HServiceHandler is an implementation of the rns.v1.A2A2HService service.
 type A2A2HServiceHandler interface {
-	// "was just requested, user could quickly resolve now"
-	// "that delay should not be an option when it just arrived"
-	// 「[Fable 5.2] Announce puts a pair on the phone, with an alert. Its options are approve and deny.」
-	// "If the live activity is not on the phone, it comes up again."
-	// 「[Fable 5.2] The service cannot see whether the activity is still on the phone. So every Announce ends it」
-	// 「[Fable 5.2] and starts it again.」
-	// "but i can dismiss it for now, like not want to deal with it now, which is different from delay"
-	// 「[Fable 5.2] When the person takes the activity off the phone, nothing is decided and nobody is told.」
-	Announce(context.Context, *v1.AnnounceRequest) (*v1.AnnounceResponse, error)
-	// "is about to hit, needs action now otherwise it releases on its own"
-	// 「[Fable 5.2] Warn is Announce with a third option: delay. Pressing delay shows the caller's delays.」
-	// 「[Fable 5.2] Pressing one of them is the decision. If none is pressed within a minute, approve, delay」
-	// 「[Fable 5.2] and deny are shown again.」
-	Warn(context.Context, *v1.WarnRequest) (*v1.WarnResponse, error)
-	// 「[Fable 5.2] Answer gives the caller the person's decision. The service never calls back.」
+	// 「[Fable 5.2] Alerts. One of the same name that is going is ended first.」
+	Start(context.Context, *v1.A2A2HServiceStartRequest) (*v1.A2A2HServiceStartResponse, error)
+	// 「[Fable 5.2] Alerts only with a title.」
+	Feed(context.Context, *v1.A2A2HServiceFeedRequest) (*v1.A2A2HServiceFeedResponse, error)
+	// 「[Fable 5.2] Every press after the one named.」
 	Answer(context.Context, *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error)
-	// "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
-	// 「[Fable 5.2] Consequence tells the phone what a decision led to. Only a failure alerts.」
-	// 「[Fable 5.2] Between a decision and its consequence, Announce and Warn of that pair are refused.」
-	Consequence(context.Context, *v1.ConsequenceRequest) (*v1.ConsequenceResponse, error)
-	// "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
-	// 「[Fable 5.2] End takes a pair off the phone at once. The activity ends when it holds no pair.」
 	End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error)
 }
 
@@ -582,10 +541,9 @@ type A2A2HServiceHandler interface {
 func RegisterA2A2HServiceHandler(server *connect.Server, svc A2A2HServiceHandler) {
 	adapter := a2A2HServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: a2A2HServiceAnnounceSpec(), Handler: adapter.announce},
-		connect.Method{Spec: a2A2HServiceWarnSpec(), Handler: adapter.warn},
+		connect.Method{Spec: a2A2HServiceStartSpec(), Handler: adapter.start},
+		connect.Method{Spec: a2A2HServiceFeedSpec(), Handler: adapter.feed},
 		connect.Method{Spec: a2A2HServiceAnswerSpec(), Handler: adapter.answer},
-		connect.Method{Spec: a2A2HServiceConsequenceSpec(), Handler: adapter.consequence},
 		connect.Method{Spec: a2A2HServiceEndSpec(), Handler: adapter.end},
 	)
 }
@@ -593,20 +551,16 @@ func RegisterA2A2HServiceHandler(server *connect.Server, svc A2A2HServiceHandler
 // UnimplementedA2A2HServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedA2A2HServiceHandler struct{}
 
-func (UnimplementedA2A2HServiceHandler) Announce(context.Context, *v1.AnnounceRequest) (*v1.AnnounceResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Announce is not implemented")
+func (UnimplementedA2A2HServiceHandler) Start(context.Context, *v1.A2A2HServiceStartRequest) (*v1.A2A2HServiceStartResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Start is not implemented")
 }
 
-func (UnimplementedA2A2HServiceHandler) Warn(context.Context, *v1.WarnRequest) (*v1.WarnResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Warn is not implemented")
+func (UnimplementedA2A2HServiceHandler) Feed(context.Context, *v1.A2A2HServiceFeedRequest) (*v1.A2A2HServiceFeedResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Feed is not implemented")
 }
 
 func (UnimplementedA2A2HServiceHandler) Answer(context.Context, *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Answer is not implemented")
-}
-
-func (UnimplementedA2A2HServiceHandler) Consequence(context.Context, *v1.ConsequenceRequest) (*v1.ConsequenceResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Consequence is not implemented")
 }
 
 func (UnimplementedA2A2HServiceHandler) End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error) {
@@ -617,17 +571,17 @@ type a2A2HServiceClient struct {
 	client *connect.Client
 }
 
-func (c *a2A2HServiceClient) Announce(ctx context.Context, req *v1.AnnounceRequest) (*v1.AnnounceResponse, error) {
-	var res v1.AnnounceResponse
-	if err := c.client.CallUnary(ctx, a2A2HServiceAnnounceSpec(), req, &res); err != nil {
+func (c *a2A2HServiceClient) Start(ctx context.Context, req *v1.A2A2HServiceStartRequest) (*v1.A2A2HServiceStartResponse, error) {
+	var res v1.A2A2HServiceStartResponse
+	if err := c.client.CallUnary(ctx, a2A2HServiceStartSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *a2A2HServiceClient) Warn(ctx context.Context, req *v1.WarnRequest) (*v1.WarnResponse, error) {
-	var res v1.WarnResponse
-	if err := c.client.CallUnary(ctx, a2A2HServiceWarnSpec(), req, &res); err != nil {
+func (c *a2A2HServiceClient) Feed(ctx context.Context, req *v1.A2A2HServiceFeedRequest) (*v1.A2A2HServiceFeedResponse, error) {
+	var res v1.A2A2HServiceFeedResponse
+	if err := c.client.CallUnary(ctx, a2A2HServiceFeedSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -636,14 +590,6 @@ func (c *a2A2HServiceClient) Warn(ctx context.Context, req *v1.WarnRequest) (*v1
 func (c *a2A2HServiceClient) Answer(ctx context.Context, req *v1.A2A2HServiceAnswerRequest) (*v1.A2A2HServiceAnswerResponse, error) {
 	var res v1.A2A2HServiceAnswerResponse
 	if err := c.client.CallUnary(ctx, a2A2HServiceAnswerSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *a2A2HServiceClient) Consequence(ctx context.Context, req *v1.ConsequenceRequest) (*v1.ConsequenceResponse, error) {
-	var res v1.ConsequenceResponse
-	if err := c.client.CallUnary(ctx, a2A2HServiceConsequenceSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -659,24 +605,24 @@ func (c *a2A2HServiceClient) End(ctx context.Context, req *v1.A2A2HServiceEndReq
 
 type a2A2HServiceHandler struct{ svc A2A2HServiceHandler }
 
-func (h a2A2HServiceHandler) announce(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.AnnounceRequest
+func (h a2A2HServiceHandler) start(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.A2A2HServiceStartRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.Announce(ctx, &req)
+	res, err := h.svc.Start(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h a2A2HServiceHandler) warn(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.WarnRequest
+func (h a2A2HServiceHandler) feed(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.A2A2HServiceFeedRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.Warn(ctx, &req)
+	res, err := h.svc.Feed(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -689,18 +635,6 @@ func (h a2A2HServiceHandler) answer(ctx context.Context, _ connect.Spec, stream 
 		return err
 	}
 	res, err := h.svc.Answer(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h a2A2HServiceHandler) consequence(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ConsequenceRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Consequence(ctx, &req)
 	if err != nil {
 		return err
 	}

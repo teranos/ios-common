@@ -73,46 +73,24 @@ service PhoneService {
   // "it would be way more interesting if it kept streaming for like 5 minutes, so you actually see what happened."
   // 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
   // 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
-  // 「[Fable 5.2] On a pair, the proposal is the showing and the option is approve, deny or delay.」
+  // 「[Fable 5.2] On an activity of A2A2HService a press ends nothing.」
   rpc Press(PressRequest) returns (PressResponse);
 }
 
 // "rns is for agent to human right now"
 // "rns needs to also be a2a2h"
 //
-// 「[Fable 5.2] A2A2HService: agent A wants to speak to agent B of the same person, and the person decides」
-// 「[Fable 5.2] on their phone. A pair is A and B.」
-// "One activity, for you, holding everything that waits on you."
-// 「[Fable 5.2] One activity holds every pair a caller has waiting on a phone. The pair that releases first」
-// 「[Fable 5.2] leads: its messages and its options are shown. Every other pair is one line.」
-// 「[Fable 5.2] The caller keeps every time. The service keeps none.」
+// 「[Fable 5.2] The caller says what the phone shows. An activity stays until End.」
 service A2A2HService {
-  // "was just requested, user could quickly resolve now"
-  // "that delay should not be an option when it just arrived"
-  // 「[Fable 5.2] Announce puts a pair on the phone, with an alert. Its options are approve and deny.」
-  // "If the live activity is not on the phone, it comes up again."
-  // 「[Fable 5.2] The service cannot see whether the activity is still on the phone. So every Announce ends it」
-  // 「[Fable 5.2] and starts it again.」
-  // "but i can dismiss it for now, like not want to deal with it now, which is different from delay"
-  // 「[Fable 5.2] When the person takes the activity off the phone, nothing is decided and nobody is told.」
-  rpc Announce(AnnounceRequest) returns (AnnounceResponse);
+  // 「[Fable 5.2] Alerts. One of the same name that is going is ended first.」
+  rpc Start(A2A2HServiceStartRequest) returns (A2A2HServiceStartResponse);
 
-  // "is about to hit, needs action now otherwise it releases on its own"
-  // 「[Fable 5.2] Warn is Announce with a third option: delay. Pressing delay shows the caller's delays.」
-  // 「[Fable 5.2] Pressing one of them is the decision. If none is pressed within a minute, approve, delay」
-  // 「[Fable 5.2] and deny are shown again.」
-  rpc Warn(WarnRequest) returns (WarnResponse);
+  // 「[Fable 5.2] Alerts only with a title.」
+  rpc Feed(A2A2HServiceFeedRequest) returns (A2A2HServiceFeedResponse);
 
-  // 「[Fable 5.2] Answer gives the caller the person's decision. The service never calls back.」
+  // 「[Fable 5.2] Every press after the one named.」
   rpc Answer(A2A2HServiceAnswerRequest) returns (A2A2HServiceAnswerResponse);
 
-  // "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
-  // 「[Fable 5.2] Consequence tells the phone what a decision led to. Only a failure alerts.」
-  // 「[Fable 5.2] Between a decision and its consequence, Announce and Warn of that pair are refused.」
-  rpc Consequence(ConsequenceRequest) returns (ConsequenceResponse);
-
-  // "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
-  // 「[Fable 5.2] End takes a pair off the phone at once. The activity ends when it holds no pair.」
   rpc End(A2A2HServiceEndRequest) returns (A2A2HServiceEndResponse);
 }
 
@@ -234,8 +212,6 @@ message PressRequest {
   string option = 4;
   // 「[Fable 5.2] The press whole, as A2UI's action.」
   google.protobuf.Struct action = 5;
-  // 「[Fable 5.2] On a pair: the delay picked, by name. Empty when delay was only opened.」
-  string delay = 6;
 }
 
 message PressResponse {
@@ -243,138 +219,53 @@ message PressResponse {
   google.protobuf.Timestamp closes = 1;
 }
 
-// 「[Fable 5.2] A pair that waits, as its caller says it.」
-message Waits {
-  // 「[Fable 5.2] The caller's name for the pair.」
-  string pair = 1;
-  // 「[Fable 5.2] The phone.」
+message A2A2HServiceStartRequest {
+  string activity = 1;
   string phone = 2;
-  // 「[Fable 5.2] A, by its name.」
-  string from = 3;
-  // 「[Fable 5.2] B, by its name.」
-  string to = 4;
-  // 「[Fable 5.2] One word, fewer than 8 characters. The island shows it in its smallest state.」
-  string word = 5;
-  // 「[Fable 5.2] The caller's name for this showing. The same name again changes nothing.」
-  string showing = 6;
-  // 「[Fable 5.2] The messages that wait, oldest first. No message is cut. If they do not all fit, the oldest」
-  // 「[Fable 5.2] that fit are shown, with how many more wait. A message that does not fit on its own is」
-  // 「[Fable 5.2] shown as its length.」
-  repeated Said messages = 7;
-  // 「[Fable 5.2] When the caller releases it if the person decides nothing. Shown as the time left.」
-  google.protobuf.Timestamp releases = 8;
+  string word = 3;
+  string title = 4;
+  string body = 5;
+  repeated google.protobuf.Struct a2ui = 6;
 }
 
-// 「[Fable 5.2] One message.」
-message Said {
-  // 「[Fable 5.2] The caller's name for it.」
-  string name = 1;
-  string says = 2;
-}
-
-// 「[Fable 5.2] One delay the person can pick. What it does is the caller's.」
-message Delay {
-  // 「[Fable 5.2] The caller's name for it.」
-  string name = 1;
-  // 「[Fable 5.2] What the button says: at most 4 characters.」
-  string text = 2;
-}
-
-message AnnounceRequest {
-  Waits waits = 1;
-}
-
-message AnnounceResponse {
-  // 「[Fable 5.2] The service's name of this start.」
+message A2A2HServiceStartResponse {
   string start = 1;
-  // 「[Fable 5.2] When Apple took it.」
   google.protobuf.Timestamp at = 2;
-  // 「[Fable 5.2] The messages that are on the phone, by name. A decision is on these only.」
-  repeated string shown = 3;
 }
 
-message WarnRequest {
-  Waits waits = 1;
-  // 「[Fable 5.2] One to four delays, in the order they are shown.」
-  repeated Delay delays = 2;
+message A2A2HServiceFeedRequest {
+  string activity = 1;
+  repeated google.protobuf.Struct a2ui = 2;
+  string title = 3;
+  string body = 4;
 }
 
-message WarnResponse {
-  // 「[Fable 5.2] The service's name of this start.」
-  string start = 1;
-  // 「[Fable 5.2] When Apple took it.」
-  google.protobuf.Timestamp at = 2;
-  // 「[Fable 5.2] The messages that are on the phone, by name. A decision is on these only.」
-  repeated string shown = 3;
-}
-
-message A2A2HServiceAnswerRequest {
-  string pair = 1;
-}
-
-message A2A2HServiceAnswerResponse {
-  // 「[Fable 5.2] The start that is going.」
-  string start = 1;
-  // 「[Fable 5.2] The showing on the phone.」
-  string showing = 2;
-  // 「[Fable 5.2] Unset until the person decided.」
-  Pressed pressed = 3;
-}
-
-message Pressed {
-  Decision decision = 1;
-  // 「[Fable 5.2] The delay picked, by name. Only with DECISION_DELAY.」
-  string delay = 2;
-  // 「[Fable 5.2] The messages the decision is on, by name.」
-  repeated string messages = 3;
-  // 「[Fable 5.2] When it was pressed.」
-  google.protobuf.Timestamp at = 4;
-}
-
-enum Decision {
-  DECISION_UNSPECIFIED = 0;
-  DECISION_APPROVE = 1;
-  DECISION_DENY = 2;
-  DECISION_DELAY = 3;
-}
-
-message ConsequenceRequest {
-  string pair = 1;
-  Consequence consequence = 2;
-  // 「[Fable 5.2] With CONSEQUENCE_FAILED: the Error, whole.」
-  google.protobuf.Struct error = 3;
-  // "and i see the first sentence of the last message of an agent in the live activity as the last thing"
-  // 「[Fable 5.2] With CONSEQUENCE_ENDED: what B answered.」
-  string answered = 4;
-  // 「[Fable 5.2] With CONSEQUENCE_ENDED: when it leaves the phone if the person does not dismiss it.」
-  google.protobuf.Timestamp leaves = 5;
-}
-
-message ConsequenceResponse {
-  // 「[Fable 5.2] When Apple took it.」
+message A2A2HServiceFeedResponse {
   google.protobuf.Timestamp at = 1;
 }
 
-enum Consequence {
-  CONSEQUENCE_UNSPECIFIED = 0;
-  // 「[Fable 5.2] B's turn runs. The pair stays on the phone.」
-  CONSEQUENCE_RUNS = 1;
-  // 「[Fable 5.2] B's turn ended. Its answer is shown, with dismiss.」
-  CONSEQUENCE_ENDED = 2;
-  // 「[Fable 5.2] Denied. The pair leaves the phone.」
-  CONSEQUENCE_DENIED = 3;
-  // 「[Fable 5.2] Delayed. The pair leaves the phone.」
-  CONSEQUENCE_DELAYED = 4;
-  // 「[Fable 5.2] It failed. The Error is shown, with an alert, and stays.」
-  CONSEQUENCE_FAILED = 5;
+message A2A2HServiceAnswerRequest {
+  string activity = 1;
+  int64 after = 2;
+}
+
+message A2A2HServiceAnswerResponse {
+  string start = 1;
+  repeated Pressed presses = 2;
+}
+
+message Pressed {
+  int64 number = 1;
+  string option = 2;
+  google.protobuf.Struct action = 3;
+  google.protobuf.Timestamp at = 4;
 }
 
 message A2A2HServiceEndRequest {
-  string pair = 1;
+  string activity = 1;
 }
 
 message A2A2HServiceEndResponse {
-  // 「[Fable 5.2] When Apple took it.」
   google.protobuf.Timestamp at = 1;
 }
 
@@ -426,6 +317,4 @@ enum Reason {
   // "why not with MAX8CHAR"
   // 「[Opus 5.5] invalid_argument: the start's word is 8 characters or more.」
   REASON_MAX8CHAR = 21;
-  // 「[Fable 5.2] failed_precondition: the pair has a decision, and its caller has not said the consequence.」
-  REASON_NO_CONSEQUENCE = 22;
 }

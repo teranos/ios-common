@@ -43,13 +43,13 @@
 
 "so these are new 1,2,3,4.. rows"
 
-「[Fable 5.2] Each row is proven from a session with the `activity` CLI, on the phone: what the CLI says is what every other caller builds to. A pair is agent A and agent B: the agent that wants to speak, and the agent it wants to speak to.」
+「[Fable 5.2] Each row is proven from a session with the `activity` CLI, on the phone.」
 
 | | PR | After it | Where it stands |
 |---|---|---|---|
-| 1 | The contract | a2a2h is in the contract, beside agent to human, which is as it was. buf generates from it and it breaks no caller. | #57, draft |
-| 2 | Announce | `activity a2a2h announce <B> <message>`: the phone alerts, and says A wants to speak to B, the message and the time left, with approve and deny and no delay. Taken off the phone and announced again with a second message, it is back with both. | |
-| 3 | Press, Answer | A press shows as being done. `activity a2a2h answer <B>` prints the decision, and the messages it was on. | |
-| 4 | Consequence, End | `activity a2a2h consequence <B> runs`: it stays, saying B's turn runs. `ended`: off at once. `failed`: the Error comes up, alerting, and stays. `activity a2a2h end <B>`: off at once. | |
-| 5 | Warn | `activity a2a2h warn <B> <message> <delays>`: the phone alerts a second time, with delay between approve and deny. | |
-| 6 | The delays | Pressing delay shows the delays in 4a to 4d, as their text. One pressed is the decision `answer` prints. None pressed for a minute: approve, delay and deny again. | |
+| 1 | The contract | a2a2h is in the contract. | #57, draft |
+| 2 | Start | `activity a2a2h start <word> <a2ui>`: the phone alerts and shows it. Run again, it comes up again. | |
+| 3 | Feed | `activity a2a2h feed <a2ui>`: what it shows changes at once. With a title it alerts. | |
+| 4 | Press, Answer | Any option shown can be pressed, and the activity stays. `activity a2a2h answer` prints every press. | |
+| 5 | End | `activity a2a2h end`: off the phone at once. | |
+| 6 | The island | An option is drawn with its text. An option that holds options opens them. | |
