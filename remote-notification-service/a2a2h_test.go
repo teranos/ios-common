@@ -43,7 +43,7 @@ func wantsToSpeak(t *testing.T, name, to, says string) *rnsv1.A2A2HServiceStartR
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &rnsv1.A2A2HServiceStartRequest{Activity: name, To: to, Phone: "phone", Word: "a2a", Title: name + " wants to speak to " + to, A2Ui: []*structpb.Struct{surface}}
+	return &rnsv1.A2A2HServiceStartRequest{Activity: name, To: to, Phone: "phone", Title: name + " wants to speak to " + to, A2Ui: []*structpb.Struct{surface}}
 }
 
 func phoneSays(t *testing.T, s *service, start, token string) {
@@ -69,7 +69,7 @@ func TestAnAgentThatWantsToSpeakToAnotherIsOnThePhoneWithBothNames(t *testing.T)
 	if err := json.Unmarshal(a.told[0].Attributes, &attributes); err != nil {
 		t.Fatal(err)
 	}
-	if attributes["activity"] != started.GetStart() || attributes["word"] != "a2a" {
+	if _, worded := attributes["word"]; attributes["activity"] != started.GetStart() || worded {
 		t.Fatalf("the island is given %v", attributes)
 	}
 	told := a.told[0]

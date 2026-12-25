@@ -57,8 +57,10 @@ func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequ
 	case len(said.GetA2Ui()) == 0:
 		return nil, invalid("a start displays something, and this has no a2ui")
 	}
-	if no := oneWord(word); no != nil {
-		return nil, refuses(no)
+	if word != "" {
+		if no := oneWord(word); no != nil {
+			return nil, refuses(no)
+		}
 	}
 	var nonce [8]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
@@ -69,7 +71,13 @@ func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequ
 	if err != nil {
 		return nil, invalid("its a2ui did not marshal: " + err.Error())
 	}
-	attributes, err := json.Marshal(map[string]string{"waits": "a2a2h/" + name, "kind": attributesKind, "title": "", "word": word, "activity": id + "#" + start})
+	held := map[string]string{"waits": "a2a2h/" + name, "kind": attributesKind, "title": "", "activity": id + "#" + start}
+	// "and we dont need to display a2a"
+	// 「[Opus 5.6] The lock screen draws a word in the place of who is spoken to, so it is sent only where one is given.」
+	if word != "" {
+		held["word"] = word
+	}
+	attributes, err := json.Marshal(held)
 	if err != nil {
 		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "its attributes did not marshal: %v", err))
 	}

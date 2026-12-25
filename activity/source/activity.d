@@ -68,18 +68,18 @@ int run(string[] args)
 
 int usage()
 {
-    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end | activity a2a2h start <B> <word> <a2ui> | activity a2a2h end");
+    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end | activity a2a2h start <B> <a2ui> | activity a2a2h end");
     return 2;
 }
 
 // "Agent to agent messages get their own contract in remote notification service."
 int a2a2h(string name, string[] args)
 {
-    if (args.length == 4 && args[0] == "start")
-        return speak(name, args[1], args[2], args[3]);
+    if (args.length == 3 && args[0] == "start")
+        return speak(name, args[1], args[2]);
     if (args.length == 1 && args[0] == "end")
         return unspoken(name);
-    refused("a2a2h", "nothing was done", "activity a2a2h start <B> <word> <a2ui> | activity a2a2h end");
+    refused("a2a2h", "nothing was done", "activity a2a2h start <B> <a2ui> | activity a2a2h end");
     return 2;
 }
 
@@ -103,26 +103,25 @@ bool messages(string typed, out Struct[] a2ui, out string why)
     return true;
 }
 
-A2A2HServiceStartRequest speaking(string name, string to, string word, Struct[] a2ui, string phone)
+A2A2HServiceStartRequest speaking(string name, string to, Struct[] a2ui, string phone)
 {
     auto asked = new A2A2HServiceStartRequest;
     asked.activity = name;
     asked.to = to;
     asked.phone = phone;
-    asked.word = word;
     asked.title = name ~ " wants to speak to " ~ to;
     asked.a2ui = a2ui;
     return asked;
 }
 
-int speak(string name, string to, string word, string typed)
+int speak(string name, string to, string typed)
 {
     Struct[] a2ui;
     string why;
     if (!messages(typed, a2ui, why))
         return refused("a2a2h start", "nothing was started", why);
     A2A2HServiceStartResponse said;
-    if (const failed = call("Start", speaking(name, to, word, a2ui, environment.get("ACTIVITY_PHONE", phoneDefault)), said, a2a2hService))
+    if (const failed = call("Start", speaking(name, to, a2ui, environment.get("ACTIVITY_PHONE", phoneDefault)), said, a2a2hService))
         return failed;
     writeln(said.toJSONValue.toString);
     return 0;
@@ -739,10 +738,10 @@ unittest
     assert(messages(`{"says":"one"}`, a2ui, why) && a2ui.length == 1, why);
     a2ui = null;
     assert(messages(`[{"says":"one"},{"says":"two"}]`, a2ui, why) && a2ui.length == 2, why);
-    auto asked = speaking("Rose", "Tulip", "a2a", a2ui, "phone");
+    auto asked = speaking("Rose", "Tulip", a2ui, "phone");
     auto bytes = asked.toProtobuf.array;
     auto back = bytes.fromProtobuf!A2A2HServiceStartRequest;
-    assert(back.activity == "Rose" && back.to == "Tulip" && back.word == "a2a" && back.phone == "phone");
+    assert(back.activity == "Rose" && back.to == "Tulip" && back.word.length == 0 && back.phone == "phone");
     assert(back.title == "Rose wants to speak to Tulip" && back.a2ui[1].toJSONValue["says"].str == "two");
     foreach (wrong; ["one", `"one"`, `[1]`])
     {
