@@ -550,25 +550,62 @@ func lockGround(_ slots: Slots) -> Color {
 }
 
 // "It can just be a widget of the same like shape, form, structure."
-// 「[Opus 5.6] The expanded island's four slots on the Home Screen. No camera: slot 1's two sides are each half of it.」
-// 「[Opus 5.6] As high as the expanded island, and drawn smaller, whole, where the phone's widget is lower than that.」
+// "the one row doesn't need to be that big" / "It could all be one row."
+// 「[Opus 5.6] The four slots on the Home Screen, as big as the widget is: slot 1 is one row, and slots 2, 3 and 4」
+// 「[Opus 5.6] have equal row height in what is left. Nothing of it is the island's: that is drawn as it was.」
+private enum Home {
+  static let one: CGFloat = 32
+  static let side: CGFloat = 16
+  static let mark: CGFloat = 12
+  static let text: CGFloat = 18
+}
+
+private struct HomeOne: View {
+  let slots: Slots
+
+  var body: some View {
+    HStack(spacing: 0) {
+      markDrawn.font(.system(size: Home.mark, design: .monospaced)).foregroundColor(slots.markColour)
+        .frame(width: Home.text, alignment: .leading)
+      HStack(spacing: Law.symbol) {
+        ForEach(Array(slots.left.enumerated()), id: \.offset) { at, said in
+          Text(said).foregroundColor(at == 0 ? .white : onDarkSecondary)
+        }
+        Spacer(minLength: 0)
+        ForEach(Array(slots.right.enumerated()), id: \.offset) { _, said in
+          Text(said).foregroundColor(onDarkSecondary)
+        }
+      }
+      .lineLimit(1).minimumScaleFactor(Law.least)
+    }
+    .font(Law.text).padding(.horizontal, Home.side).frame(height: Home.one)
+  }
+}
+
 @available(iOS 17.2, *)
 struct HomeSlots: View {
   let slots: Slots
 
   var body: some View {
-    GeometryReader { room in
-      let scale = min(1, room.size.height / Law.high)
-      VStack(spacing: 0) {
+    VStack(spacing: 0) {
+      HomeOne(slots: slots)
+      ForEach(0..<3, id: \.self) { at in
+        let said = slots.rows.indices.contains(at) ? slots.rows[at] : nil
         HStack(spacing: 0) {
-          SlotOneLeft(slots: slots)
-          SlotOneRight(slots: slots)
+          ZStack(alignment: .leading) {
+            Color.clear
+            // 「[Opus 5.6] Slot 4 has no symbol.」
+            if at < 2, case .spark? = said {
+              RoundedRectangle(cornerRadius: Law.corner).fill(slots.tint).frame(width: Law.symbol, height: Law.symbol)
+            }
+          }
+          .frame(width: Home.text)
+          SaidDrawn(said: said, slots: slots)
         }
-        ExpandedSlots(slots: slots)
+        .font(Law.text).padding(.horizontal, Home.side)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .top) { SlotRule() }
       }
-      .frame(width: room.size.width / scale)
-      .scaleEffect(scale)
-      .position(x: room.size.width / 2, y: room.size.height / 2)
     }
   }
 }

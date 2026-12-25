@@ -65,7 +65,7 @@ private func drawAll() throws {
       ("logged-out", UsageRead(said: nil, notRead: "open the app to log in"), true),
     ]
     for (name, read, old) in reads {
-      for (size, wide, high) in [("", 364.0, 170.0), ("-low", 292.0, 141.0)] {
+      for (size, wide, high) in [("", 364.0, 170.0), ("-low", 321.0, 148.0)] {
         let slots = slotsOf(read, old: old)
         try keep(
           HomeSlots(slots: slots).frame(width: wide, height: high).background(slots.ground)

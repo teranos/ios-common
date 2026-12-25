@@ -53,7 +53,7 @@
         name = "The axioma is the one agreed to";
         run = ''
           shasum -a 256 island/widget/Axioma.swift
-          echo "ddaf4dc6fa66ef6fbd8cb86bfba56d2593edcdc3e3bdb2c67d0a015dcaf38f75  island/widget/Axioma.swift" | shasum -a 256 -c -
+          echo "6ce68dc6ca601602569feda7bb1e366929c7754587e08ba3d49c8abd2b843e79  island/widget/Axioma.swift" | shasum -a 256 -c -
         '';
       }
       {

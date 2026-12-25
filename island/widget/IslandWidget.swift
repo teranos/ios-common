@@ -255,11 +255,7 @@ private func markColor(_ state: WaitsAttributes.ContentState, stale: Bool) -> Co
 // 「[Opus 5.5] Slot 1's lines with {at} as the hour and minute where the phone is, of the moment the node names.」
 @available(iOS 17.2, *)
 private func timed(_ lines: [String], _ state: WaitsAttributes.ContentState) -> [String] {
-  timed(lines, at: state.at)
-}
-
-private func timed(_ lines: [String], at: Double?) -> [String] {
-  guard let at else { return lines }
+  guard let at = state.at else { return lines }
   let format = DateFormatter()
   format.timeZone = .current
   format.dateFormat = "HH:mm"
@@ -303,8 +299,8 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
 }
 
 // "It can just be a widget of the same like shape, form, structure."
-// 「[Opus 5.6] Sentry's usage in the same slots: 1b and 1c as the node says them, with when it was read under 1c, and a」
-// 「[Opus 5.6] row a slot. The mark is the accent where there is nothing to do, the severity's colour where there is, and」
+// 「[Opus 5.6] Sentry's usage in the same slots: in 1b its name and count, in 1c how long it lasts, and a row a slot.」
+// 「[Opus 5.6] The mark is the accent where there is nothing to do, the severity's colour where there is, and」
 // 「[Opus 5.6] grey where what is drawn is old. Not read, the last slot says why.」
 @available(iOS 17.2, *)
 func slotsOf(_ read: UsageRead, old: Bool) -> Slots {
@@ -315,7 +311,7 @@ func slotsOf(_ read: UsageRead, old: Bool) -> Slots {
   return Slots(
     markColour: colour, tint: colour, ground: surface,
     left: read.said?.head ?? ["Sentry Usage"],
-    right: read.said.map { Array($0.side.prefix(2)) + timed(["read {at}"], at: $0.at) } ?? [],
+    right: (read.said?.side.last).map { [$0] } ?? [],
     rows: rows, locked: [], text: "", due: 0, four: nil, choice: nil, activity: "", surface: nil, lead: nil,
     opens: usageURL(read.said?.link))
 }
