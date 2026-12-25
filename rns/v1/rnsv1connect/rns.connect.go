@@ -59,8 +59,8 @@ const (
 	A2A2HServiceWarnProcedure = "/rns.v1.A2A2HService/Warn"
 	// A2A2HServiceAnswerProcedure is the procedure name of the A2A2HService's Answer RPC.
 	A2A2HServiceAnswerProcedure = "/rns.v1.A2A2HService/Answer"
-	// A2A2HServiceOutcomeProcedure is the procedure name of the A2A2HService's Outcome RPC.
-	A2A2HServiceOutcomeProcedure = "/rns.v1.A2A2HService/Outcome"
+	// A2A2HServiceConsequenceProcedure is the procedure name of the A2A2HService's Consequence RPC.
+	A2A2HServiceConsequenceProcedure = "/rns.v1.A2A2HService/Consequence"
 	// A2A2HServiceEndProcedure is the procedure name of the A2A2HService's End RPC.
 	A2A2HServiceEndProcedure = "/rns.v1.A2A2HService/End"
 )
@@ -364,7 +364,7 @@ type PhoneServiceClient interface {
 	// 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
 	// 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
 	// 「[Fable 5.2] On a pair of A2A2HService the proposal is the showing, the option is approve, deny or delay, and」
-	// 「[Fable 5.2] it stays until its caller says its outcome.」
+	// 「[Fable 5.2] it stays until its caller says its consequence.」
 	Press(context.Context, *v1.PressRequest) (*v1.PressResponse, error)
 }
 
@@ -387,7 +387,7 @@ type PhoneServiceHandler interface {
 	// 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
 	// 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
 	// 「[Fable 5.2] On a pair of A2A2HService the proposal is the showing, the option is approve, deny or delay, and」
-	// 「[Fable 5.2] it stays until its caller says its outcome.」
+	// 「[Fable 5.2] it stays until its caller says its consequence.」
 	Press(context.Context, *v1.PressRequest) (*v1.PressResponse, error)
 }
 
@@ -504,11 +504,11 @@ var (
 			Procedure:  A2A2HServiceAnswerProcedure,
 		}
 	})
-	a2A2HServiceOutcomeSpec = sync.OnceValue(func() connect.Spec {
+	a2A2HServiceConsequenceSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Outcome"),
-			Procedure:  A2A2HServiceOutcomeProcedure,
+			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("A2A2HService").Methods().ByName("Consequence"),
+			Procedure:  A2A2HServiceConsequenceProcedure,
 		}
 	})
 	a2A2HServiceEndSpec = sync.OnceValue(func() connect.Spec {
@@ -549,11 +549,11 @@ type A2A2HServiceClient interface {
 	// "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
 	// "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
 	// "It releases by itself. Everything A said reaches agent B."
-	// 「[Fable 5.2] Outcome says what became of the pair, after a press or as it released by itself (C6), each time」
-	// 「[Fable 5.2] it moves on. From a press until its outcome the phone shows that press as being done, and neither」
-	// 「[Fable 5.2] Announce nor Warn is taken. An outcome never alerts but a failure: that one comes up, alerting,」
+	// 「[Fable 5.2] Consequence says what a decision led to, or the release of a pair by itself (C6), each time」
+	// 「[Fable 5.2] it moves on. From a press until its consequence the phone shows that press as being done, and neither」
+	// 「[Fable 5.2] Announce nor Warn is taken. A consequence never alerts but a failure: that one comes up, alerting,」
 	// 「[Fable 5.2] with the Error whole, and stays until the person takes it off or the service's most hours.」
-	Outcome(context.Context, *v1.OutcomeRequest) (*v1.OutcomeResponse, error)
+	Consequence(context.Context, *v1.ConsequenceRequest) (*v1.ConsequenceResponse, error)
 	// 「[Fable 5.2] End takes the pair off the phone at once, whatever it showed. The service takes it off itself at」
 	// 「[Fable 5.2] its most hours, a setting: the pair waits on, as when the person took it off.」
 	End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error)
@@ -594,11 +594,11 @@ type A2A2HServiceHandler interface {
 	// "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
 	// "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
 	// "It releases by itself. Everything A said reaches agent B."
-	// 「[Fable 5.2] Outcome says what became of the pair, after a press or as it released by itself (C6), each time」
-	// 「[Fable 5.2] it moves on. From a press until its outcome the phone shows that press as being done, and neither」
-	// 「[Fable 5.2] Announce nor Warn is taken. An outcome never alerts but a failure: that one comes up, alerting,」
+	// 「[Fable 5.2] Consequence says what a decision led to, or the release of a pair by itself (C6), each time」
+	// 「[Fable 5.2] it moves on. From a press until its consequence the phone shows that press as being done, and neither」
+	// 「[Fable 5.2] Announce nor Warn is taken. A consequence never alerts but a failure: that one comes up, alerting,」
 	// 「[Fable 5.2] with the Error whole, and stays until the person takes it off or the service's most hours.」
-	Outcome(context.Context, *v1.OutcomeRequest) (*v1.OutcomeResponse, error)
+	Consequence(context.Context, *v1.ConsequenceRequest) (*v1.ConsequenceResponse, error)
 	// 「[Fable 5.2] End takes the pair off the phone at once, whatever it showed. The service takes it off itself at」
 	// 「[Fable 5.2] its most hours, a setting: the pair waits on, as when the person took it off.」
 	End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error)
@@ -611,7 +611,7 @@ func RegisterA2A2HServiceHandler(server *connect.Server, svc A2A2HServiceHandler
 		connect.Method{Spec: a2A2HServiceAnnounceSpec(), Handler: adapter.announce},
 		connect.Method{Spec: a2A2HServiceWarnSpec(), Handler: adapter.warn},
 		connect.Method{Spec: a2A2HServiceAnswerSpec(), Handler: adapter.answer},
-		connect.Method{Spec: a2A2HServiceOutcomeSpec(), Handler: adapter.outcome},
+		connect.Method{Spec: a2A2HServiceConsequenceSpec(), Handler: adapter.consequence},
 		connect.Method{Spec: a2A2HServiceEndSpec(), Handler: adapter.end},
 	)
 }
@@ -631,8 +631,8 @@ func (UnimplementedA2A2HServiceHandler) Answer(context.Context, *v1.A2A2HService
 	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Answer is not implemented")
 }
 
-func (UnimplementedA2A2HServiceHandler) Outcome(context.Context, *v1.OutcomeRequest) (*v1.OutcomeResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Outcome is not implemented")
+func (UnimplementedA2A2HServiceHandler) Consequence(context.Context, *v1.ConsequenceRequest) (*v1.ConsequenceResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.A2A2HService.Consequence is not implemented")
 }
 
 func (UnimplementedA2A2HServiceHandler) End(context.Context, *v1.A2A2HServiceEndRequest) (*v1.A2A2HServiceEndResponse, error) {
@@ -667,9 +667,9 @@ func (c *a2A2HServiceClient) Answer(ctx context.Context, req *v1.A2A2HServiceAns
 	return &res, nil
 }
 
-func (c *a2A2HServiceClient) Outcome(ctx context.Context, req *v1.OutcomeRequest) (*v1.OutcomeResponse, error) {
-	var res v1.OutcomeResponse
-	if err := c.client.CallUnary(ctx, a2A2HServiceOutcomeSpec(), req, &res); err != nil {
+func (c *a2A2HServiceClient) Consequence(ctx context.Context, req *v1.ConsequenceRequest) (*v1.ConsequenceResponse, error) {
+	var res v1.ConsequenceResponse
+	if err := c.client.CallUnary(ctx, a2A2HServiceConsequenceSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -721,12 +721,12 @@ func (h a2A2HServiceHandler) answer(ctx context.Context, _ connect.Spec, stream 
 	return stream.Send(res)
 }
 
-func (h a2A2HServiceHandler) outcome(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.OutcomeRequest
+func (h a2A2HServiceHandler) consequence(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ConsequenceRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.Outcome(ctx, &req)
+	res, err := h.svc.Consequence(ctx, &req)
 	if err != nil {
 		return err
 	}

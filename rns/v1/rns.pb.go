@@ -87,67 +87,67 @@ func (Decision) EnumDescriptor() ([]byte, []int) {
 	return file_rns_v1_rns_proto_rawDescGZIP(), []int{0}
 }
 
-// 「[Fable 5.2] What became of a pair, as its caller says it.」
-type Became int32
+// 「[Fable 5.2] The consequence of a decision, or of a release by itself, as its caller says it.」
+type Consequence int32
 
 const (
-	Became_BECAME_UNSPECIFIED Became = 0
+	Consequence_CONSEQUENCE_UNSPECIFIED Consequence = 0
 	// 「[Fable 5.2] What was let through reached B, and B's turn runs: it stays on the phone, saying so.」
-	Became_BECAME_RUNS Became = 1
+	Consequence_CONSEQUENCE_RUNS Consequence = 1
 	// 「[Fable 5.2] B's turn ended: it is off the phone at once.」
-	Became_BECAME_ENDED Became = 2
+	Consequence_CONSEQUENCE_ENDED Consequence = 2
 	// 「[Fable 5.2] It does not reach B: it is off the phone at once.」
-	Became_BECAME_DENIED Became = 3
+	Consequence_CONSEQUENCE_DENIED Consequence = 3
 	// 「[Fable 5.2] It is delayed: it is off the phone at once, until its caller warns again.」
-	Became_BECAME_DELAYED Became = 4
+	Consequence_CONSEQUENCE_DELAYED Consequence = 4
 	// 「[Fable 5.2] What was pressed, or its release, was not done: the Error is on the phone.」
-	Became_BECAME_FAILED Became = 5
+	Consequence_CONSEQUENCE_FAILED Consequence = 5
 )
 
-// Enum value maps for Became.
+// Enum value maps for Consequence.
 var (
-	Became_name = map[int32]string{
-		0: "BECAME_UNSPECIFIED",
-		1: "BECAME_RUNS",
-		2: "BECAME_ENDED",
-		3: "BECAME_DENIED",
-		4: "BECAME_DELAYED",
-		5: "BECAME_FAILED",
+	Consequence_name = map[int32]string{
+		0: "CONSEQUENCE_UNSPECIFIED",
+		1: "CONSEQUENCE_RUNS",
+		2: "CONSEQUENCE_ENDED",
+		3: "CONSEQUENCE_DENIED",
+		4: "CONSEQUENCE_DELAYED",
+		5: "CONSEQUENCE_FAILED",
 	}
-	Became_value = map[string]int32{
-		"BECAME_UNSPECIFIED": 0,
-		"BECAME_RUNS":        1,
-		"BECAME_ENDED":       2,
-		"BECAME_DENIED":      3,
-		"BECAME_DELAYED":     4,
-		"BECAME_FAILED":      5,
+	Consequence_value = map[string]int32{
+		"CONSEQUENCE_UNSPECIFIED": 0,
+		"CONSEQUENCE_RUNS":        1,
+		"CONSEQUENCE_ENDED":       2,
+		"CONSEQUENCE_DENIED":      3,
+		"CONSEQUENCE_DELAYED":     4,
+		"CONSEQUENCE_FAILED":      5,
 	}
 )
 
-func (x Became) Enum() *Became {
-	p := new(Became)
+func (x Consequence) Enum() *Consequence {
+	p := new(Consequence)
 	*p = x
 	return p
 }
 
-func (x Became) String() string {
+func (x Consequence) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (Became) Descriptor() protoreflect.EnumDescriptor {
+func (Consequence) Descriptor() protoreflect.EnumDescriptor {
 	return file_rns_v1_rns_proto_enumTypes[1].Descriptor()
 }
 
-func (Became) Type() protoreflect.EnumType {
+func (Consequence) Type() protoreflect.EnumType {
 	return &file_rns_v1_rns_proto_enumTypes[1]
 }
 
-func (x Became) Number() protoreflect.EnumNumber {
+func (x Consequence) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use Became.Descriptor instead.
-func (Became) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use Consequence.Descriptor instead.
+func (Consequence) EnumDescriptor() ([]byte, []int) {
 	return file_rns_v1_rns_proto_rawDescGZIP(), []int{1}
 }
 
@@ -201,8 +201,8 @@ const (
 	// "why not with MAX8CHAR"
 	// 「[Opus 5.5] invalid_argument: the start's word is 8 characters or more.」
 	Reason_REASON_MAX8CHAR Reason = 21
-	// 「[Fable 5.2] failed_precondition: the pair has a press whose outcome its caller has not said.」
-	Reason_REASON_NO_OUTCOME Reason = 22
+	// 「[Fable 5.2] failed_precondition: the pair has a decision whose consequence its caller has not said.」
+	Reason_REASON_NO_CONSEQUENCE Reason = 22
 )
 
 // Enum value maps for Reason.
@@ -230,7 +230,7 @@ var (
 		19: "REASON_APPLE_REFUSED",
 		20: "REASON_FAILED",
 		21: "REASON_MAX8CHAR",
-		22: "REASON_NO_OUTCOME",
+		22: "REASON_NO_CONSEQUENCE",
 	}
 	Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":      0,
@@ -255,7 +255,7 @@ var (
 		"REASON_APPLE_REFUSED":    19,
 		"REASON_FAILED":           20,
 		"REASON_MAX8CHAR":         21,
-		"REASON_NO_OUTCOME":       22,
+		"REASON_NO_CONSEQUENCE":   22,
 	}
 )
 
@@ -1893,30 +1893,30 @@ func (x *Pressed) GetAt() *timestamppb.Timestamp {
 	return nil
 }
 
-type OutcomeRequest struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Pair   string                 `protobuf:"bytes,1,opt,name=pair,proto3" json:"pair,omitempty"`
-	Became Became                 `protobuf:"varint,2,opt,name=became,proto3,enum=rns.v1.Became" json:"became,omitempty"`
+type ConsequenceRequest struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Pair        string                 `protobuf:"bytes,1,opt,name=pair,proto3" json:"pair,omitempty"`
+	Consequence Consequence            `protobuf:"varint,2,opt,name=consequence,proto3,enum=rns.v1.Consequence" json:"consequence,omitempty"`
 	// 「[Fable 5.2] Where it failed: the Error whole, as sacred-error writes it.」
 	Error         *structpb.Struct `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *OutcomeRequest) Reset() {
-	*x = OutcomeRequest{}
+func (x *ConsequenceRequest) Reset() {
+	*x = ConsequenceRequest{}
 	mi := &file_rns_v1_rns_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *OutcomeRequest) String() string {
+func (x *ConsequenceRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*OutcomeRequest) ProtoMessage() {}
+func (*ConsequenceRequest) ProtoMessage() {}
 
-func (x *OutcomeRequest) ProtoReflect() protoreflect.Message {
+func (x *ConsequenceRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_rns_v1_rns_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1928,33 +1928,33 @@ func (x *OutcomeRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use OutcomeRequest.ProtoReflect.Descriptor instead.
-func (*OutcomeRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ConsequenceRequest.ProtoReflect.Descriptor instead.
+func (*ConsequenceRequest) Descriptor() ([]byte, []int) {
 	return file_rns_v1_rns_proto_rawDescGZIP(), []int{27}
 }
 
-func (x *OutcomeRequest) GetPair() string {
+func (x *ConsequenceRequest) GetPair() string {
 	if x != nil {
 		return x.Pair
 	}
 	return ""
 }
 
-func (x *OutcomeRequest) GetBecame() Became {
+func (x *ConsequenceRequest) GetConsequence() Consequence {
 	if x != nil {
-		return x.Became
+		return x.Consequence
 	}
-	return Became_BECAME_UNSPECIFIED
+	return Consequence_CONSEQUENCE_UNSPECIFIED
 }
 
-func (x *OutcomeRequest) GetError() *structpb.Struct {
+func (x *ConsequenceRequest) GetError() *structpb.Struct {
 	if x != nil {
 		return x.Error
 	}
 	return nil
 }
 
-type OutcomeResponse struct {
+type ConsequenceResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 「[Fable 5.2] When Apple took it.」
 	At            *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
@@ -1962,20 +1962,20 @@ type OutcomeResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *OutcomeResponse) Reset() {
-	*x = OutcomeResponse{}
+func (x *ConsequenceResponse) Reset() {
+	*x = ConsequenceResponse{}
 	mi := &file_rns_v1_rns_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *OutcomeResponse) String() string {
+func (x *ConsequenceResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*OutcomeResponse) ProtoMessage() {}
+func (*ConsequenceResponse) ProtoMessage() {}
 
-func (x *OutcomeResponse) ProtoReflect() protoreflect.Message {
+func (x *ConsequenceResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_rns_v1_rns_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1987,12 +1987,12 @@ func (x *OutcomeResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use OutcomeResponse.ProtoReflect.Descriptor instead.
-func (*OutcomeResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ConsequenceResponse.ProtoReflect.Descriptor instead.
+func (*ConsequenceResponse) Descriptor() ([]byte, []int) {
 	return file_rns_v1_rns_proto_rawDescGZIP(), []int{28}
 }
 
-func (x *OutcomeResponse) GetAt() *timestamppb.Timestamp {
+func (x *ConsequenceResponse) GetAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.At
 	}
@@ -2194,12 +2194,12 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\bdecision\x18\x01 \x01(\x0e2\x10.rns.v1.DecisionR\bdecision\x12\x14\n" +
 	"\x05delay\x18\x02 \x01(\tR\x05delay\x12\x1a\n" +
 	"\bmessages\x18\x03 \x03(\tR\bmessages\x12*\n" +
-	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"{\n" +
-	"\x0eOutcomeRequest\x12\x12\n" +
-	"\x04pair\x18\x01 \x01(\tR\x04pair\x12&\n" +
-	"\x06became\x18\x02 \x01(\x0e2\x0e.rns.v1.BecameR\x06became\x12-\n" +
-	"\x05error\x18\x03 \x01(\v2\x17.google.protobuf.StructR\x05error\"=\n" +
-	"\x0fOutcomeResponse\x12*\n" +
+	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\x8e\x01\n" +
+	"\x12ConsequenceRequest\x12\x12\n" +
+	"\x04pair\x18\x01 \x01(\tR\x04pair\x125\n" +
+	"\vconsequence\x18\x02 \x01(\x0e2\x13.rns.v1.ConsequenceR\vconsequence\x12-\n" +
+	"\x05error\x18\x03 \x01(\v2\x17.google.protobuf.StructR\x05error\"A\n" +
+	"\x13ConsequenceResponse\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\",\n" +
 	"\x16A2A2HServiceEndRequest\x12\x12\n" +
 	"\x04pair\x18\x01 \x01(\tR\x04pair\"E\n" +
@@ -2209,14 +2209,14 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x14DECISION_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10DECISION_APPROVE\x10\x01\x12\x11\n" +
 	"\rDECISION_DENY\x10\x02\x12\x12\n" +
-	"\x0eDECISION_DELAY\x10\x03*}\n" +
-	"\x06Became\x12\x16\n" +
-	"\x12BECAME_UNSPECIFIED\x10\x00\x12\x0f\n" +
-	"\vBECAME_RUNS\x10\x01\x12\x10\n" +
-	"\fBECAME_ENDED\x10\x02\x12\x11\n" +
-	"\rBECAME_DENIED\x10\x03\x12\x12\n" +
-	"\x0eBECAME_DELAYED\x10\x04\x12\x11\n" +
-	"\rBECAME_FAILED\x10\x05*\x88\x04\n" +
+	"\x0eDECISION_DELAY\x10\x03*\xa0\x01\n" +
+	"\vConsequence\x12\x1b\n" +
+	"\x17CONSEQUENCE_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10CONSEQUENCE_RUNS\x10\x01\x12\x15\n" +
+	"\x11CONSEQUENCE_ENDED\x10\x02\x12\x16\n" +
+	"\x12CONSEQUENCE_DENIED\x10\x03\x12\x17\n" +
+	"\x13CONSEQUENCE_DELAYED\x10\x04\x12\x16\n" +
+	"\x12CONSEQUENCE_FAILED\x10\x05*\x8c\x04\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eREASON_UNKNOWN\x10\x01\x12\x12\n" +
@@ -2240,8 +2240,8 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\fREASON_AGAIN\x10\x12\x12\x18\n" +
 	"\x14REASON_APPLE_REFUSED\x10\x13\x12\x11\n" +
 	"\rREASON_FAILED\x10\x14\x12\x13\n" +
-	"\x0fREASON_MAX8CHAR\x10\x15\x12\x15\n" +
-	"\x11REASON_NO_OUTCOME\x10\x162\x93\x02\n" +
+	"\x0fREASON_MAX8CHAR\x10\x15\x12\x19\n" +
+	"\x15REASON_NO_CONSEQUENCE\x10\x162\x93\x02\n" +
 	"\x0fActivityService\x124\n" +
 	"\x05Start\x12\x14.rns.v1.StartRequest\x1a\x15.rns.v1.StartResponse\x121\n" +
 	"\x04Feed\x12\x13.rns.v1.FeedRequest\x1a\x14.rns.v1.FeedResponse\x12.\n" +
@@ -2251,12 +2251,12 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\fPhoneService\x12L\n" +
 	"\rRegisterPhone\x12\x1c.rns.v1.RegisterPhoneRequest\x1a\x1d.rns.v1.RegisterPhoneResponse\x12U\n" +
 	"\x10RegisterActivity\x12\x1f.rns.v1.RegisterActivityRequest\x1a .rns.v1.RegisterActivityResponse\x124\n" +
-	"\x05Press\x12\x14.rns.v1.PressRequest\x1a\x15.rns.v1.PressResponse2\xd5\x02\n" +
+	"\x05Press\x12\x14.rns.v1.PressRequest\x1a\x15.rns.v1.PressResponse2\xe1\x02\n" +
 	"\fA2A2HService\x12=\n" +
 	"\bAnnounce\x12\x17.rns.v1.AnnounceRequest\x1a\x18.rns.v1.AnnounceResponse\x121\n" +
 	"\x04Warn\x12\x13.rns.v1.WarnRequest\x1a\x14.rns.v1.WarnResponse\x12O\n" +
-	"\x06Answer\x12!.rns.v1.A2A2HServiceAnswerRequest\x1a\".rns.v1.A2A2HServiceAnswerResponse\x12:\n" +
-	"\aOutcome\x12\x16.rns.v1.OutcomeRequest\x1a\x17.rns.v1.OutcomeResponse\x12F\n" +
+	"\x06Answer\x12!.rns.v1.A2A2HServiceAnswerRequest\x1a\".rns.v1.A2A2HServiceAnswerResponse\x12F\n" +
+	"\vConsequence\x12\x1a.rns.v1.ConsequenceRequest\x1a\x1b.rns.v1.ConsequenceResponse\x12F\n" +
 	"\x03End\x12\x1e.rns.v1.A2A2HServiceEndRequest\x1a\x1f.rns.v1.A2A2HServiceEndResponseB,Z*github.com/teranos/ios-common/rns/v1;rnsv1b\x06proto3"
 
 var (
@@ -2275,7 +2275,7 @@ var file_rns_v1_rns_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_rns_v1_rns_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_rns_v1_rns_proto_goTypes = []any{
 	(Decision)(0),                      // 0: rns.v1.Decision
-	(Became)(0),                        // 1: rns.v1.Became
+	(Consequence)(0),                   // 1: rns.v1.Consequence
 	(Reason)(0),                        // 2: rns.v1.Reason
 	(*StartRequest)(nil),               // 3: rns.v1.StartRequest
 	(*StartResponse)(nil),              // 4: rns.v1.StartResponse
@@ -2304,8 +2304,8 @@ var file_rns_v1_rns_proto_goTypes = []any{
 	(*A2A2HServiceAnswerRequest)(nil),  // 27: rns.v1.A2A2HServiceAnswerRequest
 	(*A2A2HServiceAnswerResponse)(nil), // 28: rns.v1.A2A2HServiceAnswerResponse
 	(*Pressed)(nil),                    // 29: rns.v1.Pressed
-	(*OutcomeRequest)(nil),             // 30: rns.v1.OutcomeRequest
-	(*OutcomeResponse)(nil),            // 31: rns.v1.OutcomeResponse
+	(*ConsequenceRequest)(nil),         // 30: rns.v1.ConsequenceRequest
+	(*ConsequenceResponse)(nil),        // 31: rns.v1.ConsequenceResponse
 	(*A2A2HServiceEndRequest)(nil),     // 32: rns.v1.A2A2HServiceEndRequest
 	(*A2A2HServiceEndResponse)(nil),    // 33: rns.v1.A2A2HServiceEndResponse
 	(*structpb.Struct)(nil),            // 34: google.protobuf.Struct
@@ -2336,9 +2336,9 @@ var file_rns_v1_rns_proto_depIdxs = []int32{
 	29, // 21: rns.v1.A2A2HServiceAnswerResponse.pressed:type_name -> rns.v1.Pressed
 	0,  // 22: rns.v1.Pressed.decision:type_name -> rns.v1.Decision
 	35, // 23: rns.v1.Pressed.at:type_name -> google.protobuf.Timestamp
-	1,  // 24: rns.v1.OutcomeRequest.became:type_name -> rns.v1.Became
-	34, // 25: rns.v1.OutcomeRequest.error:type_name -> google.protobuf.Struct
-	35, // 26: rns.v1.OutcomeResponse.at:type_name -> google.protobuf.Timestamp
+	1,  // 24: rns.v1.ConsequenceRequest.consequence:type_name -> rns.v1.Consequence
+	34, // 25: rns.v1.ConsequenceRequest.error:type_name -> google.protobuf.Struct
+	35, // 26: rns.v1.ConsequenceResponse.at:type_name -> google.protobuf.Timestamp
 	35, // 27: rns.v1.A2A2HServiceEndResponse.at:type_name -> google.protobuf.Timestamp
 	3,  // 28: rns.v1.ActivityService.Start:input_type -> rns.v1.StartRequest
 	5,  // 29: rns.v1.ActivityService.Feed:input_type -> rns.v1.FeedRequest
@@ -2351,7 +2351,7 @@ var file_rns_v1_rns_proto_depIdxs = []int32{
 	23, // 36: rns.v1.A2A2HService.Announce:input_type -> rns.v1.AnnounceRequest
 	25, // 37: rns.v1.A2A2HService.Warn:input_type -> rns.v1.WarnRequest
 	27, // 38: rns.v1.A2A2HService.Answer:input_type -> rns.v1.A2A2HServiceAnswerRequest
-	30, // 39: rns.v1.A2A2HService.Outcome:input_type -> rns.v1.OutcomeRequest
+	30, // 39: rns.v1.A2A2HService.Consequence:input_type -> rns.v1.ConsequenceRequest
 	32, // 40: rns.v1.A2A2HService.End:input_type -> rns.v1.A2A2HServiceEndRequest
 	4,  // 41: rns.v1.ActivityService.Start:output_type -> rns.v1.StartResponse
 	6,  // 42: rns.v1.ActivityService.Feed:output_type -> rns.v1.FeedResponse
@@ -2364,7 +2364,7 @@ var file_rns_v1_rns_proto_depIdxs = []int32{
 	24, // 49: rns.v1.A2A2HService.Announce:output_type -> rns.v1.AnnounceResponse
 	26, // 50: rns.v1.A2A2HService.Warn:output_type -> rns.v1.WarnResponse
 	28, // 51: rns.v1.A2A2HService.Answer:output_type -> rns.v1.A2A2HServiceAnswerResponse
-	31, // 52: rns.v1.A2A2HService.Outcome:output_type -> rns.v1.OutcomeResponse
+	31, // 52: rns.v1.A2A2HService.Consequence:output_type -> rns.v1.ConsequenceResponse
 	33, // 53: rns.v1.A2A2HService.End:output_type -> rns.v1.A2A2HServiceEndResponse
 	41, // [41:54] is the sub-list for method output_type
 	28, // [28:41] is the sub-list for method input_type

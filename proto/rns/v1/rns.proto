@@ -74,7 +74,7 @@ service PhoneService {
   // 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
   // 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
   // 「[Fable 5.2] On a pair of A2A2HService the proposal is the showing, the option is approve, deny or delay, and」
-  // 「[Fable 5.2] it stays until its caller says its outcome.」
+  // 「[Fable 5.2] it stays until its caller says its consequence.」
   rpc Press(PressRequest) returns (PressResponse);
 }
 
@@ -135,11 +135,11 @@ service A2A2HService {
   // "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
   // "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
   // "It releases by itself. Everything A said reaches agent B."
-  // 「[Fable 5.2] Outcome says what became of the pair, after a press or as it released by itself (C6), each time」
-  // 「[Fable 5.2] it moves on. From a press until its outcome the phone shows that press as being done, and neither」
-  // 「[Fable 5.2] Announce nor Warn is taken. An outcome never alerts but a failure: that one comes up, alerting,」
+  // 「[Fable 5.2] Consequence says what a decision led to, or the release of a pair by itself (C6), each time」
+  // 「[Fable 5.2] it moves on. From a press until its consequence the phone shows that press as being done, and neither」
+  // 「[Fable 5.2] Announce nor Warn is taken. A consequence never alerts but a failure: that one comes up, alerting,」
   // 「[Fable 5.2] with the Error whole, and stays until the person takes it off or the service's most hours.」
-  rpc Outcome(OutcomeRequest) returns (OutcomeResponse);
+  rpc Consequence(ConsequenceRequest) returns (ConsequenceResponse);
 
   // 「[Fable 5.2] End takes the pair off the phone at once, whatever it showed. The service takes it off itself at」
   // 「[Fable 5.2] its most hours, a setting: the pair waits on, as when the person took it off.」
@@ -374,31 +374,31 @@ enum Decision {
   DECISION_DELAY = 3;
 }
 
-message OutcomeRequest {
+message ConsequenceRequest {
   string pair = 1;
-  Became became = 2;
+  Consequence consequence = 2;
   // 「[Fable 5.2] Where it failed: the Error whole, as sacred-error writes it.」
   google.protobuf.Struct error = 3;
 }
 
-message OutcomeResponse {
+message ConsequenceResponse {
   // 「[Fable 5.2] When Apple took it.」
   google.protobuf.Timestamp at = 1;
 }
 
-// 「[Fable 5.2] What became of a pair, as its caller says it.」
-enum Became {
-  BECAME_UNSPECIFIED = 0;
+// 「[Fable 5.2] The consequence of a decision, or of a release by itself, as its caller says it.」
+enum Consequence {
+  CONSEQUENCE_UNSPECIFIED = 0;
   // 「[Fable 5.2] What was let through reached B, and B's turn runs: it stays on the phone, saying so.」
-  BECAME_RUNS = 1;
+  CONSEQUENCE_RUNS = 1;
   // 「[Fable 5.2] B's turn ended: it is off the phone at once.」
-  BECAME_ENDED = 2;
+  CONSEQUENCE_ENDED = 2;
   // 「[Fable 5.2] It does not reach B: it is off the phone at once.」
-  BECAME_DENIED = 3;
+  CONSEQUENCE_DENIED = 3;
   // 「[Fable 5.2] It is delayed: it is off the phone at once, until its caller warns again.」
-  BECAME_DELAYED = 4;
+  CONSEQUENCE_DELAYED = 4;
   // 「[Fable 5.2] What was pressed, or its release, was not done: the Error is on the phone.」
-  BECAME_FAILED = 5;
+  CONSEQUENCE_FAILED = 5;
 }
 
 message A2A2HServiceEndRequest {
@@ -458,6 +458,6 @@ enum Reason {
   // "why not with MAX8CHAR"
   // 「[Opus 5.5] invalid_argument: the start's word is 8 characters or more.」
   REASON_MAX8CHAR = 21;
-  // 「[Fable 5.2] failed_precondition: the pair has a press whose outcome its caller has not said.」
-  REASON_NO_OUTCOME = 22;
+  // 「[Fable 5.2] failed_precondition: the pair has a decision whose consequence its caller has not said.」
+  REASON_NO_CONSEQUENCE = 22;
 }
