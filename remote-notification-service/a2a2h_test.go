@@ -232,17 +232,56 @@ func TestAStartLostOnItsWayToAppleIsOverAndMayBeMadeAgain(t *testing.T) {
 
 func TestAPhoneFullOfOthersIsFullAndTheOneReplacedIsNotCounted(t *testing.T) {
 	clock := &at{time.Unix(1_800_000_000, 0)}
-	s, _, _ := serviceAt(clock)
-	calls, _, _ := speaking(t, s, clock)
+	s, k, _ := serviceAt(clock)
+	calls, _, caller := speaking(t, s, clock)
 	for _, name := range []string{"Rose", "Tulip", "Daisy"} {
 		if _, err := calls.Start(context.Background(), wantsToSpeak(t, name, "Lily", "one")); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	_, err := calls.Start(context.Background(), wantsToSpeak(t, "Iris", "Lily", "one"))
-	refusedWith(t, err, connect.CodeResourceExhausted, rnsv1.Reason_REASON_TOO_MANY)
 	if _, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Lily", "two")); err != nil {
 		t.Fatalf("one going did not come up again on a full phone: %v", err)
+	}
+	if k[a2a2hID(caller, "Tulip")].Ended || k[a2a2hID(caller, "Daisy")].Ended {
+		t.Fatal("another was ended for one that only took its own place")
+	}
+}
+
+func TestAFourthMessageComesUpInThePlaceOfTheOldest(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, _, caller := speaking(t, s, clock)
+	for _, name := range []string{"Rose", "Tulip", "Daisy"} {
+		started, err := calls.Start(context.Background(), wantsToSpeak(t, name, "Lily", "one"))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		phoneSays(t, s, started.GetStart(), name+"-token")
+		clock.t = clock.t.Add(time.Minute)
+	}
+	if _, err := calls.Start(context.Background(), wantsToSpeak(t, "Iris", "Lily", "one")); err != nil {
+		t.Fatalf("the fourth was refused: %v", err)
+	}
+	if !k[a2a2hID(caller, "Rose")].Ended || k[a2a2hID(caller, "Tulip")].Ended || k[a2a2hID(caller, "Daisy")].Ended || k[a2a2hID(caller, "Iris")].Ended {
+		t.Fatalf("kept %+v", k)
+	}
+	if made := a.told[len(a.told)-2]; made.Event != eventEnd || made.Token != "Rose-token" {
+		t.Fatalf("Apple was told %+v", made)
+	}
+}
+
+func TestAMessageTakesNoOtherActivityOffThePhone(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, own, caller := speaking(t, s, clock)
+	for _, name := range []string{"Rose", "Tulip", "Daisy"} {
+		going(t, s, own, name)
+	}
+	told := len(a.told)
+	_, err := calls.Start(context.Background(), wantsToSpeak(t, "Iris", "Lily", "one"))
+	refusedWith(t, err, connect.CodeResourceExhausted, rnsv1.Reason_REASON_TOO_MANY)
+	if len(a.told) != told || k[caller+"/Rose"].Ended {
+		t.Fatal("something was ended for a start that was refused")
 	}
 }
 

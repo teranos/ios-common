@@ -1,11 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -101,15 +104,14 @@ func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequ
 	}
 	now := s.now()
 	since := now.Add(-time.Duration(s.rules.MaxHours) * time.Hour).Unix()
-	others, err := s.store.active(ctx, phone, since, now.Add(-untold).Unix())
+	going, err := s.store.active(ctx, phone, since, now.Add(-untold).Unix())
 	if err != nil {
 		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the phone's activities were not counted: %v", err))
 	}
-	if isGoing(before, now) && before.Phone == phone && before.Started > since {
-		others--
-	}
-	if others >= s.rules.MaxActive {
-		return nil, refuses(because(connect.CodeResourceExhausted, rnsv1.Reason_REASON_TOO_MANY, "the phone has %d other Live Activities going, and %d is the most", others, s.rules.MaxActive))
+	others := slices.DeleteFunc(going, func(a *activity) bool { return a.ID == id })
+	makeRoom, room := oldestMessages(others, caller, len(others)-s.rules.MaxActive+1)
+	if !room {
+		return nil, refuses(because(connect.CodeResourceExhausted, rnsv1.Reason_REASON_TOO_MANY, "the phone has %d other Live Activities going, and %d is the most", len(others), s.rules.MaxActive))
 	}
 	// 「[Opus 5.6] Everything that can refuse this start has been asked, so what is on the phone is not ended for nothing.」
 	ended := ""
@@ -118,6 +120,12 @@ func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequ
 			return nil, refuses(no)
 		}
 		ended = ", and the one of " + name + " that was going is ended"
+	}
+	for _, a := range makeRoom {
+		if no := s.replaced(ctx, a.ID, a); no != nil {
+			return nil, refuses(because(no.code, no.reason, "%s%s", no.why, ended))
+		}
+		ended += ", and " + a.ID + " is ended to make room"
 	}
 	now = s.now()
 	starting := &activity{ID: id, Caller: caller, Phone: phone, Started: now.Unix(), Start: start, State: state, Urgent: []int64{now.Unix()}, Expires: now.Add(24 * time.Hour).Unix()}
@@ -149,6 +157,23 @@ func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequ
 		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "Apple took the start, and it was not marked sent: %v", err))
 	}
 	return &rnsv1.A2A2HServiceStartResponse{Start: id + "#" + start, At: timestamppb.New(now)}, nil
+}
+
+// "a user can have at most 3 live activities active at a time."
+// 「[Opus 5.6] A swipe is not heard here, so what counts as going may be off the phone already: a message is not refused」
+// 「[Opus 5.6] for that. The caller's oldest messages make room for it. Only messages do, and only the caller's own.」
+func oldestMessages(going []*activity, caller string, many int) ([]*activity, bool) {
+	if many <= 0 {
+		return nil, true
+	}
+	messages := slices.DeleteFunc(slices.Clone(going), func(a *activity) bool {
+		return a.Caller != caller || !strings.HasPrefix(a.ID, a2a2hKept)
+	})
+	if len(messages) < many {
+		return nil, false
+	}
+	slices.SortFunc(messages, func(a, b *activity) int { return cmp.Compare(a.Started, b.Started) })
+	return messages[:many], true
 }
 
 // 「[Opus 5.6] upAnyway is whether the phone said this start's token though Apple's answer was lost. Where it did」

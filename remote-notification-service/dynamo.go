@@ -205,12 +205,11 @@ func (d dynamo) keep(ctx context.Context, a *activity, read string, sends int64)
 	return err == nil, err
 }
 
-func (d dynamo) active(ctx context.Context, phone string, since, untold int64) (int, error) {
-	found, err := d.scan(ctx, "phone = :phone AND ended = :no AND started > :since AND (sent = :yes OR started > :untold)", map[string]types.AttributeValue{
+func (d dynamo) active(ctx context.Context, phone string, since, untold int64) ([]*activity, error) {
+	return d.scan(ctx, "phone = :phone AND ended = :no AND started > :since AND (sent = :yes OR started > :untold)", map[string]types.AttributeValue{
 		":phone": &types.AttributeValueMemberS{Value: phone}, ":no": &types.AttributeValueMemberBOOL{Value: false}, ":since": number(since),
 		":yes": &types.AttributeValueMemberBOOL{Value: true}, ":untold": number(untold),
 	})
-	return len(found), err
 }
 
 func (d dynamo) overdue(ctx context.Context, before, now int64) ([]*activity, error) {
