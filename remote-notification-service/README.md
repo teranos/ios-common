@@ -41,7 +41,7 @@
 "rns is for agent to human right now"
 "rns needs to also be a2a2h"
 
-"so these are new 1,2,3,4.. rows"
+"i see, the reason i put the version in it is because i need you and toher sessions to understand we will do the same thing, we are extending its contracty, and to say honestly it's like complete, we need to do some things"
 
 「[Fable 5.2] Each row is proven from a session with the `activity` CLI, on the phone.」
 
