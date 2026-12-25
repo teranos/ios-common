@@ -21,15 +21,15 @@ struct UsageProvider: TimelineProvider {
 
   // "I dont want to see fake data"
   // 「[Opus 5.6] Before anything was read the widget holds its name and no number.」
-  func placeholder(in context: Context) -> UsageEntry {
+  func placeholder(in context: TimelineProviderContext) -> UsageEntry {
     UsageEntry(date: Date(), read: UsageRead(said: nil, notRead: nil))
   }
 
-  func getSnapshot(in context: Context, completion: @escaping (UsageEntry) -> Void) {
+  func getSnapshot(in context: TimelineProviderContext, completion: @escaping (UsageEntry) -> Void) {
     Task { completion(UsageEntry(date: Date(), read: await usageNow())) }
   }
 
-  func getTimeline(in context: Context, completion: @escaping (Timeline<UsageEntry>) -> Void) {
+  func getTimeline(in context: TimelineProviderContext, completion: @escaping (Timeline<UsageEntry>) -> Void) {
     Task {
       let now = Date()
       let read = await usageNow()
