@@ -17,7 +17,7 @@ the same really goes for everything else that laye app would be using from QNTX-
 | `ci/ios.nix` | The iOS job every app follows. |
 | `remote-notification-service/`, `activity/` | Live Activities on a phone, asked through one contract: [remote-notification-service/README.md](remote-notification-service/README.md). |
 
-## Taking it in
+## How to use this:
 
 An app names one tag of this repo, in its Cargo.toml:
 
