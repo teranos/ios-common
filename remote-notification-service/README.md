@@ -1,9 +1,9 @@
-# remote-notification-service
+# 「[Fable 5.2] remote-notification-service」
 
 
-A generalised multi-purpose human interact-able Remote Activity Service communicating with  [[APN]], built as an [[AWS Lambda]], a simple cli designed for Agentic Use called `activity`, according to a common contract boundary defined in [[proto]].
+「[Fable 5.2] A generalised multi-purpose human interact-able Remote Activity Service communicating with  [[APN]], built as an [[AWS Lambda]], a simple cli designed for Agentic Use called `activity`, according to a common contract boundary defined in [[proto]].」
 
-Presentation is governed by: [AXIOMAS](../island/AXIOMAS.md)
+「[Fable 5.2] Presentation is governed by: [AXIOMAS](../island/AXIOMAS.md)」
 
 
 
