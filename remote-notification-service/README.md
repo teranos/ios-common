@@ -14,7 +14,7 @@ Presentation is governed by: [AXIOMAS](../island/AXIOMAS.md)
 | `remote-notification-service/` | The service, built to the contract call by call. |
 | [`activity/`](../activity) | The CLI an agent asks it with, command by command as the service is built. |
 
-## 「[Fable 5.2] The plan」
+## 「[Fable 5.2] The plan」v0.4.41
 
 "we land the common contract first, and then the rest will also be following."
 
