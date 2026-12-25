@@ -298,6 +298,30 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
     opens: tapURL(state))
 }
 
+// "It can just be a widget of the same like shape, form, structure."
+// 「[Opus 5.6] Sentry's usage in the same slots: in 1b its name and count, in 1c how long it lasts, and a row a slot.」
+// 「[Opus 5.6] The mark is the accent where there is nothing to do, the severity's colour where there is, and」
+// 「[Opus 5.6] grey where what is drawn is old. Not read, the last slot says why.」
+@available(iOS 17.2, *)
+func slotsOf(_ read: UsageRead, old: Bool, room: Int) -> Slots {
+  let severity = read.said?.severity ?? ""
+  let colour = old ? onDarkTertiary : severity.isEmpty ? accent : ribbonOf(severity)
+  var rows = (read.said?.rows ?? []).prefix(max(0, read.notRead == nil ? room : room - 1)).map { saidOf($0) }
+  if let why = read.notRead { rows.append(.error(title: why, why: "", color: ribbonOf("warn"))) }
+  return Slots(
+    markColour: colour, tint: colour, ground: surface,
+    left: read.said?.head ?? ["Sentry Usage"],
+    right: (read.said?.side.last).map { [$0] } ?? [],
+    rows: rows, locked: [], text: "", due: 0, four: nil, choice: nil, activity: "", surface: nil, lead: nil,
+    opens: usageURL(read.said?.link))
+}
+
+@available(iOS 17.2, *)
+private func usageURL(_ link: String?) -> URL? {
+  guard let link, !link.isEmpty, let scheme = appScheme("the usage cannot be opened in the app") else { return nil }
+  return URL(string: "\(scheme)://\(link)")
+}
+
 @main
 struct IslandWidgets: WidgetBundle {
   // Sentry begun as the widget's process makes its bundle, before anything there can fail.
@@ -309,5 +333,9 @@ struct IslandWidgets: WidgetBundle {
     if #available(iOS 17.2, *) {
       WaitsLiveActivity()
     }
+    // 「[Opus 5.6] Built for an app whose apple.json names a usage (apple/ios-project.py).」
+    #if ISLAND_USAGE
+      UsageWidget()
+    #endif
   }
 }

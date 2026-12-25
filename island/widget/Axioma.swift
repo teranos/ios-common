@@ -549,6 +549,136 @@ func lockGround(_ slots: Slots) -> Color {
   return slots.ground
 }
 
+// "It can just be a widget of the same like shape, form, structure."
+// "the one row doesn't need to be that big" / "It could all be one row."
+// 「[Opus 5.6] The four slots on the Home Screen, as big as the widget is: slot 1 is one row, and slots 2, 3 and 4」
+// 「[Opus 5.6] have equal row height in what is left. Nothing of it is the island's: that is drawn as it was.」
+private enum Home {
+  static let one: CGFloat = 32
+  static let side: CGFloat = 16
+  static let mark: CGFloat = 12
+  static let text: CGFloat = 18
+}
+
+private struct HomeOne: View {
+  let slots: Slots
+  let narrow: Bool
+
+  var body: some View {
+    HStack(spacing: 0) {
+      markDrawn.font(.system(size: Home.mark, design: .monospaced)).foregroundColor(slots.markColour)
+        .frame(width: Home.text, alignment: .leading)
+      HStack(spacing: Law.symbol) {
+        ForEach(Array(slots.left.prefix(narrow ? 1 : 2).enumerated()), id: \.offset) { at, said in
+          Text(said).foregroundColor(at == 0 ? .white : onDarkSecondary)
+        }
+        Spacer(minLength: 0)
+        ForEach(Array(slots.right.prefix(narrow ? 0 : 1).enumerated()), id: \.offset) { _, said in
+          Text(said).foregroundColor(onDarkSecondary)
+        }
+      }
+      .lineLimit(1).minimumScaleFactor(Law.least)
+    }
+    .font(Law.text).padding(.horizontal, Home.side).frame(height: Home.one)
+  }
+}
+
+// "one, two, three, four. And then we get four more for the large one. And however many more for the other one."
+// 「[Opus 5.6] How many slots a size has under slot 1, and in how many columns. Small is narrow: a row there is a」
+// 「[Opus 5.6] name and a number.」
+struct HomeSize {
+  var rows: Int
+  var columns = 1
+  var narrow = false
+  var slots: Int { rows * columns }
+
+  static let small = HomeSize(rows: 3, narrow: true)
+  static let medium = HomeSize(rows: 3)
+  static let large = HomeSize(rows: 7)
+  static let extraLarge = HomeSize(rows: 7, columns: 2)
+}
+
+private struct HomeRow: View {
+  let said: Said?
+  let slots: Slots
+  let narrow: Bool
+
+  var body: some View {
+    HStack(spacing: 0) {
+      if narrow, case .spark(let name, _, let rate)? = said {
+        Text(name).foregroundColor(.white)
+        Spacer(minLength: Law.symbol)
+        Text(rate).foregroundColor(.white)
+      } else {
+        if !narrow {
+          ZStack(alignment: .leading) {
+            Color.clear
+            if case .spark? = said {
+              RoundedRectangle(cornerRadius: Law.corner).fill(slots.tint).frame(width: Law.symbol, height: Law.symbol)
+            }
+          }
+          .frame(width: Home.text)
+        }
+        SaidDrawn(said: said, slots: slots)
+      }
+    }
+    .font(Law.text).lineLimit(1).padding(.horizontal, Home.side)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .overlay(alignment: .top) { SlotRule() }
+  }
+}
+
+@available(iOS 17.2, *)
+struct HomeSlots: View {
+  let slots: Slots
+  let size: HomeSize
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HomeOne(slots: slots, narrow: size.narrow)
+      HStack(spacing: 0) {
+        ForEach(0..<size.columns, id: \.self) { column in
+          VStack(spacing: 0) {
+            ForEach(0..<size.rows, id: \.self) { row in
+              let at = column * size.rows + row
+              HomeRow(said: slots.rows.indices.contains(at) ? slots.rows[at] : nil, slots: slots, narrow: size.narrow)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// "I think we should just put like one little piece of information in there, no logo."
+// 「[Opus 5.6] The lock screen's sizes: circular holds the count alone, inline how long it lasts, and rectangular」
+// 「[Opus 5.6] slot 1 and nothing else.」
+@available(iOS 17.2, *)
+struct LockOne: View {
+  let slots: Slots
+  let family: WidgetFamily
+
+  private var count: String { slots.left.dropFirst().first?.split(separator: "/").first.map(String.init) ?? "" }
+
+  var body: some View {
+    switch family {
+    case .accessoryCircular:
+      ZStack {
+        AccessoryWidgetBackground()
+        Text(count).font(.system(.title3, design: .monospaced)).lineLimit(1).minimumScaleFactor(Law.least)
+      }
+    case .accessoryInline:
+      Text((slots.left.prefix(1) + slots.right).joined(separator: " "))
+    default:
+      VStack(alignment: .leading, spacing: Law.between) {
+        ForEach(Array((slots.left + slots.right).enumerated()), id: \.offset) { _, said in Text(said) }
+      }
+      .font(Law.text).lineLimit(1).minimumScaleFactor(Law.least)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+}
+
 // 「[Fable 5.2] Every island: the lock screen, the expanded island, the compact island and the smallest, each」
 // 「[Fable 5.2] of one Slots.」 「[Opus 5.5] The compact island is 1a, the mark, and the start's word; the smallest is 1a.」
 @available(iOS 17.2, *)
@@ -608,5 +738,49 @@ private struct TheWordUnlessLimited: View {
     if !limited {
       Text(word ?? "").font(Law.small).foregroundColor(.white).lineLimit(1).minimumScaleFactor(Law.least)
     }
+  }
+}
+
+// 「[Opus 5.6] Sentry's usage on the Home Screen, for a glance: always there, and it alerts of nothing.」
+@available(iOS 17.2, *)
+struct UsageWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "usage", provider: UsageProvider()) { entry in
+      UsageDrawn(entry: entry)
+    }
+    .configurationDisplayName("Sentry Usage")
+    .description("What Sentry took, and whether it lasts")
+    .supportedFamilies([
+      .systemSmall, .systemMedium, .systemLarge, .systemExtraLarge,
+      .accessoryCircular, .accessoryRectangular, .accessoryInline,
+    ])
+    .contentMarginsDisabled()
+  }
+}
+
+// "Every single one of them"
+// 「[Opus 5.6] Every size an iPhone and an iPad have, each at whatever height and width the device gives it.」
+@available(iOS 17.2, *)
+private struct UsageDrawn: View {
+  @Environment(\.widgetFamily) private var family
+  let entry: UsageEntry
+
+  private var size: HomeSize? {
+    switch family {
+    case .systemSmall: return .small
+    case .systemMedium: return .medium
+    case .systemLarge: return .large
+    case .systemExtraLarge: return .extraLarge
+    default: return nil
+    }
+  }
+
+  var body: some View {
+    let slots = slotsOf(entry.read, old: entry.old, room: size?.slots ?? 0)
+    Group {
+      if let size { HomeSlots(slots: slots, size: size) } else { LockOne(slots: slots, family: family) }
+    }
+    .widgetURL(slots.opens)
+    .containerBackground(size == nil ? Color.clear : slots.ground, for: .widget)
   }
 }

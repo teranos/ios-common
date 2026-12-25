@@ -208,3 +208,26 @@ final class AKeptErrorIsReadAsTheRenderReadsIt: XCTestCase {
     XCTAssertEqual(kept.severity, "error")
   }
 }
+
+// "at a glance"
+// 「[Opus 5.6] The usage as QNTX says it is read key for key, and is old after two hours or where it was not read.」
+final class TheUsageIsReadAsTheNodeSaysIt: XCTestCase {
+  func testItsKeysAndWhenItIsOld() throws {
+    let said = try JSONDecoder().decode(
+      Usage.self,
+      from: Data(
+        #"{"at":1000,"severity":"warn","head":["Sentry Usage","1/2"],"side":["1 per day"],"rows":["page · 1.0/h"],"link":"sentry-day"}"#
+          .utf8))
+    XCTAssertEqual(said.head, ["Sentry Usage", "1/2"])
+    XCTAssertEqual(said.severity, "warn")
+    let read = UsageRead(said: said, notRead: nil)
+    XCTAssertFalse(read.isOld(Date(timeIntervalSince1970: 1000 + 7199)))
+    XCTAssertTrue(read.isOld(Date(timeIntervalSince1970: 1000 + 7200)))
+    XCTAssertTrue(UsageRead(said: said, notRead: "not reached").isOld(Date(timeIntervalSince1970: 1001)))
+  }
+
+  func testASessionIsKeptUnderItsNodesOrigin() throws {
+    XCTAssertEqual(originOf(try XCTUnwrap(URL(string: "https://q.example/api/sentry/usage"))), "https://q.example")
+    XCTAssertEqual(originOf(try XCTUnwrap(URL(string: "http://127.0.0.1:877/api"))), "http://127.0.0.1:877")
+  }
+}

@@ -34,10 +34,23 @@ both Info.plists:
 | `mark` | `IslandMark` | The mark drawn on the island: an SF Symbol's name, drawn as the symbol, or a character, drawn as text. |
 | `name` | `IslandName` | The name drawn beside it on the lock screen. |
 | `accent` | `IslandAccent` | The accent, six hex digits. |
+| `usage` | `IslandUsage` | May be left out. The node's path the Home Screen widget reads, as `/api/sentry/usage`. |
 
 The node (`IslandNode`) and the Sentry DSN (`IslandSentry`) are the CI's to
 say, as `ci/ios.nix`'s `island.node` and `island.sentry`. The app's ids also
 name `.island`, and its `Info.ios.plist` says `NSSupportsLiveActivities`.
+
+## 「[Opus 5.6] The widget」
+
+"It can just be a widget of the same like shape, form, structure."
+
+「[Opus 5.6] An app whose `apple.json` names a `usage` has a widget in every size of iPhone and iPad: Sentry's usage in the」
+「[Opus 5.6] island's four slots (`HomeSlots`). The mark is the accent where there is nothing to do, a severity's」
+「[Opus 5.6] colour where there is, and grey where what is drawn is over two hours old.」
+
+「[Opus 5.6] It asks the node itself, about every half hour as the system allows, with the app closed. For that the」
+「[Opus 5.6] app keeps its session in a Keychain group it shares with the widget alone, `IslandKeychain`. The session」
+「[Opus 5.6] is there once the app was opened after the update.」
 
 ## The node says, the app draws
 

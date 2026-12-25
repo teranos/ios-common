@@ -1,0 +1,47 @@
+{
+  "jobs": {
+    "fast": {
+      "name": "The island's slots, drawn in the iPhone Simulator",
+      "runs-on": "xcode-27",
+      "steps": [
+        {
+          "uses": "actions/checkout@v5"
+        },
+        {
+          "name": "Xcode 27.2",
+          "run": "sudo xcode-select -s /Applications/Xcode_27.2.app\nxcodebuild -version\nxcrun --sdk iphoneos --show-sdk-version\n"
+        },
+        {
+          "name": "Boot the iPhone 18 Pro",
+          "run": "# 「[Opus 5.5] An iOS can come as more than one runtime (the image's iPhone Duo has one of its own): the one that」\n# 「[Opus 5.5] holds the named iPhone.」\nRUNTIMES=$(xcrun simctl list runtimes available -j | jq -c --arg v \"27.2\" '[.runtimes[] | select(.platform == \"iOS\" and .version == $v) | .identifier]')\n[ \"$RUNTIMES\" != \"[]\" ] || { echo \"this Xcode carries no iOS 27.2 Simulator\"; xcrun simctl list runtimes; exit 1; }\nFOUND=$(xcrun simctl list devices available -j | jq -r --argjson rts \"$RUNTIMES\" --arg phone \"iPhone 18 Pro\" '[.devices | to_entries[] | select(.key as $k | $rts | index($k)) | .key as $rt | .value[] | select(.name == $phone) | \"\\($rt) \\(.udid)\"] | first // empty')\n[ -n \"$FOUND\" ] || { echo \"no iOS 27.2 runtime has an iPhone 18 Pro\"; xcrun simctl list devices available; exit 1; }\nRUNTIME=${FOUND% *}\nUDID=${FOUND#* }\necho \"UDID=$UDID\" >> \"$GITHUB_ENV\"\necho \"runtime: $RUNTIME, iPhone 18 Pro: $UDID\"\nxcrun simctl boot \"$UDID\"\nxcrun simctl bootstatus \"$UDID\" -b\n"
+        },
+        {
+          "name": "Draw them",
+          "run": "bash ci/island-fast/sim.sh"
+        },
+        {
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "island-fast",
+            "path": "ci/island-fast/seen"
+          }
+        }
+      ],
+      "timeout-minutes": 20
+    }
+  },
+  "name": "Island fast",
+  "on": {
+    "pull_request": {
+      "paths": [
+        "island/**",
+        "ci/island-fast/**",
+        "ci/island-draw/App/**",
+        "ci/island-fast.nix",
+        ".github/workflows/island-fast.yml"
+      ]
+    },
+    "workflow_dispatch": null
+  }
+}

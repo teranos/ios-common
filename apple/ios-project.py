@@ -81,6 +81,15 @@ ISLAND_TARGET = """  IslandWidget:
         DEVELOPMENT_TEAM: {team}
         PROVISIONING_PROFILE_SPECIFIER: {profile}
         CODE_SIGN_IDENTITY: "Apple Distribution"
+{widget_usage}"""
+
+# 「[Opus 5.6] What an island whose app names a usage is built with besides: the widget compiled in, and the one」
+# 「[Opus 5.6] Keychain group it reads the app's session from.」
+USAGE_SETTINGS = """        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ISLAND_USAGE"
+    entitlements:
+      path: IslandWidget/IslandWidget.entitlements
+      properties:
+        keychain-access-groups: [{group}]
 """
 
 # 「[Opus 5.5] What the island's every failure is, and where it is sent (island/shared/Island.swift).」
@@ -104,6 +113,21 @@ def read_profile(held, named):
     return plistlib.loads(read.stdout)
 
 
+def may_share(signed_with, group):
+    """「[Opus 5.6] Whether a profile lets what it signs into a Keychain group: named whole, or by the team's *.」"""
+    return any(held == group or (held.endswith("*") and group.startswith(held[:-1]))
+               for held in signed_with.get("Entitlements", {}).get("keychain-access-groups", []))
+
+
+def usage_group():
+    """「[Opus 5.6] The Keychain group the app keeps its session in for its widget, by the app's own prefix at Apple.」"""
+    signed_with = read_profile(os.environ.get("IOS_MOBILE_PROVISION", ""), "IOS_MOBILE_PROVISION")
+    of = signed_with.get("Entitlements", {}).get("application-identifier", "")
+    if not of.endswith("." + APP_ID):
+        raise SystemExit("the app's profile is of " + repr(of) + ", and the app is " + APP_ID)
+    return of + ".session"
+
+
 def the_floor(lines):
     """No deployment target under the floor Apple takes uploads at."""
     for at, line in enumerate(lines):
@@ -111,7 +135,7 @@ def the_floor(lines):
             lines[at] = FLOOR_AT + str(FLOOR)
 
 
-def entitled(path, lines, push_asked):
+def entitled(path, lines, push_asked, group=None):
     """The app says it takes notifications through Apple when its profile
     carries aps-environment: without it in the entitlements Apple gives the
     phone no push token, and codesign refuses an app that says it without the
@@ -137,12 +161,17 @@ def entitled(path, lines, push_asked):
     with open(held_at, "rb") as held:
         entitlements = plistlib.load(held)
     entitlements["aps-environment"] = "production"
+    if group:
+        if not may_share(signed_with, group):
+            raise SystemExit("the profile " + PROFILE + " does not let the app into the Keychain group " + group)
+        # 「[Opus 5.6] The app's own group stays first: what names no group is kept there, as before.」
+        entitlements["keychain-access-groups"] = [group[:-len(".session")], group]
     lines[at + 1:at + 1] = ["      properties:"] + [
         "        " + json.dumps(key) + ": " + json.dumps(value) for key, value in sorted(entitlements.items())]
     print("entitlements:", held_at, sorted(entitlements))
 
 
-def island_is_signed(path, island_profile):
+def island_is_signed(path, island_profile, group=None):
     """The island's own profile, installed where Xcode looks, and the export
     that names it beside the app's: the Tauri CLI exports with the app's
     profile alone, and an archive that carries the island is refused by it."""
@@ -155,6 +184,8 @@ def island_is_signed(path, island_profile):
     of = signed_with.get("Entitlements", {}).get("application-identifier", "")
     if not of.endswith("." + ISLAND_ID):
         raise SystemExit("the profile " + island_profile + " is of " + repr(of) + ", and the island is " + ISLAND_ID)
+    if group and not may_share(signed_with, group):
+        raise SystemExit("the profile " + island_profile + " does not let the island into the Keychain group " + group)
     where = os.path.expanduser("~/Library/MobileDevice/Provisioning Profiles")
     os.makedirs(where, exist_ok=True)
     with open(os.path.join(where, signed_with["UUID"] + ".mobileprovision"), "wb") as installed:
@@ -198,6 +229,17 @@ def the_island(path, lines, island):
     of_the_widget = {"IslandSentry": sentry, "IslandRelease": island["release"], "IslandMark": island["mark"],
                      "IslandName": island["name"], "IslandAccent": island["accent"]}
 
+    # "it can just be a widget of the same like shape, form, structure"
+    # 「[Opus 5.6] apple.json's usage is the node's path the widget reads (island/README.md). None, and no widget is built.」
+    group = None
+    if island.get("usage"):
+        if not island["usage"].startswith("/api/"):
+            raise SystemExit("apple.json's island usage is no path of the node's API: " + repr(island["usage"]))
+        group = usage_group()
+        of_the_app["IslandKeychain"] = group
+        of_the_widget.update({"IslandUsage": node.rstrip("/") + island["usage"], "IslandKeychain": group,
+                              "IslandSession": island["session"], "IslandAgent": island["agent"]})
+
     embed = lines.index(EMBED_AFTER)
     lines[embed + 1:embed + 1] = [
         "      - target: IslandWidget",
@@ -221,10 +263,12 @@ def the_island(path, lines, island):
     lines.append(ISLAND_TARGET.format(
         island=where, display=json.dumps(island["display"]), id=ISLAND_ID, team=TEAM,
         profile=json.dumps(island["profile"]),
-        widget_info="\n".join("        " + key + ": " + json.dumps(value) for key, value in of_the_widget.items())))
+        widget_info="\n".join("        " + key + ": " + json.dumps(value) for key, value in of_the_widget.items()),
+        widget_usage=USAGE_SETTINGS.format(group=json.dumps(group)) if group else ""))
     # 「[Opus 5.5] A key at the left margin after the last target is the project's own.」
     lines.append(ISLAND_PACKAGES)
-    island_is_signed(path, island["profile"])
+    island_is_signed(path, island["profile"], group)
+    return group
 
 
 def main(path):
@@ -238,9 +282,8 @@ def main(path):
         "      PROVISIONING_PROFILE_SPECIFIER: " + json.dumps(PROFILE),
         '      CODE_SIGN_IDENTITY: "Apple Distribution"',
     ]
-    if island:
-        the_island(path, lines, island)
-    entitled(path, lines, push_asked=bool(island))
+    group = the_island(path, lines, island) if island else None
+    entitled(path, lines, push_asked=bool(island), group=group)
     open(path, "w").write("\n".join(lines))
     at = lines.index(ANCHOR)
     print("\n".join(lines[at - 4:at + 8]))
