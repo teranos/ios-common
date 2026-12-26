@@ -55,7 +55,7 @@
 > 1b is the word, not 'approval' but something that can be put in by the caller, 1a already communicates this is an approval.
 > so that the edge also communicates that this is an approval, its different from a2h or a2a2h
 > and left button green right button red makes sense
-> you know A would be better if the Tape went around it from the top as well
+> 「[Opus 5.6] you know A would be better if the Tape went around it from the top as well」
 > also, i wish to see what happens when you either tap approve or deny, the warning tape should go away on approve and the green part should just dislace the red deny and wait until we like know the server received it
 > and the reverse for red, on red, we keep the tap, and the green becomes red, and a deny should leave faster than an approve.
 > lock it in
