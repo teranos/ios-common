@@ -96,6 +96,17 @@ final class Approval: XCTestCase {
     XCTAssertTrue(springboard.buttons["Approve"].exists, "it cannot be pressed again")
   }
 
+  // 「[Opus 5.6] The app was ended while the yes was on its way: started again, it says so, and it can be pressed again.」
+  func testAPressCutOffCanBePressedAgain() throws {
+    let app = launched(["approval", "approval-sending"])
+    app.terminate()
+    _ = launched(["cut-off"])
+    XCUIDevice.shared.press(.home)
+    sleep(3)
+    XCTAssertTrue(opened("Approve"), "what was cut off cannot be pressed again")
+    try keep("cut-off")
+  }
+
   func testLocked() throws {
     _ = launched(["approval", "approval"])
     XCUIDevice.shared.press(.home)

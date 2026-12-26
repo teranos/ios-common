@@ -27,4 +27,5 @@ done
 for name in approval approval-sending approval-received; do
   dd-approval/measure "agreed/$name.png" "seen/over-$name.png" 1122 97 || wrong=1
 done
+dd-approval/measure agreed/approval-silent.png seen/cut-off.png 1122 97 || wrong=1
 exit "$wrong"

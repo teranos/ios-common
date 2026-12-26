@@ -129,7 +129,7 @@ int approves(string name, string word, string question, string at)
         if (const failed = call("Ask", asked, said, approvalService, &unheard))
         {
             // 「[Opus 5.6] The question may stand on the phone: it is asked on, and the service says when its time is over.」
-            if (!unheard || Clock.currTime.toUnixTime >= now.toUnixTime + lastsSeconds)
+            if (!unheard || (Clock.currTime + againAfter).toUnixTime >= now.toUnixTime + lastsSeconds)
                 return failed;
             Thread.sleep(againAfter);
             continue;

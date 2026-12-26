@@ -30,6 +30,8 @@ enum ServiceTokens {
   // 「[Opus 5.6] The public half of FaceKey, handed with the phone's own token, and the one the service took.」
   private static var face: String?
   private static var faceTaken: String?
+  // 「[Opus 5.6] The one the service took last, kept over the app's end: hasTheFace waits only for a new one.」
+  private static let faceKept = "nl.sbvh.approval.face.taken"
   // 「[Opus 5.5] One hand-over at a time, so an older token is never handed after a newer one.」
   private static var handing = false
   private static var refused = 0
@@ -59,9 +61,10 @@ enum ServiceTokens {
     }
     guard begins else { return }
     Task {
-      let half = FaceKey.point()?.base64EncodedString()
-      turn.sync { face = half }
       while true {
+        // 「[Opus 5.6] Read each time around: the face on the phone may be set anew while a hand-over waits.」
+        let half = FaceKey.point()?.base64EncodedString()
+        turn.sync { face = half }
         // 「[Opus 5.5] Every token owed, and the worker done when there is none, in one turn: a token handed」
         // 「[Opus 5.5] meanwhile is either seen here or starts a worker of its own. A wake-up from here on is kept.」
         let owed: [String] = turn.sync {
@@ -85,7 +88,10 @@ enum ServiceTokens {
           case .taken:
             turn.sync {
               taken[key] = token
-              if key.isEmpty { faceTaken = half }
+              if key.isEmpty {
+                faceTaken = half
+                UserDefaults.standard.set(half, forKey: faceKept)
+              }
             }
           case .notGoing:
             // 「[Opus 5.5] The service has no such start going: this token is of nothing it holds, and is not」
@@ -115,6 +121,18 @@ enum ServiceTokens {
           }
         }
       }
+    }
+  }
+
+  /// 「[Opus 5.6] Until the service has the face this phone signs with: at once where it has, and where it does not come to」
+  /// 「[Opus 5.6] it in time, the service says so of the answer (REASON_NO_FACE).」
+  static func hasTheFace(within seconds: Int) async {
+    guard phoneService != nil, let half = FaceKey.point()?.base64EncodedString() else { return }
+    if UserDefaults.standard.string(forKey: faceKept) == half { return }
+    again()
+    for _ in 0..<(seconds * 4) {
+      if turn.sync(execute: { faceTaken }) == half { return }
+      await Pressing.reads(0.25)
     }
   }
 

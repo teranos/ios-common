@@ -198,9 +198,12 @@ private func approvalAsTheServiceSaysIt(_ named: String, over: Bool) async {
   }
   guard over, let asked = drawn.state.approval, let open = approvalDrawn(nil, says: nil).state.approval else { return }
   await Pressing.reads(1)
-  await InFront.comes(open)
+  await InFront.comes(open, of: named)
   await Pressing.reads(1)
-  InFront.shows(asked, one.says)
+  InFront.shows(asked, one.says, of: named)
+  // 「[Opus 5.6] What becomes of another approval meanwhile is not drawn over this one, nor takes it off.」
+  InFront.shows(open, "Of another approval.", of: "another")
+  await InFront.leaves(of: "another")
   said.log("DRAW \(named, privacy: .public) is over the app")
 }
 
@@ -220,6 +223,14 @@ struct DrawApp: App {
     }
     if arguments.contains("choice") {
       Task { @MainActor in await choiceAsANodeSaysIt() }
+      return
+    }
+    // 「[Opus 5.6] Started again as an app is that was ended while it answered a press.」
+    if arguments.contains("cut-off") {
+      Task { @MainActor in
+        for standing in Activity<WaitsAttributes>.activities { await Pressing.cutOff(standing) }
+        said.log("DRAW cut off \(Activity<WaitsAttributes>.activities.count, privacy: .public) standing")
+      }
       return
     }
     // 「[Opus 5.6] An approval on the island, or over this app as it is while the app is in front (InFront).」

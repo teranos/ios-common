@@ -24,6 +24,8 @@ enum ServiceTokens {
       Island.failed(
         "a press ran in the widget", "\(start) is answered from the app's process, and this is the widget's", region: "press"))
   }
+
+  static func hasTheFace(within seconds: Int) async {}
 }
 
 enum FaceKey {
@@ -34,9 +36,9 @@ enum FaceKey {
 
 // 「[Opus 5.6] Over the app is the app's to draw (island/app/InFront.swift).」
 enum InFront {
-  static func comes(_ approval: Approves) async {}
-  static func shows(_ approval: Approves, _ says: String?) async {}
-  static func leaves() async {}
+  static func comes(_ approval: Approves, of activity: String) async {}
+  static func shows(_ approval: Approves, _ says: String?, of activity: String) async {}
+  static func leaves(of activity: String) async {}
 }
 
 // 「[Opus 5.5] The steps the app says to the node are the app's: the widget has none to say.」
