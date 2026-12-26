@@ -2,36 +2,59 @@ import ActivityKit
 import AppIntents
 import SwiftUI
 import WidgetKit
+import os
 
 // "you know A would be better if the Tape went around it from the top as well, are you hearing me?"
-// 「[Opus 5.6] A test, not for main. The tape is one, drawn over the whole island, and each of the three regions iOS」
-// 「[Opus 5.6] gives shows its part of it.」
+// "And i do see small visual defects compared to wht i think i agreed to. do we know how many pixels we are off ?"
+// 「[Opus 5.6] A test, not for main. The tape is one, drawn over the whole island at the width iOS gives it, and each of」
+// 「[Opus 5.6] the three regions shows its part of it.」
 
-private let island = CGSize(width: 373, height: 160)
+private let seen = Logger(subsystem: "nl.sbvh.facetest", category: "drawn")
+private let high: CGFloat = 160
+private let beside: CGFloat = 57
 private let yellow = Color(red: 1, green: 0xc4 / 255, blue: 0)
+private let black = Color(white: 0x16 / 255)
 private let green = Color(red: 0x1b / 255, green: 0x7f / 255, blue: 0x38 / 255)
+private let red = Color(red: 0xcc / 255, green: 0x2f / 255, blue: 0x26 / 255)
+private let grey = Color(red: 0x86 / 255, green: 0x87 / 255, blue: 0x87 / 255)
 
-private struct Stripes: Shape {
+// 「[Opus 5.6] The stripes of the quarter right of the middle and above it; the other three are its mirror images.」
+private struct Quarter: Shape {
   func path(in r: CGRect) -> Path {
+    let apart = 14 * CGFloat(2).squareRoot()
     var all = Path()
-    var x = -r.height
-    while x < r.width {
-      all.move(to: CGPoint(x: x, y: r.height))
-      all.addLine(to: CGPoint(x: x + r.height, y: 0))
-      all.addLine(to: CGPoint(x: x + r.height + 9.9, y: 0))
-      all.addLine(to: CGPoint(x: x + 9.9, y: r.height))
+    var x: CGFloat = 0
+    while x < r.width + r.height {
+      all.move(to: CGPoint(x: x, y: 0))
+      all.addLine(to: CGPoint(x: x + apart / 2, y: 0))
+      all.addLine(to: CGPoint(x: x + apart / 2 - r.height, y: r.height))
+      all.addLine(to: CGPoint(x: x - r.height, y: r.height))
       all.closeSubpath()
-      x += 19.8
+      x += apart
     }
     return all
   }
 }
 
+private struct Stripes: View {
+  private func quarter(_ x: CGFloat, _ y: CGFloat) -> some View {
+    Quarter().fill(yellow).clipped().scaleEffect(x: x, y: y)
+  }
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 0) { quarter(-1, 1); quarter(1, 1) }
+      HStack(spacing: 0) { quarter(-1, -1); quarter(1, -1) }
+    }
+    .background(black)
+  }
+}
+
 private struct Round: Shape {
   func path(in r: CGRect) -> Path {
+    let camera = (r.midX - 68.5, r.midX + 68.5)
     var line = Path()
     let corners: [(CGFloat, CGFloat, CGFloat)] = [
-      (117.5, 16, 7), (117.5, 42.5, 7), (254.5, 42.5, 7), (254.5, 16, 7),
+      (camera.0, 16, 5), (camera.0, 42.5, 8), (camera.1, 42.5, 8), (camera.1, 16, 5),
       (r.width - 16, 16, 28), (r.width - 16, r.height - 16, 28), (16, r.height - 16, 28), (16, 16, 28),
     ]
     line.move(to: CGPoint(x: 70, y: 16))
@@ -44,22 +67,30 @@ private struct Round: Shape {
   }
 }
 
-private struct Tape: View {
+private struct Edge: View {
+  let wide: CGFloat
+  let rim: Bool
+  var body: some View {
+    ZStack {
+      Stripes().clipShape(Round())
+      if rim { RoundedRectangle(cornerRadius: 44, style: .continuous).strokeBorder(yellow, lineWidth: 1.5) }
+    }
+    .frame(width: wide, height: high)
+  }
+}
+
+// 「[Opus 5.6] The part of the edge from x and y on.」
+private struct Part: View {
+  let edge: Edge
   let x: CGFloat
   let y: CGFloat
   let width: CGFloat
   let height: CGFloat
   var body: some View {
-    ZStack {
-      Rectangle().fill(Color(white: 0.09))
-      Stripes().fill(yellow)
-    }
-    .clipShape(Round())
-    .frame(width: island.width, height: island.height)
-    .offset(x: -x, y: -y)
-    .frame(width: width, height: height, alignment: .topLeading)
-    .clipped()
-    .allowsHitTesting(false)
+    edge.offset(x: -x, y: -y)
+      .frame(width: width, height: height, alignment: .topLeading)
+      .clipped()
+      .allowsHitTesting(false)
   }
 }
 
@@ -73,25 +104,57 @@ private struct Check: Shape {
   }
 }
 
+private struct Yes: Shape {
+  func path(in r: CGRect) -> Path {
+    var line = Path()
+    line.move(to: CGPoint(x: 2.5, y: 8.5))
+    line.addLine(to: CGPoint(x: 7, y: 13.5))
+    line.addLine(to: CGPoint(x: 16, y: 2.5))
+    return line
+  }
+}
+
+private struct No: Shape {
+  func path(in r: CGRect) -> Path {
+    var line = Path(ellipseIn: CGRect(x: 1.5, y: 1.5, width: 13, height: 13))
+    line.move(to: CGPoint(x: 3.5, y: 3.5))
+    line.addLine(to: CGPoint(x: 12.5, y: 12.5))
+    return line
+  }
+}
+
+private func said(_ words: String, _ size: CGFloat) -> some View {
+  Text(words).font(.system(size: size, design: .monospaced)).foregroundColor(.white)
+}
+
 @available(iOS 26.0, *)
 private struct Presses: View {
   var body: some View {
-    HStack(spacing: 1) {
-      Button(intent: Here()) { Text("1").frame(maxWidth: .infinity, maxHeight: .infinity).background(green) }
-      Button(intent: Signs()) { Text("2").frame(maxWidth: .infinity, maxHeight: .infinity).background(green) }
-      Button(intent: Front()) { Text("3").frame(maxWidth: .infinity, maxHeight: .infinity).background(green) }
+    HStack(spacing: 4 / 3) {
+      Button(intent: Front()) {
+        Yes().stroke(.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .square)).frame(width: 18, height: 16)
+          .frame(maxWidth: .infinity, maxHeight: .infinity).background(green)
+      }
+      .accessibilityLabel("Approve")
+      Button(intent: Here()) {
+        No().stroke(.white, style: StrokeStyle(lineWidth: 2.5)).frame(width: 16, height: 16)
+          .frame(maxWidth: .infinity, maxHeight: .infinity).background(red)
+      }
+      .accessibilityLabel("Deny")
     }
-    .buttonStyle(.plain).font(.system(size: 14, design: .monospaced)).foregroundColor(.white)
+    .buttonStyle(.plain)
   }
 }
 
 @available(iOS 26.0, *)
 private struct Says: View {
   let says: String
-  var body: some View {
-    Text(says).font(.system(size: says == faceAsks ? 14 : 11, design: .monospaced)).foregroundColor(.white)
-      .lineLimit(4).minimumScaleFactor(0.6)
-  }
+  var body: some View { said(says, says == faceAsks ? 14 : 11).lineLimit(4).minimumScaleFactor(0.6) }
+}
+
+private func noted(_ region: String, _ size: CGSize) -> CGFloat {
+  seen.log("DRAWN \(region, privacy: .public) is \(size.width, privacy: .public) by \(size.height, privacy: .public)")
+  return size.width
 }
 
 @available(iOS 26.0, *)
@@ -103,35 +166,46 @@ struct FaceLiveActivity: Widget {
     } dynamicIsland: { context in
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          Color.clear.frame(maxWidth: .infinity).frame(height: 49)
-            .overlay(alignment: .topLeading) {
-              ZStack(alignment: .topLeading) {
-                Tape(x: 0, y: 0, width: 186.5, height: 57)
-                Check().stroke(yellow, style: StrokeStyle(lineWidth: 3.5, lineCap: .square)).frame(width: 13, height: 11)
-                  .offset(x: 36, y: 29.5)
-                Text("test").font(.system(size: 12, design: .monospaced)).foregroundColor(.white).offset(x: 57, y: 28)
-              }.fixedSize()
+          GeometryReader { at in
+            let half = noted("leading", at.size)
+            ZStack(alignment: .topLeading) {
+              Part(edge: Edge(wide: half * 2, rim: context.state.rim == true), x: 0, y: 0, width: half, height: beside)
+              Check().stroke(yellow, style: StrokeStyle(lineWidth: 3.5, lineCap: .square)).frame(width: 13, height: 11)
+                .offset(x: 36, y: 29.5)
+              said("machine", 12).fixedSize().alignmentGuide(.leading) { _ in -57 }
+                .alignmentGuide(.top) { $0[.firstTextBaseline] - 39.5 }
             }
+          }
+          .frame(height: 49)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          Color.clear.frame(maxWidth: .infinity).frame(height: 49)
-            .overlay(alignment: .topTrailing) { Tape(x: 186.5, y: 0, width: 186.5, height: 57).fixedSize() }
+          GeometryReader { at in
+            let half = noted("trailing", at.size)
+            Part(edge: Edge(wide: half * 2, rim: context.state.rim == true), x: half, y: 0, width: half, height: beside)
+          }
+          .frame(height: 49)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          VStack(spacing: 0) {
-            Says(says: context.state.says)
-              .padding(.horizontal, 34).frame(maxWidth: .infinity, alignment: .leading).frame(height: 60)
-            Presses().frame(height: 24)
-              .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 25, bottomTrailingRadius: 25, style: .circular))
-              .padding(.horizontal, 19)
+          GeometryReader { at in
+            let wide = noted("bottom", at.size)
+            ZStack(alignment: .topLeading) {
+              Part(edge: Edge(wide: wide, rim: context.state.rim == true), x: 0, y: beside, width: wide, height: high - beside)
+              grey.opacity(0.6).frame(width: wide - 38, height: 0.5).offset(x: 19, y: -0.25)
+              Says(says: context.state.says).lineSpacing(1.3)
+                .frame(width: wide - 68, alignment: .leading)
+                .alignmentGuide(.leading) { _ in -34 }
+                .alignmentGuide(.top) { $0[.firstTextBaseline] - 27 }
+              Presses().frame(width: wide - 38, height: 24)
+                .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 25, bottomTrailingRadius: 25, style: .circular))
+                .offset(x: 19, y: 60)
+            }
           }
-          .frame(height: 103, alignment: .top)
-          .background(alignment: .topLeading) { Tape(x: 0, y: 57, width: island.width, height: 103).fixedSize() }
+          .frame(height: high - beside)
         }
       } compactLeading: {
         Image(systemName: "checkmark").foregroundColor(yellow)
       } compactTrailing: {
-        Text("test").font(.system(size: 9, design: .monospaced))
+        Text("machine").font(.system(size: 9, design: .monospaced))
       } minimal: {
         Image(systemName: "checkmark").foregroundColor(yellow)
       }

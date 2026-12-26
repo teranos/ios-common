@@ -13,10 +13,13 @@ private let said = Logger(subsystem: "nl.sbvh.facetest", category: "face")
 
 @available(iOS 26.0, *)
 struct FaceAttributes: ActivityAttributes {
-  struct ContentState: Codable, Hashable { var says: String }
+  struct ContentState: Codable, Hashable {
+    var says: String
+    var rim: Bool? = nil
+  }
 }
 
-let faceAsks = "Press 1, then 2, then 3."
+let faceAsks = "Is T yours? Claude sessions on T then speak as you on Q."
 
 @available(iOS 26.0, *)
 func say(_ words: String) async {

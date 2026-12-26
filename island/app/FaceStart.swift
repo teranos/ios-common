@@ -25,9 +25,10 @@ enum FaceStart {
       faceSaid(makeKey())
     }
     guard Activity<FaceAttributes>.activities.filter({ $0.activityState == .active }).isEmpty else { return }
+    let rim = ProcessInfo.processInfo.arguments.contains("rim")
     do {
       let one = try Activity.request(
-        attributes: FaceAttributes(), content: ActivityContent(state: .init(says: faceAsks), staleDate: nil))
+        attributes: FaceAttributes(), content: ActivityContent(state: .init(says: faceAsks, rim: rim), staleDate: nil))
       faceSaid("started \(one.id)")
     } catch { faceSaid("not started: \(String(describing: error))") }
   }
