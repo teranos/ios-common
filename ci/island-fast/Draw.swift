@@ -11,7 +11,8 @@ private func keep(_ view: some View, _ name: String, in folder: URL) throws {
   var made: CGImage?
   // 「[Opus 5.5] Into a bitmap of its own: ImageRenderer's own image moved up to 294 pixels between two runs of」
   // 「[Opus 5.5] the same code.」
-  ImageRenderer(content: view).render(rasterizationScale: 3) { size, draw in
+  // 「[Opus 5.6] Laid out to a third of a point, as on the iPhone: to a whole one, a line half a point high is none.」
+  ImageRenderer(content: view.environment(\.displayScale, 3)).render(rasterizationScale: 3) { size, draw in
     guard let space = CGColorSpace(name: CGColorSpace.sRGB),
       let bitmap = CGContext(
         data: nil, width: Int((size.width * 3).rounded()), height: Int((size.height * 3).rounded()),
@@ -39,6 +40,11 @@ private func drawAll() throws {
     let slots = slotsOf(drawn.state, drawn.attributes, activity: name, stale: false)
     try keep(ExpandedOnAMac(slots: slots), "expanded-" + name, in: folder)
     try keep(LockOnAMac(slots: slots), "lock-" + name, in: folder)
+  }
+  for one in approvals {
+    guard let asked = approvalDrawn(one.stands, says: one.says).state.approval else { throw NoPicture(of: one.name) }
+    try keep(ApprovalWhole(approval: asked, says: one.says, wide: 373).background(.black), one.name, in: folder)
+    try keep(ApprovalLocked(approval: asked, says: one.says).frame(width: 374).background(.black), "lock-" + one.name, in: folder)
   }
 }
 

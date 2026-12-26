@@ -50,12 +50,13 @@
       }
       {
         # "It want it to not budge not change , it will be rhia shape forever"
-        # 「[Fable 5.2] The one file that lays the island out (AXIOMAS.md), held to the character:」
+        # 「[Fable 5.2, Opus 5.6] The one file that lays the island out (AXIOMAS.md), and an approval's, held to the character:」
         # 「[Fable 5.2] a change to it fails here until this line is changed with it, in the open.」
         name = "The axioma is the one agreed to";
         run = ''
-          shasum -a 256 island/widget/Axioma.swift
-          echo "65a3df353ad9b1879b3cc3e9accb49ccf331ba504b14f5df07552d7dfd27e32b  island/widget/Axioma.swift" | shasum -a 256 -c -
+          shasum -a 256 island/widget/Axioma.swift island/shared/ApprovalDrawn.swift
+          echo "f9c2fc66c468e0866add17c72faa3a54b5df7f97181dba96939a57432f2c2bc3  island/widget/Axioma.swift" | shasum -a 256 -c -
+          echo "76259a7d566621d168309cf361e794e9c9ef8324c22bcaeff8aa1fef229f0613  island/shared/ApprovalDrawn.swift" | shasum -a 256 -c -
         '';
       }
       {

@@ -176,3 +176,19 @@ func messageDrawn(whole: Bool) throws -> Drawn {
       head: ["no name wants", "to speak to Laye"], side: ["overdue since", "24 Dec 17:15"]),
     attributes: WaitsAttributes(waits: "draw/message", kind: "collected", title: ""))
 }
+
+// "this is a new island configuration, so it belongs there"
+// 「[Opus 5.6] An approval as remote-notification-service starts it, and as it stands after a press: the words of the」
+// 「[Opus 5.6] picture locked in (https://claude.ai/artifact/DVdERSj6rb7PVy7p4V53Wk).」
+let approvals: [(name: String, stands: Approves.Stands?, says: String?)] = [
+  ("approval", nil, nil), ("approval-sending", .sending, nil), ("approval-received", .received, nil),
+  ("approval-denied", .denied, nil), ("approval-silent", nil, "RNS did not answer.\nNot known if it has your yes."),
+]
+
+func approvalDrawn(_ stands: Approves.Stands?, says: String?) -> Drawn {
+  let asked = Approves(
+    word: "machine", question: "Is T yours? Claude sessions on T then speak as you on Q.", stands: stands)
+  return Drawn(
+    state: WaitsAttributes.ContentState(a2ui: [], told: says, approval: asked),
+    attributes: WaitsAttributes(waits: "approval/draw", activity: "draw#1", kind: "approval", title: ""))
+}

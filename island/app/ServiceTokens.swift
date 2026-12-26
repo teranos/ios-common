@@ -26,6 +26,12 @@ enum ServiceTokens {
   // 「[Opus 5.5] token Apple gave, and the one the service took. Only the newest is ever handed.」
   private static var newest: [String: String] = [:]
   private static var taken: [String: String] = [:]
+  // "that an approval rns should be it's own separate thing, that does require face id"
+  // 「[Opus 5.6] The public half of FaceKey, handed with the phone's own token, and the one the service took.」
+  private static var face: String?
+  private static var faceTaken: String?
+  // 「[Opus 5.6] The one the service took last, kept over the app's end: hasTheFace waits only for a new one.」
+  private static let faceKept = "nl.sbvh.approval.face.taken"
   // 「[Opus 5.5] One hand-over at a time, so an older token is never handed after a newer one.」
   private static var handing = false
   private static var refused = 0
@@ -56,10 +62,13 @@ enum ServiceTokens {
     guard begins else { return }
     Task {
       while true {
+        // 「[Opus 5.6] Read each time around: the face on the phone may be set anew while a hand-over waits.」
+        let half = FaceKey.point()?.base64EncodedString()
+        turn.sync { face = half }
         // 「[Opus 5.5] Every token owed, and the worker done when there is none, in one turn: a token handed」
         // 「[Opus 5.5] meanwhile is either seen here or starts a worker of its own. A wake-up from here on is kept.」
         let owed: [String] = turn.sync {
-          let all = newest.filter { taken[$0.key] != $0.value }.map { $0.key }
+          let all = newest.filter { taken[$0.key] != $0.value || ($0.key.isEmpty && face != faceTaken) }.map { $0.key }
           if all.isEmpty {
             handing = false
             refused = 0
@@ -72,16 +81,25 @@ enum ServiceTokens {
         var anyRefused = false
         for key in owed {
           // 「[Opus 5.5] The token is read as it is handed, so one Apple replaced during this pass is never sent.」
-          guard let token: String = turn.sync(execute: { newest[key] }), turn.sync(execute: { taken[key] != token }) else { continue }
+          guard let token: String = turn.sync(execute: { newest[key] }) else { continue }
           var body: [String: String] = ["phone": phoneService.phone, "token": token]
-          if !key.isEmpty { body["activity"] = key }
+          if key.isEmpty { body["face"] = half } else { body["activity"] = key }
           switch await said(body, to: phoneService) {
           case .taken:
-            turn.sync { taken[key] = token }
+            turn.sync {
+              taken[key] = token
+              if key.isEmpty {
+                faceTaken = half
+                UserDefaults.standard.set(half, forKey: faceKept)
+              }
+            }
           case .notGoing:
             // 「[Opus 5.5] The service has no such start going: this token is of nothing it holds, and is not」
             // 「[Opus 5.5] handed again. Its failure was sent.」
-            turn.sync { taken[key] = token }
+            turn.sync {
+              taken[key] = token
+              if key.isEmpty { faceTaken = half }
+            }
           case .refused:
             anyRefused = true
           }
@@ -103,6 +121,18 @@ enum ServiceTokens {
           }
         }
       }
+    }
+  }
+
+  /// 「[Opus 5.6] Until the service has the face this phone signs with: at once where it has, and where it does not come to」
+  /// 「[Opus 5.6] it in time, the service says so of the answer (REASON_NO_FACE).」
+  static func hasTheFace(within seconds: Int) async {
+    guard phoneService != nil, let half = FaceKey.point()?.base64EncodedString() else { return }
+    if UserDefaults.standard.string(forKey: faceKept) == half { return }
+    again()
+    for _ in 0..<(seconds * 4) {
+      if turn.sync(execute: { faceTaken }) == half { return }
+      await Pressing.reads(0.25)
     }
   }
 
@@ -145,12 +175,56 @@ enum ServiceTokens {
     }
   }
 
+  // "and the green part should just dislace the red deny and wait until we like know the server received it"
+  /// 「[Opus 5.6] Answers the approval the service named start, with the face's signature under a yes.」
+  static func answers(_ start: String, approved: Bool, signature: Data?) async -> Heard {
+    guard let phoneService else {
+      return .no(
+        Island.failed(
+          "the service names no PhoneService here", "answered \(start), and this build names no RemoteNotificationService",
+          region: "press"), says: "This app does not know RNS.")
+    }
+    var request = URLRequest(url: phoneService.url.appendingPathComponent("rns.v1.PhoneService/Press"))
+    request.httpMethod = "POST"
+    request.timeoutInterval = 12
+    request.setValue("Bearer \(phoneService.secret)", forHTTPHeaderField: "authorization")
+    request.setValue("application/json", forHTTPHeaderField: "content-type")
+    var said = [
+      "phone": phoneService.phone, "start": start, "answer": approved ? "APPROVAL_APPROVED" : "APPROVAL_DENIED",
+    ]
+    said["signature"] = signature?.base64EncodedString()
+    do {
+      request.httpBody = try JSONSerialization.data(withJSONObject: said)
+      let (answered, response) = try await URLSession.shared.data(for: request)
+      return heard((response as? HTTPURLResponse)?.statusCode ?? 0, answered)
+    } catch {
+      return .silent(Island.failed("the service was not reached with an answer", from: error, region: "press"))
+    }
+  }
+
+  /// 「[Opus 5.6] What the service's status and body say of an answer. Its refusals are the contract's (rns.proto, Reason).」
+  static func heard(_ status: Int, _ answered: Data) -> Heard {
+    if status == 200 { return .taken }
+    let body = String(decoding: answered, as: UTF8.self)
+    let failure = Island.failed(
+      "the service did not take the answer", "it answered \(status): \(body)", region: "press",
+      severity: (400..<500).contains(status) ? .warn : .error)
+    guard (400..<500).contains(status) else { return .silent(failure) }
+    let over = [
+      "REASON_PAST_ITS_TIME": "Too late: its time is over.", "REASON_ENDED": "Too late: it was taken back.",
+      "REASON_ANSWERED_ALREADY": "It has its answer already.", "REASON_NOT_GOING": "RNS does not know this one.",
+    ]
+    if let says = over.first(where: { body.contains($0.key) })?.value { return .over(failure, says: says) }
+    return .no(failure, says: body.contains("REASON_NO_FACE") ? "RNS does not know this face." : "RNS did not take it.")
+  }
+
   /// 「[Opus 5.5] Hands a token by the contract: RegisterActivity where it is an activity's, by the name the service gave」
   /// 「[Opus 5.5] the start, else RegisterPhone. The contract answers not_found as 404, which the service says of a start」
   /// 「[Opus 5.5] not going.」
   private static func said(_ body: [String: String], to phoneService: PhoneService) async -> Said {
     var said = ["phone": body["phone"] ?? "", "token": body["token"] ?? ""]
     var call = "rns.v1.PhoneService/RegisterPhone"
+    said["face"] = body["face"]
     if let start = body["activity"] {
       said["start"] = start
       call = "rns.v1.PhoneService/RegisterActivity"

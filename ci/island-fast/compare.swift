@@ -43,7 +43,7 @@ struct Picture {
 // 「[Opus 5.5] Where the agreed picture's corner is in the one drawn here, in pixels: run.sh's cut of the screen, less」
 // 「[Opus 5.5] where the system put the island.」
 func corner(_ name: String) -> (Int, Int) {
-  name.hasPrefix("lock-") ? (48, 7) : (54, 52)
+  name.hasPrefix("approval") ? (0, 0) : name.hasPrefix("lock-") ? (48, 7) : (54, 52)
 }
 
 let said = CommandLine.arguments

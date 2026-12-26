@@ -52,6 +52,9 @@ struct WaitsAttributes: ActivityAttributes {
     // "slots 2+3 combined, icm the slot 4a slot 4d setup."
     // 「[Opus 5.5] What the slots of a Choice hold, by slot number (Choice.swift). None, and the island is no Choice.」
     var slots: JSON?
+    // "so an approval is its own thing, and should be an rns thing, and should require face id"
+    // 「[Opus 5.6] The approval asked, as remote-notification-service starts one. None, and it is no approval.」
+    var approval: Approves?
   }
 
   // What it is on the node: collected/ and an agent's DID after it.

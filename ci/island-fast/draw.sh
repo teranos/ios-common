@@ -56,13 +56,21 @@ draw() {
 # 「[Opus 5.5] Main's, drawn once for each island main has had, with the cases as they are here.」
 main=$(git merge-base HEAD origin/main)
 key=$( (git rev-parse "$main:island"; cat ../island-draw/App/Cases.swift ../island-draw/App/shade-start.json ./*.swift sources.py draw.sh) | shasum -a 256 | cut -c1-16)
-if [ ! -d ".cache/main-$key" ]; then
+before=".cache/main-$key"
+if [ ! -d "$before" ]; then
   git -C "$root" archive "$main" island | tar -x -C "$run"
-  draw "$run/island" "$run/seen"
-  mv "$run/seen" ".cache/main-$key"
+  # 「[Opus 5.6] A case that names what main's island does not have cannot be drawn on it, and is said so. Only what was」
+  # 「[Opus 5.6] drawn is kept.」
+  if draw "$run/island" "$run/seen"; then
+    mv "$run/seen" "$before"
+  else
+    echo "main's island does not draw these cases"
+    before="$run/none"
+    mkdir -p "$before"
+  fi
 fi
 
 rm -rf seen
 draw "$root/island" "$PWD/seen"
-.cache/compare ../island-draw/agreed ".cache/main-$key" seen
+.cache/compare ../island-draw/agreed "$before" seen
 swift ../island-draw/slots.swift 0 0 seen/expanded-*.png

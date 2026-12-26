@@ -11,9 +11,10 @@ import WidgetKit
 // "This needs to true for any island"
 // "They will all follow the axioma and cant do anything else and that is a feature"
 //
-// 「[Fable 5.2] The shape of every island is AXIOMAS.md, and this file is that document drawn. It is the one place」
+// 「[Fable 5.2, Opus 5.6] The shape of every island is AXIOMAS.md, and this file and an approval's (ApprovalDrawn.swift) are」
+// 「[Fable 5.2, Opus 5.6] that document drawn. They are the one place」
 // 「[Fable 5.2] in the island where anything is laid out: the wall (ci/island-wall) refuses a view, a frame, a」
-// 「[Fable 5.2] padding or a font anywhere else, and the wall's workflow holds this file's SHA-256, so a change to」
+// 「[Fable 5.2] padding or a font anywhere else, and the wall's workflow holds each file's SHA-256, so a change to」
 // 「[Fable 5.2] one character of it fails. What an island draws is a Slots, made by slotsOf (IslandWidget.swift),」
 // 「[Fable 5.2] and nothing but a Slots is drawn.」
 //
@@ -634,12 +635,20 @@ func lockGround(_ slots: Slots) -> Color {
 struct WaitsLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: WaitsAttributes.self) { context in
-      let slots = slotsOf(context.state, context.attributes, activity: context.activityID, stale: context.isStale)
-      LockSlots(slots: slots)
-        .activityBackgroundTint(lockGround(slots))
-        .activitySystemActionForegroundColor(onDark)
-        .widgetURL(slots.opens)
+      if let approval = context.state.approval {
+        ApprovalLocked(approval: approval, says: context.state.told)
+          .activityBackgroundTint(.black)
+          .activitySystemActionForegroundColor(onDark)
+          .widgetURL(tapURL(context.state))
+      } else {
+        let slots = slotsOf(context.state, context.attributes, activity: context.activityID, stale: context.isStale)
+        LockSlots(slots: slots)
+          .activityBackgroundTint(lockGround(slots))
+          .activitySystemActionForegroundColor(onDark)
+          .widgetURL(slots.opens)
+      }
     } dynamicIsland: { context in
+      if let approval = context.state.approval { return approvalIsland(context, approval) }
       let slots = slotsOf(context.state, context.attributes, activity: context.activityID, stale: context.isStale)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
@@ -663,6 +672,43 @@ struct WaitsLiveActivity: Widget {
       .widgetURL(slots.opens)
     }
   }
+}
+
+// "this is a new island configuration, so it belongs there"
+// 「[Opus 5.6] An approval on the island. iOS gives the regions beside the camera only what is beside it, and the island's」
+// 「[Opus 5.6] own width under it alone: the screen's, less 28. It sets all of it a pixel right of the island's middle.」
+@available(iOS 17.2, *)
+private func approvalIsland(_ context: ActivityViewContext<WaitsAttributes>, _ approval: Approves) -> DynamicIsland {
+  let wide = UIScreen.main.bounds.width - 28
+  let pixel: CGFloat = 1 / 3
+  return DynamicIsland {
+    DynamicIslandExpandedRegion(.leading) {
+      GeometryReader { _ in ApprovalLeft(approval: approval, wide: wide).offset(x: -pixel) }
+        .frame(height: approvalBeside - Law.kept)
+    }
+    DynamicIslandExpandedRegion(.trailing) {
+      GeometryReader { at in
+        ApprovalRight(approval: approval, wide: wide).offset(x: at.size.width - wide / 2 - pixel)
+      }
+      .frame(height: approvalBeside - Law.kept)
+    }
+    DynamicIslandExpandedRegion(.bottom) {
+      GeometryReader { _ in
+        ApprovalBelow(approval: approval, says: context.state.told, activity: context.activityID, wide: wide)
+          .offset(x: -pixel)
+      }
+      .frame(height: approvalUnder)
+    }
+  } compactLeading: {
+    Image(systemName: "checkmark").foregroundColor(approvalInk)
+  } compactTrailing: {
+    TheWord(word: approval.word)
+  } minimal: {
+    Image(systemName: "checkmark").foregroundColor(approvalInk)
+  }
+  .contentMargins(.all, 0, for: .expanded)
+  .keylineTint(approvalInk)
+  .widgetURL(tapURL(context.state))
 }
 
 // "no text in it"

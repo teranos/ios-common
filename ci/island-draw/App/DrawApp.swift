@@ -90,6 +90,8 @@ private func alertAsTheNodeSaysIt(run: String) async {
   awake.waiting = waiting
   do {
     try await waiting.value
+    // 「[Opus 5.6] Told only once the app is behind: in run 51993879163 the 25 seconds were over before Settings was in front.」
+    while UIApplication.shared.applicationState != .background { try await Task.sleep(nanoseconds: 1_000_000_000) }
     guard awake.id != .invalid else {
       said.log("DRAW alert run=\(run, privacy: .public) not told: no background time is held")
       return
@@ -177,6 +179,34 @@ private func choiceAsANodeSaysIt() async {
   }
 }
 
+@MainActor
+private func approvalAsTheServiceSaysIt(_ named: String, over: Bool) async {
+  for standing in Activity<WaitsAttributes>.activities {
+    await standing.end(nil, dismissalPolicy: .immediate)
+  }
+  guard let one = approvals.first(where: { $0.name == named }) else {
+    said.log("DRAW approval not started: none is named \(named, privacy: .public)")
+    return
+  }
+  let drawn = approvalDrawn(one.stands, says: one.says)
+  do {
+    let started = try Activity.request(
+      attributes: drawn.attributes, content: ActivityContent(state: drawn.state, staleDate: nil))
+    said.log("DRAW \(named, privacy: .public) started id=\(started.id, privacy: .public)")
+  } catch {
+    said.log("DRAW \(named, privacy: .public) not started: \(String(describing: error), privacy: .public)")
+  }
+  guard over, let asked = drawn.state.approval, let open = approvalDrawn(nil, says: nil).state.approval else { return }
+  await Pressing.reads(1)
+  await InFront.comes(open, of: named)
+  await Pressing.reads(1)
+  InFront.shows(asked, one.says, of: named)
+  // 「[Opus 5.6] What becomes of another approval meanwhile is not drawn over this one, nor takes it off.」
+  InFront.shows(open, "Of another approval.", of: "another")
+  await InFront.leaves(of: "another")
+  said.log("DRAW \(named, privacy: .public) is over the app")
+}
+
 @main
 struct DrawApp: App {
   init() {
@@ -193,6 +223,20 @@ struct DrawApp: App {
     }
     if arguments.contains("choice") {
       Task { @MainActor in await choiceAsANodeSaysIt() }
+      return
+    }
+    // 「[Opus 5.6] Started again as an app is that was ended while it answered a press.」
+    if arguments.contains("cut-off") {
+      Task { @MainActor in
+        for standing in Activity<WaitsAttributes>.activities { await Pressing.cutOff(standing) }
+        said.log("DRAW cut off \(Activity<WaitsAttributes>.activities.count, privacy: .public) standing")
+      }
+      return
+    }
+    // 「[Opus 5.6] An approval on the island, or over this app as it is while the app is in front (InFront).」
+    if let at = arguments.firstIndex(of: "approval") {
+      let named = arguments.indices.contains(at + 1) ? arguments[at + 1] : ""
+      Task { @MainActor in await approvalAsTheServiceSaysIt(named, over: arguments.contains("over")) }
       return
     }
     if let at = arguments.firstIndex(of: "message") {
@@ -267,6 +311,10 @@ struct DrawApp: App {
   }
 
   var body: some Scene {
-    WindowGroup { Text("the island is drawn") }
+    // 「[Opus 5.6] What it was opened with, for the test that opened it (Lock/Approval.swift, launched).」
+    WindowGroup {
+      Text("the island is drawn")
+        .accessibilityIdentifier(ProcessInfo.processInfo.arguments.dropFirst().joined(separator: " "))
+    }
   }
 }
