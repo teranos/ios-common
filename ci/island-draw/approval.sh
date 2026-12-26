@@ -12,17 +12,14 @@ xcodebuild build-for-testing -project IslandDraw.xcodeproj -scheme IslandDraw -s
   -derivedDataPath dd-approval ENABLE_DEBUG_DYLIB=NO > seen/build.txt 2>&1 || { grep -F "error:" seen/build.txt; tail -40 seen/build.txt; exit 1; }
 swiftc -O measure.swift -o dd-approval/measure || exit 1
 wrong=0
-for one in OnTheIsland OverTheApp APressIsAnswered Locked; do
-  xcodebuild test-without-building -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator \
-    -destination "id=$UDID" -derivedDataPath dd-approval -only-testing:"IslandDrawLock/Approval/test$one" > "seen/$one.txt" 2>&1 ||
-    { wrong=1; grep -F "error:" "seen/$one.txt"; }
-  xcrun simctl spawn "$UDID" log show --last 4m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > "seen/$one.log"
-  grep -F "DRAW" "seen/$one.log"
-  grep -F "OPENED" "seen/$one.txt"
-  # 「[Opus 5.6] Who opened the app, and with what, as the Simulator says it.」
-  xcrun simctl spawn "$UDID" log show --last 4m --style compact \
-    --predicate 'process == "runningboardd" AND eventMessage CONTAINS "nl.sbvh.islanddraw" AND eventMessage CONTAINS "aunch"' > "seen/$one-opened.log"
-done
+# 「[Opus 5.6] One install for all of them. Installed again while an island stands, iOS starts the app by itself, with」
+# 「[Opus 5.6] no arguments, and the test met that one, or none (runs 51972326206 and 51975433645).」
+xcodebuild test-without-building -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator \
+  -destination "id=$UDID" -derivedDataPath dd-approval -only-testing:"IslandDrawLock/Approval" > seen/tests.txt 2>&1 ||
+  { wrong=1; grep -F "error:" seen/tests.txt; }
+grep -F -e "OPENED" -e "SMALL" -e "PRESSED" seen/tests.txt
+xcrun simctl spawn "$UDID" log show --last 15m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/draw.log
+grep -F "DRAW" seen/draw.log
 cp /tmp/island-approval/*.png seen/
 for name in approval approval-sending approval-received approval-denied approval-silent; do
   dd-approval/measure "agreed/$name.png" "seen/$name.png" 1122 97 || wrong=1
