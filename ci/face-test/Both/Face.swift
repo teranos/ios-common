@@ -9,6 +9,7 @@ private let said = Logger(subsystem: "nl.sbvh.facetest", category: "face")
 
 struct FaceAttributes: ActivityAttributes {
   struct ContentState: Codable, Hashable { var says: String }
+  var tape = false
 }
 
 func say(_ words: String) async {
@@ -91,7 +92,12 @@ func makeKey() -> String {
     kSecPrivateKeyAttrs: [kSecAttrIsPermanent: true, kSecAttrApplicationTag: keyName, kSecAttrAccessControl: only],
   ]
   guard SecKeyCreateRandomKey(asks as CFDictionary, &why) != nil else {
-    return "no key: \(String(describing: why?.takeRetainedValue()))"
+    // 「[Opus 5.6] The Simulator has no such key: a secret under the same lock stands in for it.」
+    SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: "facetest"] as CFDictionary)
+    let kept = SecItemAdd(
+      [kSecClass: kSecClassGenericPassword, kSecAttrService: "facetest", kSecAttrAccessControl: only, kSecValueData: Data("secret".utf8)]
+        as CFDictionary, nil)
+    return "no key: \(String(describing: why?.takeRetainedValue())); a secret in its place: \(kept)"
   }
   return "key made"
 }
@@ -101,6 +107,11 @@ private func signed() async -> String {
     var found: CFTypeRef?
     let status = SecItemCopyMatching(
       [kSecClass: kSecClassKey, kSecAttrApplicationTag: keyName, kSecReturnRef: true] as CFDictionary, &found)
+    if status == errSecItemNotFound {
+      var secret: CFTypeRef?
+      let read = SecItemCopyMatching([kSecClass: kSecClassGenericPassword, kSecAttrService: "facetest", kSecReturnData: true] as CFDictionary, &secret)
+      return read == errSecSuccess ? "secret was read" : "secret refused: \(read) \(SecCopyErrorMessageString(read, nil) as String? ?? "")"
+    }
     guard status == errSecSuccess, let found else { return "no key found: \(status)" }
     var why: Unmanaged<CFError>?
     guard

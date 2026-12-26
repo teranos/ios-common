@@ -4,22 +4,39 @@ import SwiftUI
 import WidgetKit
 
 // 「[Opus 5.6] The tape as locked in, cut in the three regions the system gives: does it come out closed.」
+private struct Stripes: Shape {
+  func path(in r: CGRect) -> Path {
+    var all = Path()
+    var x = -r.height
+    while x < r.width {
+      all.move(to: CGPoint(x: x, y: r.height))
+      all.addLine(to: CGPoint(x: x + r.height, y: 0))
+      all.addLine(to: CGPoint(x: x + r.height + 9.9, y: 0))
+      all.addLine(to: CGPoint(x: x + 9.9, y: r.height))
+      all.closeSubpath()
+      x += 19.8
+    }
+    return all
+  }
+}
+
 private struct Tape: View {
   var body: some View {
-    Canvas { drawing, size in
-      drawing.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.09)))
-      var x = -size.height
-      while x < size.width + size.height {
-        var stripe = Path()
-        stripe.move(to: CGPoint(x: x, y: size.height))
-        stripe.addLine(to: CGPoint(x: x + size.height, y: 0))
-        stripe.addLine(to: CGPoint(x: x + size.height + 9.9, y: 0))
-        stripe.addLine(to: CGPoint(x: x + 9.9, y: size.height))
-        stripe.closeSubpath()
-        drawing.fill(stripe, with: .color(Color(red: 1, green: 0.77, blue: 0)))
-        x += 19.8
-      }
+    ZStack {
+      Rectangle().fill(Color(white: 0.09))
+      Stripes().fill(Color(red: 1, green: 0.77, blue: 0))
     }
+  }
+}
+
+// 「[Opus 5.6] Laid over the region, so it takes no room of its own: half the island wide, and through the 8 points under it.」
+private struct Beside: View {
+  let right: Bool
+  var body: some View {
+    Color.clear.frame(maxWidth: .infinity).frame(height: 49)
+      .overlay(alignment: right ? .topTrailing : .topLeading) {
+        Tape().frame(width: 187, height: 57).clipShape(Side(right: right)).fixedSize()
+      }
   }
 }
 
@@ -78,23 +95,20 @@ struct FaceWidget: Widget {
     } dynamicIsland: { context in
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          Tape().frame(width: 187, height: 57).clipShape(Side(right: false))
-            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 49, alignment: .top)
+          if context.attributes.tape { Beside(right: false) } else { Text("face").padding(.leading, 35).padding(.top, 16) }
         }
         DynamicIslandExpandedRegion(.trailing) {
-          Tape().frame(width: 187, height: 57).clipShape(Side(right: true))
-            .frame(maxWidth: .infinity, alignment: .trailing).frame(height: 49, alignment: .top)
+          if context.attributes.tape { Beside(right: true) }
         }
         DynamicIslandExpandedRegion(.bottom) {
-          ZStack(alignment: .bottom) {
-            Tape().clipShape(Low())
-            VStack(spacing: 0) {
-              Text(context.state.says).font(.system(size: 12, design: .monospaced)).foregroundColor(.white)
-                .minimumScaleFactor(0.5).padding(.horizontal, 21).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-              Presses().frame(height: 24).clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 25, bottomTrailingRadius: 25))
-                .padding(.horizontal, 19)
-            }.padding(.bottom, 19)
-          }.frame(height: 103)
+          VStack(spacing: 0) {
+            Text(context.state.says).font(.system(size: 12, design: .monospaced)).foregroundColor(.white)
+              .minimumScaleFactor(0.5).padding(.horizontal, 21).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            Presses().frame(height: 30).clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 25, bottomTrailingRadius: 25))
+              .padding(.horizontal, 19)
+          }
+          .padding(.bottom, 19).frame(height: 103)
+          .background { if context.attributes.tape { Tape().clipShape(Low()) } }
         }
       } compactLeading: {
         Image(systemName: "checkmark").foregroundColor(.yellow)

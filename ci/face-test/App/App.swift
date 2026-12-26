@@ -19,7 +19,7 @@ struct FaceTest: App {
     said.log("FACE \(makeKey(), privacy: .public)")
     do {
       let one = try Activity.request(
-        attributes: FaceAttributes(), content: ActivityContent(state: .init(says: "waits"), staleDate: nil))
+        attributes: FaceAttributes(tape: CommandLine.arguments.contains("tape")), content: ActivityContent(state: .init(says: "waits"), staleDate: nil))
       said.log("FACE started \(one.id, privacy: .public)")
     } catch { said.log("FACE not started: \(String(describing: error), privacy: .public)") }
   }

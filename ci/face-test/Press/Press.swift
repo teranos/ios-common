@@ -26,18 +26,27 @@ final class Press: XCTestCase {
     }
   }
 
-  private func pressed(_ button: String) {
-    enroll()
-    app.launch()
-    sleep(4)
+  // 「[Opus 5.6] Held open until a button of it stands: a press before the island stood opens nothing.」
+  private func opens(_ button: String) -> Bool {
+    for _ in 0..<5 {
+      if springboard.buttons[button].exists { return true }
+      springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.2)
+      if springboard.buttons[button].waitForExistence(timeout: 4) { return true }
+    }
+    return false
+  }
+
+  private func home() {
     XCUIDevice.shared.press(.home)
     sleep(3)
-    springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.2)
-    sleep(2)
+  }
+
+  private func pressed(_ button: String) {
+    let stands = opens(button)
     see(button + "-1-open")
-    let found = springboard.buttons[button]
-    print("FACE \(button) button stands: \(found.waitForExistence(timeout: 5))")
-    if found.exists { found.tap() } else { print(springboard.debugDescription) }
+    print("FACE \(button) button stands: \(stands)")
+    guard stands else { return print(springboard.debugDescription) }
+    springboard.buttons[button].tap()
     sleep(1)
     print("FACE \(button) one second after the press the app is \(app.state.rawValue) (3 behind, 4 in front)")
     see(button + "-2-pressed")
@@ -49,9 +58,24 @@ final class Press: XCTestCase {
     sleep(3)
     see(button + "-4-face")
     print("FACE \(button) after the face the app is \(app.state.rawValue)")
+    home()
   }
 
-  func testHere() { pressed("here") }
-  func testSigns() { pressed("signs") }
-  func testFront() { pressed("front") }
+  func testAll() {
+    enroll()
+    app.launch()
+    sleep(5)
+    home()
+    for button in ["here", "signs", "front"] { pressed(button) }
+  }
+
+  func testTape() {
+    app.launchArguments = ["tape"]
+    app.launch()
+    sleep(5)
+    home()
+    print("FACE tape stands: \(opens("here"))")
+    sleep(2)
+    see("tape")
+  }
 }
