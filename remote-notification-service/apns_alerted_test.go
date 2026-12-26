@@ -42,3 +42,11 @@ func TestWhatAlertsSaysWhen(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAlertOverNothingIsRefused(t *testing.T) {
+	for _, state := range []string{`null`, `[]`, `"one"`} {
+		if body, err := (told{Event: eventUpdate, Title: "Rose says more", State: json.RawMessage(state)}).body(1798295794); err == nil {
+			t.Fatalf("a state of %s was told to Apple as %s", state, body)
+		}
+	}
+}
