@@ -181,6 +181,29 @@ func TestAStartThePhoneIsSilentAboutIsNotSaidToBeOnIt(t *testing.T) {
 	}
 }
 
+type unreadable struct{ kept }
+
+func (unreadable) current(ctx context.Context, _ string) (*activity, error) { return nil, ctx.Err() }
+
+func TestACallWhoseTimeRunsOutAsThePhoneIsReadHasASilentPhone(t *testing.T) {
+	s, k, _ := serviceAt(&at{time.Unix(1_800_000_000, 0)})
+	s.store = unreadable{k}
+	ctx, over := context.WithCancel(context.Background())
+	over()
+	if no := s.onThePhone(ctx, "Rose", "a2a2h:caller/Rose", "one"); no == nil || no.reason != rnsv1.Reason_REASON_PHONE_SILENT {
+		t.Fatalf("it says %+v", no)
+	}
+}
+
+func TestAStartEndedBeforeThePhoneSaidItHasItIsSaidToBeEnded(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, _ := serviceAt(clock)
+	k["a2a2h:caller/Rose"] = &activity{ID: "a2a2h:caller/Rose", Start: "one", Sent: true, Ended: true, Started: clock.t.Unix()}
+	if no := s.onThePhone(context.Background(), "Rose", "a2a2h:caller/Rose", "one"); no == nil || no.reason != rnsv1.Reason_REASON_ENDED {
+		t.Fatalf("it says %+v", no)
+	}
+}
+
 func TestWhatIsRefusedLeavesTheOneGoing(t *testing.T) {
 	clock := &at{time.Unix(1_800_000_000, 0)}
 	s, k, a := serviceAt(clock)

@@ -168,20 +168,27 @@ const phoneSaysWithin = 10 * time.Second
 
 func (s *service) onThePhone(ctx context.Context, name, id, start string) *why {
 	until := s.now().Add(phoneSaysWithin)
+	outOfTime := func(err error) *why {
+		return because(connect.CodeUnavailable, rnsv1.Reason_REASON_PHONE_SILENT, "Apple took the start, and the phone had not said it has it when the call's time ran out: %v", err)
+	}
 	for {
 		a, err := s.store.current(ctx, id)
 		switch {
+		case err != nil && ctx.Err() != nil:
+			return outOfTime(err)
 		case err != nil:
 			return because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "Apple took the start, and whether the phone has it was not read: %v", err)
 		case a == nil || a.Start != start:
 			return because(connect.CodeNotFound, rnsv1.Reason_REASON_STARTED_ANEW, "%s was started anew before the phone said it has this start", name)
+		case a.Ended:
+			return because(connect.CodeNotFound, rnsv1.Reason_REASON_ENDED, "Apple took the start, and %s was ended before the phone was seen to have it", name)
 		case a.Token != "":
 			return nil
 		case !s.now().Before(until):
 			return because(connect.CodeUnavailable, rnsv1.Reason_REASON_PHONE_SILENT, "Apple took the start, and in %s the phone has not said it has it", phoneSaysWithin)
 		}
 		if err := s.wait(ctx, looks); err != nil {
-			return because(connect.CodeUnavailable, rnsv1.Reason_REASON_PHONE_SILENT, "Apple took the start, and the phone had not said it has it when the call's time ran out: %v", err)
+			return outOfTime(err)
 		}
 	}
 }
