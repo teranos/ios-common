@@ -53,12 +53,28 @@ struct Pressing {
       }
     }
     await activity.update(ActivityContent(state: state, staleDate: activity.content.staleDate))
-    await InFront.shows(now, says)
+    await InFront.shows(now, says, of: activity.id)
   }
 
   func leaves() async {
     await activity.end(activity.content, dismissalPolicy: .immediate)
-    await InFront.leaves()
+    await InFront.leaves(of: activity.id)
+  }
+
+  /// 「[Opus 5.6] As the app starts: a press it was answering as it was last ended. Whether the service has it is not known,」
+  /// 「[Opus 5.6] and it can be pressed again: the service takes the same answer twice.」
+  static func cutOff(_ activity: Activity<WaitsAttributes>) async {
+    guard let approval = activity.content.state.approval, let at = approval.stands,
+      let start = activity.attributes.activity, PressesInHand.take(activity.id)
+    else { return }
+    defer { PressesInHand.give(activity.id) }
+    let pressing = Pressing(activity: activity, approval: approval, start: start)
+    if at == .received { return await pressing.leaves() }
+    let failure = Island.failed(
+      "a press was cut off", "the app was ended before the service answered \(activity.attributes.waits)", region: "press",
+      severity: .warn)
+    await pressing.stands(
+      nil, says: "RNS did not answer.\nNot known if it has your \(at == .denied ? "no" : "yes").", failure: failure)
   }
 
   /// 「[Opus 5.6] For as long as it is read.」
@@ -120,14 +136,15 @@ struct PressApprove: LiveActivityIntent {
     let signature: Data
     do {
       if #available(iOS 26.0, *) { try await continueInForeground(alwaysConfirm: false) }
-      await InFront.comes(pressing.approval)
+      await InFront.comes(pressing.approval, of: activity)
+      await ServiceTokens.hasTheFace(within: 5)
       signature = try await FaceKey.signs(pressing.start)
     } catch {
       let failure = Island.failed("there was no face, so no yes", from: error, region: "face", severity: .warn)
       await shows(failure, on: pressing, as: nil, says: "No face, so no yes.")
       await Pressing.reads(2)
       await pressing.stands(nil)
-      await InFront.leaves()
+      await InFront.leaves(of: activity)
       PressesInHand.give(activity)
       await told.value
       return .result()
@@ -146,11 +163,11 @@ struct PressApprove: LiveActivityIntent {
     case .no(let failure, let says):
       await shows(failure, on: pressing, as: nil, says: says)
       await Pressing.reads(4)
-      await InFront.leaves()
+      await InFront.leaves(of: activity)
     case .silent(let failure):
       await shows(failure, on: pressing, as: nil, says: "RNS did not answer.\nNot known if it has your yes.")
       await Pressing.reads(4)
-      await InFront.leaves()
+      await InFront.leaves(of: activity)
     }
     PressesInHand.give(activity)
     await told.value

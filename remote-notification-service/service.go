@@ -103,6 +103,11 @@ type store interface {
 	// 「[Fable 5.2] it was kept. A start never sent, started at or before untold, is not going.」
 	// 「[Opus 5.6] Nor is it kept where another was pressed since a.Pressed: a carries the presses before it.」
 	begin(ctx context.Context, a *activity, untold int64) (bool, error)
+	// 「[Opus 5.6] asks keeps a as an approval asked, in one step, only where none of its name was, or where that one is over」
+	// 「[Opus 5.6] and never came up: it answers whether it was kept. One answered, or ended by its caller, stays.」
+	asks(ctx context.Context, a *activity) (bool, error)
+	// 「[Opus 5.6] register keeps what a phone says of itself until until. No face said leaves the one it said before.」
+	register(ctx context.Context, id, token string, face []byte, until int64) error
 	// 「[Opus 5.5] active is the phone's activities going since since; one never sent and started before untold is not going.」
 	active(ctx context.Context, phone string, since, untold int64) ([]*activity, error)
 	// 「[Fable 5.2] overdue are the activities going that started at or before before, or whose own end is at or before now.」
@@ -156,7 +161,8 @@ type store interface {
 	asked(ctx context.Context, id, start, ticket, proposal string, state json.RawMessage, at int64, followUp bool) (bool, error)
 	// 「[Opus 5.5] answer keeps the press chose, whole as action, as the answer to proposal, and the activity closing at」
 	// 「[Opus 5.5] closes, only while it is the start named start, not ended, asking proposal with no answer yet.」
-	answer(ctx context.Context, id, start, proposal, chose string, action json.RawMessage, closes int64) (bool, error)
+	// 「[Opus 5.6] Nor is it kept while an end is on its way since after lapsed: one from before never came back.」
+	answer(ctx context.Context, id, start, proposal, chose string, action json.RawMessage, closes, lapsed int64) (bool, error)
 	// 「[Opus 5.6] addPress keeps p after the presses before it, only while it is the start named start, not ended, and」
 	// 「[Opus 5.6] none of its number or above is kept: it answers whether it was. It is kept until until.」
 	addPress(ctx context.Context, id, start string, p press, until int64) (bool, error)
@@ -495,19 +501,12 @@ func (s *service) hear(ctx context.Context, h heard) answer {
 	}
 	now := s.now()
 	if h.Activity == "" {
-		face := h.Face
-		if len(face) == 0 {
-			was, err := s.store.current(ctx, phoneID(h.Phone))
-			if err != nil {
-				return refuse(http.StatusInternalServerError, "the phone's token was not kept: the face it said before was not read: %v", err)
+		if len(h.Face) > 0 {
+			if _, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), h.Face); err != nil {
+				return refuse(http.StatusBadRequest, "a phone's face is a P-256 key, as the 65 bytes of an uncompressed point, and this is none: %v", err)
 			}
-			if was != nil {
-				face = was.Face
-			}
-		} else if _, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), face); err != nil {
-			return refuse(http.StatusBadRequest, "a phone's face is a P-256 key, as the 65 bytes of an uncompressed point, and this is none: %v", err)
 		}
-		if err := s.store.put(ctx, &activity{ID: phoneID(h.Phone), Token: h.Token, Face: face, Ended: true, Expires: now.Add(phoneKept).Unix()}); err != nil {
+		if err := s.store.register(ctx, phoneID(h.Phone), h.Token, h.Face, now.Add(phoneKept).Unix()); err != nil {
 			return refuse(http.StatusInternalServerError, "the phone's token was not kept: %v", err)
 		}
 		return answer{Status: http.StatusOK}

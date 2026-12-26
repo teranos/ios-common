@@ -312,3 +312,95 @@ func TestAnEndAppleDidNotTakeLeavesTheApprovalToPress(t *testing.T) {
 		t.Fatalf("the press was refused: %v", err)
 	}
 }
+
+// 「[Opus 5.6] Taken back before the phone said it has it, it stays taken back.」
+func TestAnApprovalEndedBeforeThePhoneSaidItHasItIsNotAskedAnew(t *testing.T) {
+	one := approvingAt(t)
+	one.apple.silent = true
+	one.looked = func() {
+		one.looked = nil
+		if _, err := one.calls.End(context.Background(), &rnsv1.ApprovalServiceEndRequest{Approval: "yes?"}); err != nil {
+			t.Errorf("it was not ended: %v", err)
+		}
+	}
+	for range 2 {
+		_, err := one.ask()
+		refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_ENDED)
+	}
+	if len(one.apple.told) != 1 {
+		t.Fatalf("Apple was told %+v", one.apple.told)
+	}
+}
+
+// 「[Opus 5.6] readLate is the store as one ask read it before another of the same name was kept: nothing is there yet.」
+type readLate struct {
+	kept
+	late bool
+}
+
+func (r *readLate) current(ctx context.Context, id string) (*activity, error) {
+	if r.late && id != phoneID("phone") {
+		r.late = false
+		return nil, nil
+	}
+	return r.kept.current(ctx, id)
+}
+
+func TestAnAskThatReadBeforeAnotherWasAnsweredReturnsThatAnswer(t *testing.T) {
+	one := approvingAt(t)
+	one.presses(rnsv1.Approval_APPROVAL_APPROVED)
+	if _, err := one.ask(); err != nil {
+		t.Fatal(err)
+	}
+	one.clock.t = one.clock.t.Add(time.Minute)
+	if err := one.s.endOverdue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	told := len(one.apple.told)
+	one.s.store = &readLate{kept: one.k, late: true}
+	if said, err := one.ask(); err != nil || said.GetAnswer() != rnsv1.Approval_APPROVAL_APPROVED {
+		t.Fatalf("answered %v, %v", said, err)
+	}
+	if len(one.apple.told) != told {
+		t.Fatalf("it was asked again: Apple was told %+v", one.apple.told[told:])
+	}
+}
+
+// 「[Opus 5.6] unkept is the store that fails to keep an activity as over.」
+type unkept struct{ kept }
+
+func (unkept) over(context.Context, string, string, *string, json.RawMessage) (bool, error) {
+	return false, errors.New("cut off")
+}
+
+func TestAnEndAppleTookTakesNoPressWhereItWasNotKept(t *testing.T) {
+	one := approvingAt(t)
+	if _, err := one.ask(); err != nil {
+		t.Fatal(err)
+	}
+	end := func() error {
+		_, err := one.calls.End(context.Background(), &rnsv1.ApprovalServiceEndRequest{Approval: "yes?"})
+		return err
+	}
+	one.s.store = unkept{one.k}
+	refusedWith(t, end(), connect.CodeInternal, rnsv1.Reason_REASON_FAILED)
+	one.s.store = one.k
+	refusedWith(t, one.press(rnsv1.Approval_APPROVAL_DENIED, nil), connect.CodeAborted, rnsv1.Reason_REASON_AGAIN)
+	if err := end(); err != nil || !one.kept("yes?").Ended {
+		t.Fatalf("ended again: %v", err)
+	}
+}
+
+// 「[Opus 5.6] The service was stopped between taking the end and telling Apple: the question still stands on the phone.」
+func TestAnEndThatNeverCameBackLeavesTheApprovalToPress(t *testing.T) {
+	one := approvingAt(t)
+	if _, err := one.ask(); err != nil {
+		t.Fatal(err)
+	}
+	one.k[one.kept("yes?").ID].Ending = one.clock.t.Unix()
+	refusedWith(t, one.press(rnsv1.Approval_APPROVAL_DENIED, nil), connect.CodeAborted, rnsv1.Reason_REASON_AGAIN)
+	one.clock.t = one.clock.t.Add(untold)
+	if err := one.press(rnsv1.Approval_APPROVAL_DENIED, nil); err != nil {
+		t.Fatalf("the press was refused: %v", err)
+	}
+}
