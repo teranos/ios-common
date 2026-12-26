@@ -26,6 +26,8 @@ const (
 	PhoneServiceName = "rns.v1.PhoneService"
 	// A2A2HServiceName is the fully-qualified name of the A2A2HService service.
 	A2A2HServiceName = "rns.v1.A2A2HService"
+	// ApprovalServiceName is the fully-qualified name of the ApprovalService service.
+	ApprovalServiceName = "rns.v1.ApprovalService"
 )
 
 // These constants are the procedure names of the RPCs defined in this package. They're exposed at
@@ -61,6 +63,10 @@ const (
 	A2A2HServiceAnswerProcedure = "/rns.v1.A2A2HService/Answer"
 	// A2A2HServiceEndProcedure is the procedure name of the A2A2HService's End RPC.
 	A2A2HServiceEndProcedure = "/rns.v1.A2A2HService/End"
+	// ApprovalServiceAskProcedure is the procedure name of the ApprovalService's Ask RPC.
+	ApprovalServiceAskProcedure = "/rns.v1.ApprovalService/Ask"
+	// ApprovalServiceEndProcedure is the procedure name of the ApprovalService's End RPC.
+	ApprovalServiceEndProcedure = "/rns.v1.ApprovalService/End"
 )
 
 var (
@@ -362,6 +368,8 @@ type PhoneServiceClient interface {
 	// 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
 	// 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
 	// 「[Fable 5.2] On an activity of A2A2HService every press is kept, not only the first, and a press ends nothing.」
+	// "wait until we like know the server received it"
+	// 「[Opus 5.6] The response is that: the service has the answer.」
 	Press(context.Context, *v1.PressRequest) (*v1.PressResponse, error)
 }
 
@@ -384,6 +392,8 @@ type PhoneServiceHandler interface {
 	// 「[Fable 5.2] From the answer the activity stays that long, a setting, and is fed; then」
 	// 「[Fable 5.2] the service ends it. The answer to a follow-up starts that time anew.」
 	// 「[Fable 5.2] On an activity of A2A2HService every press is kept, not only the first, and a press ends nothing.」
+	// "wait until we like know the server received it"
+	// 「[Opus 5.6] The response is that: the service has the answer.」
 	Press(context.Context, *v1.PressRequest) (*v1.PressResponse, error)
 }
 
@@ -643,6 +653,116 @@ func (h a2A2HServiceHandler) answer(ctx context.Context, _ connect.Spec, stream 
 
 func (h a2A2HServiceHandler) end(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.A2A2HServiceEndRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.End(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	approvalServiceAskSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("ApprovalService").Methods().ByName("Ask"),
+			Procedure:  ApprovalServiceAskProcedure,
+		}
+	})
+	approvalServiceEndSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_rns_v1_rns_proto.Services().ByName("ApprovalService").Methods().ByName("End"),
+			Procedure:  ApprovalServiceEndProcedure,
+		}
+	})
+)
+
+// ApprovalServiceClient is a client for the rns.v1.ApprovalService service.
+type ApprovalServiceClient interface {
+	// 「[Opus 5.6] Alerts, and is held until the answer, for as long as a call may last. The same approval asked」
+	// 「[Opus 5.6] again is the same asking: nothing is sent twice.」
+	// 「[Opus 5.6] Answered, it leaves the phone by itself. Nobody answered in its time: REASON_PAST_ITS_TIME.」
+	Ask(context.Context, *v1.ApprovalServiceAskRequest) (*v1.ApprovalServiceAskResponse, error)
+	// 「[Opus 5.6] Takes it off the phone, where it has no answer.」
+	End(context.Context, *v1.ApprovalServiceEndRequest) (*v1.ApprovalServiceEndResponse, error)
+}
+
+// NewApprovalServiceClient constructs a client for the rns.v1.ApprovalService service. Multiple
+// service clients may share a single connect.Client.
+func NewApprovalServiceClient(client *connect.Client) ApprovalServiceClient {
+	return &approvalServiceClient{client: client}
+}
+
+// ApprovalServiceHandler is an implementation of the rns.v1.ApprovalService service.
+type ApprovalServiceHandler interface {
+	// 「[Opus 5.6] Alerts, and is held until the answer, for as long as a call may last. The same approval asked」
+	// 「[Opus 5.6] again is the same asking: nothing is sent twice.」
+	// 「[Opus 5.6] Answered, it leaves the phone by itself. Nobody answered in its time: REASON_PAST_ITS_TIME.」
+	Ask(context.Context, *v1.ApprovalServiceAskRequest) (*v1.ApprovalServiceAskResponse, error)
+	// 「[Opus 5.6] Takes it off the phone, where it has no answer.」
+	End(context.Context, *v1.ApprovalServiceEndRequest) (*v1.ApprovalServiceEndResponse, error)
+}
+
+// RegisterApprovalServiceHandler registers svc as the rns.v1.ApprovalService implementation on
+// server.
+func RegisterApprovalServiceHandler(server *connect.Server, svc ApprovalServiceHandler) {
+	adapter := approvalServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: approvalServiceAskSpec(), Handler: adapter.ask},
+		connect.Method{Spec: approvalServiceEndSpec(), Handler: adapter.end},
+	)
+}
+
+// UnimplementedApprovalServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedApprovalServiceHandler struct{}
+
+func (UnimplementedApprovalServiceHandler) Ask(context.Context, *v1.ApprovalServiceAskRequest) (*v1.ApprovalServiceAskResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.ApprovalService.Ask is not implemented")
+}
+
+func (UnimplementedApprovalServiceHandler) End(context.Context, *v1.ApprovalServiceEndRequest) (*v1.ApprovalServiceEndResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "rns.v1.ApprovalService.End is not implemented")
+}
+
+type approvalServiceClient struct {
+	client *connect.Client
+}
+
+func (c *approvalServiceClient) Ask(ctx context.Context, req *v1.ApprovalServiceAskRequest) (*v1.ApprovalServiceAskResponse, error) {
+	var res v1.ApprovalServiceAskResponse
+	if err := c.client.CallUnary(ctx, approvalServiceAskSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *approvalServiceClient) End(ctx context.Context, req *v1.ApprovalServiceEndRequest) (*v1.ApprovalServiceEndResponse, error) {
+	var res v1.ApprovalServiceEndResponse
+	if err := c.client.CallUnary(ctx, approvalServiceEndSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type approvalServiceHandler struct{ svc ApprovalServiceHandler }
+
+func (h approvalServiceHandler) ask(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ApprovalServiceAskRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Ask(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h approvalServiceHandler) end(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ApprovalServiceEndRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}

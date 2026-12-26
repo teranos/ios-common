@@ -31,6 +31,55 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type Approval int32
+
+const (
+	Approval_APPROVAL_UNSPECIFIED Approval = 0
+	Approval_APPROVAL_APPROVED    Approval = 1
+	Approval_APPROVAL_DENIED      Approval = 2
+)
+
+// Enum value maps for Approval.
+var (
+	Approval_name = map[int32]string{
+		0: "APPROVAL_UNSPECIFIED",
+		1: "APPROVAL_APPROVED",
+		2: "APPROVAL_DENIED",
+	}
+	Approval_value = map[string]int32{
+		"APPROVAL_UNSPECIFIED": 0,
+		"APPROVAL_APPROVED":    1,
+		"APPROVAL_DENIED":      2,
+	}
+)
+
+func (x Approval) Enum() *Approval {
+	p := new(Approval)
+	*p = x
+	return p
+}
+
+func (x Approval) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Approval) Descriptor() protoreflect.EnumDescriptor {
+	return file_rns_v1_rns_proto_enumTypes[0].Descriptor()
+}
+
+func (Approval) Type() protoreflect.EnumType {
+	return &file_rns_v1_rns_proto_enumTypes[0]
+}
+
+func (x Approval) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Approval.Descriptor instead.
+func (Approval) EnumDescriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{0}
+}
+
 // 「[Fable 5.2] Reason is why a call was refused. Each is refused with the Connect code」
 // 「[Fable 5.2] named first on its line.」
 type Reason int32
@@ -83,6 +132,8 @@ const (
 	Reason_REASON_MAX8CHAR Reason = 21
 	// 「[Opus 5.6] unavailable: Apple took it, and the phone has not said it has it.」
 	Reason_REASON_PHONE_SILENT Reason = 22
+	// 「[Opus 5.6] failed_precondition: the phone registered no face, or the approve came without it.」
+	Reason_REASON_NO_FACE Reason = 23
 )
 
 // Enum value maps for Reason.
@@ -111,6 +162,7 @@ var (
 		20: "REASON_FAILED",
 		21: "REASON_MAX8CHAR",
 		22: "REASON_PHONE_SILENT",
+		23: "REASON_NO_FACE",
 	}
 	Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":      0,
@@ -136,6 +188,7 @@ var (
 		"REASON_FAILED":           20,
 		"REASON_MAX8CHAR":         21,
 		"REASON_PHONE_SILENT":     22,
+		"REASON_NO_FACE":          23,
 	}
 )
 
@@ -150,11 +203,11 @@ func (x Reason) String() string {
 }
 
 func (Reason) Descriptor() protoreflect.EnumDescriptor {
-	return file_rns_v1_rns_proto_enumTypes[0].Descriptor()
+	return file_rns_v1_rns_proto_enumTypes[1].Descriptor()
 }
 
 func (Reason) Type() protoreflect.EnumType {
-	return &file_rns_v1_rns_proto_enumTypes[0]
+	return &file_rns_v1_rns_proto_enumTypes[1]
 }
 
 func (x Reason) Number() protoreflect.EnumNumber {
@@ -163,7 +216,7 @@ func (x Reason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Reason.Descriptor instead.
 func (Reason) EnumDescriptor() ([]byte, []int) {
-	return file_rns_v1_rns_proto_rawDescGZIP(), []int{0}
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{1}
 }
 
 type StartRequest struct {
@@ -833,9 +886,11 @@ func (x *EndResponse) GetAt() *timestamppb.Timestamp {
 }
 
 type RegisterPhoneRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Phone         string                 `protobuf:"bytes,1,opt,name=phone,proto3" json:"phone,omitempty"`
-	Token         string                 `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Phone string                 `protobuf:"bytes,1,opt,name=phone,proto3" json:"phone,omitempty"`
+	Token string                 `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
+	// 「[Opus 5.6] The public key of the one the phone signs with only after the person's face.」
+	Face          []byte `protobuf:"bytes,3,opt,name=face,proto3" json:"face,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -882,6 +937,13 @@ func (x *RegisterPhoneRequest) GetToken() string {
 		return x.Token
 	}
 	return ""
+}
+
+func (x *RegisterPhoneRequest) GetFace() []byte {
+	if x != nil {
+		return x.Face
+	}
+	return nil
 }
 
 type RegisterPhoneResponse struct {
@@ -1026,7 +1088,11 @@ type PressRequest struct {
 	// 「[Fable 5.2] The option pressed.」
 	Option string `protobuf:"bytes,4,opt,name=option,proto3" json:"option,omitempty"`
 	// 「[Fable 5.2] The press whole, as A2UI's action.」
-	Action        *structpb.Struct `protobuf:"bytes,5,opt,name=action,proto3" json:"action,omitempty"`
+	Action *structpb.Struct `protobuf:"bytes,5,opt,name=action,proto3" json:"action,omitempty"`
+	// 「[Opus 5.6] On an approval: what was pressed, in place of proposal, option and action.」
+	Answer Approval `protobuf:"varint,6,opt,name=answer,proto3,enum=rns.v1.Approval" json:"answer,omitempty"`
+	// 「[Opus 5.6] On an approval: start, signed with the key of RegisterPhoneRequest.face. An approve is taken only with it.」
+	Signature     []byte `protobuf:"bytes,7,opt,name=signature,proto3" json:"signature,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1092,6 +1158,20 @@ func (x *PressRequest) GetOption() string {
 func (x *PressRequest) GetAction() *structpb.Struct {
 	if x != nil {
 		return x.Action
+	}
+	return nil
+}
+
+func (x *PressRequest) GetAnswer() Approval {
+	if x != nil {
+		return x.Answer
+	}
+	return Approval_APPROVAL_UNSPECIFIED
+}
+
+func (x *PressRequest) GetSignature() []byte {
+	if x != nil {
+		return x.Signature
 	}
 	return nil
 }
@@ -1659,6 +1739,228 @@ func (x *A2A2HServiceEndResponse) GetAt() *timestamppb.Timestamp {
 	return nil
 }
 
+type ApprovalServiceAskRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 「[Opus 5.6] The caller's name for this one asking.」
+	Approval string `protobuf:"bytes,1,opt,name=approval,proto3" json:"approval,omitempty"`
+	Phone    string `protobuf:"bytes,2,opt,name=phone,proto3" json:"phone,omitempty"`
+	// "1b is the word, not 'approval' but something that can be put in by the caller, 1a already communicates this is an approval."
+	// 「[Opus 5.6] One single word, fewer than 8 characters.」
+	Word     string `protobuf:"bytes,3,opt,name=word,proto3" json:"word,omitempty"`
+	Question string `protobuf:"bytes,4,opt,name=question,proto3" json:"question,omitempty"`
+	// 「[Opus 5.6] When its time is over. May be unset.」
+	Ends          *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=ends,proto3" json:"ends,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApprovalServiceAskRequest) Reset() {
+	*x = ApprovalServiceAskRequest{}
+	mi := &file_rns_v1_rns_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApprovalServiceAskRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApprovalServiceAskRequest) ProtoMessage() {}
+
+func (x *ApprovalServiceAskRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApprovalServiceAskRequest.ProtoReflect.Descriptor instead.
+func (*ApprovalServiceAskRequest) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *ApprovalServiceAskRequest) GetApproval() string {
+	if x != nil {
+		return x.Approval
+	}
+	return ""
+}
+
+func (x *ApprovalServiceAskRequest) GetPhone() string {
+	if x != nil {
+		return x.Phone
+	}
+	return ""
+}
+
+func (x *ApprovalServiceAskRequest) GetWord() string {
+	if x != nil {
+		return x.Word
+	}
+	return ""
+}
+
+func (x *ApprovalServiceAskRequest) GetQuestion() string {
+	if x != nil {
+		return x.Question
+	}
+	return ""
+}
+
+func (x *ApprovalServiceAskRequest) GetEnds() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Ends
+	}
+	return nil
+}
+
+type ApprovalServiceAskResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 「[Opus 5.6] Unspecified while nothing was pressed: ask again.」
+	Answer Approval `protobuf:"varint,1,opt,name=answer,proto3,enum=rns.v1.Approval" json:"answer,omitempty"`
+	// 「[Opus 5.6] When the service had it.」
+	At            *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApprovalServiceAskResponse) Reset() {
+	*x = ApprovalServiceAskResponse{}
+	mi := &file_rns_v1_rns_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApprovalServiceAskResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApprovalServiceAskResponse) ProtoMessage() {}
+
+func (x *ApprovalServiceAskResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApprovalServiceAskResponse.ProtoReflect.Descriptor instead.
+func (*ApprovalServiceAskResponse) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *ApprovalServiceAskResponse) GetAnswer() Approval {
+	if x != nil {
+		return x.Answer
+	}
+	return Approval_APPROVAL_UNSPECIFIED
+}
+
+func (x *ApprovalServiceAskResponse) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+type ApprovalServiceEndRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Approval      string                 `protobuf:"bytes,1,opt,name=approval,proto3" json:"approval,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApprovalServiceEndRequest) Reset() {
+	*x = ApprovalServiceEndRequest{}
+	mi := &file_rns_v1_rns_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApprovalServiceEndRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApprovalServiceEndRequest) ProtoMessage() {}
+
+func (x *ApprovalServiceEndRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApprovalServiceEndRequest.ProtoReflect.Descriptor instead.
+func (*ApprovalServiceEndRequest) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ApprovalServiceEndRequest) GetApproval() string {
+	if x != nil {
+		return x.Approval
+	}
+	return ""
+}
+
+type ApprovalServiceEndResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApprovalServiceEndResponse) Reset() {
+	*x = ApprovalServiceEndResponse{}
+	mi := &file_rns_v1_rns_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApprovalServiceEndResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApprovalServiceEndResponse) ProtoMessage() {}
+
+func (x *ApprovalServiceEndResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_rns_v1_rns_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApprovalServiceEndResponse.ProtoReflect.Descriptor instead.
+func (*ApprovalServiceEndResponse) Descriptor() ([]byte, []int) {
+	return file_rns_v1_rns_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *ApprovalServiceEndResponse) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
 var File_rns_v1_rns_proto protoreflect.FileDescriptor
 
 const file_rns_v1_rns_proto_rawDesc = "" +
@@ -1708,22 +2010,25 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"unanswered\x12\x14\n" +
 	"\x05start\x18\x04 \x01(\tR\x05start\"9\n" +
 	"\vEndResponse\x12*\n" +
-	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"B\n" +
+	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"V\n" +
 	"\x14RegisterPhoneRequest\x12\x14\n" +
 	"\x05phone\x18\x01 \x01(\tR\x05phone\x12\x14\n" +
-	"\x05token\x18\x02 \x01(\tR\x05token\"\x17\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\x12\x12\n" +
+	"\x04face\x18\x03 \x01(\fR\x04face\"\x17\n" +
 	"\x15RegisterPhoneResponse\"[\n" +
 	"\x17RegisterActivityRequest\x12\x14\n" +
 	"\x05phone\x18\x01 \x01(\tR\x05phone\x12\x14\n" +
 	"\x05start\x18\x02 \x01(\tR\x05start\x12\x14\n" +
 	"\x05token\x18\x03 \x01(\tR\x05token\"\x1a\n" +
-	"\x18RegisterActivityResponse\"\x9f\x01\n" +
+	"\x18RegisterActivityResponse\"\xe7\x01\n" +
 	"\fPressRequest\x12\x14\n" +
 	"\x05phone\x18\x01 \x01(\tR\x05phone\x12\x14\n" +
 	"\x05start\x18\x02 \x01(\tR\x05start\x12\x1a\n" +
 	"\bproposal\x18\x03 \x01(\tR\bproposal\x12\x16\n" +
 	"\x06option\x18\x04 \x01(\tR\x06option\x12/\n" +
-	"\x06action\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x06action\"C\n" +
+	"\x06action\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x06action\x12(\n" +
+	"\x06answer\x18\x06 \x01(\x0e2\x10.rns.v1.ApprovalR\x06answer\x12\x1c\n" +
+	"\tsignature\x18\a \x01(\fR\tsignature\"C\n" +
 	"\rPressResponse\x122\n" +
 	"\x06closes\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes\"\xc7\x01\n" +
 	"\x18A2A2HServiceStartRequest\x12\x1a\n" +
@@ -1758,7 +2063,24 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x16A2A2HServiceEndRequest\x12\x1a\n" +
 	"\bactivity\x18\x01 \x01(\tR\bactivity\"E\n" +
 	"\x17A2A2HServiceEndResponse\x12*\n" +
-	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at*\x8a\x04\n" +
+	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\xad\x01\n" +
+	"\x19ApprovalServiceAskRequest\x12\x1a\n" +
+	"\bapproval\x18\x01 \x01(\tR\bapproval\x12\x14\n" +
+	"\x05phone\x18\x02 \x01(\tR\x05phone\x12\x12\n" +
+	"\x04word\x18\x03 \x01(\tR\x04word\x12\x1a\n" +
+	"\bquestion\x18\x04 \x01(\tR\bquestion\x12.\n" +
+	"\x04ends\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x04ends\"r\n" +
+	"\x1aApprovalServiceAskResponse\x12(\n" +
+	"\x06answer\x18\x01 \x01(\x0e2\x10.rns.v1.ApprovalR\x06answer\x12*\n" +
+	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"7\n" +
+	"\x19ApprovalServiceEndRequest\x12\x1a\n" +
+	"\bapproval\x18\x01 \x01(\tR\bapproval\"H\n" +
+	"\x1aApprovalServiceEndResponse\x12*\n" +
+	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at*P\n" +
+	"\bApproval\x12\x18\n" +
+	"\x14APPROVAL_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11APPROVAL_APPROVED\x10\x01\x12\x13\n" +
+	"\x0fAPPROVAL_DENIED\x10\x02*\x9e\x04\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eREASON_UNKNOWN\x10\x01\x12\x12\n" +
@@ -1783,7 +2105,8 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x14REASON_APPLE_REFUSED\x10\x13\x12\x11\n" +
 	"\rREASON_FAILED\x10\x14\x12\x13\n" +
 	"\x0fREASON_MAX8CHAR\x10\x15\x12\x17\n" +
-	"\x13REASON_PHONE_SILENT\x10\x162\x93\x02\n" +
+	"\x13REASON_PHONE_SILENT\x10\x16\x12\x12\n" +
+	"\x0eREASON_NO_FACE\x10\x172\x93\x02\n" +
 	"\x0fActivityService\x124\n" +
 	"\x05Start\x12\x14.rns.v1.StartRequest\x1a\x15.rns.v1.StartResponse\x121\n" +
 	"\x04Feed\x12\x13.rns.v1.FeedRequest\x1a\x14.rns.v1.FeedResponse\x12.\n" +
@@ -1798,7 +2121,10 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x05Start\x12 .rns.v1.A2A2HServiceStartRequest\x1a!.rns.v1.A2A2HServiceStartResponse\x12I\n" +
 	"\x04Feed\x12\x1f.rns.v1.A2A2HServiceFeedRequest\x1a .rns.v1.A2A2HServiceFeedResponse\x12O\n" +
 	"\x06Answer\x12!.rns.v1.A2A2HServiceAnswerRequest\x1a\".rns.v1.A2A2HServiceAnswerResponse\x12F\n" +
-	"\x03End\x12\x1e.rns.v1.A2A2HServiceEndRequest\x1a\x1f.rns.v1.A2A2HServiceEndResponseB,Z*github.com/teranos/ios-common/rns/v1;rnsv1b\x06proto3"
+	"\x03End\x12\x1e.rns.v1.A2A2HServiceEndRequest\x1a\x1f.rns.v1.A2A2HServiceEndResponse2\xad\x01\n" +
+	"\x0fApprovalService\x12L\n" +
+	"\x03Ask\x12!.rns.v1.ApprovalServiceAskRequest\x1a\".rns.v1.ApprovalServiceAskResponse\x12L\n" +
+	"\x03End\x12!.rns.v1.ApprovalServiceEndRequest\x1a\".rns.v1.ApprovalServiceEndResponseB,Z*github.com/teranos/ios-common/rns/v1;rnsv1b\x06proto3"
 
 var (
 	file_rns_v1_rns_proto_rawDescOnce sync.Once
@@ -1812,91 +2138,105 @@ func file_rns_v1_rns_proto_rawDescGZIP() []byte {
 	return file_rns_v1_rns_proto_rawDescData
 }
 
-var file_rns_v1_rns_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_rns_v1_rns_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_rns_v1_rns_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_rns_v1_rns_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_rns_v1_rns_proto_goTypes = []any{
-	(Reason)(0),                        // 0: rns.v1.Reason
-	(*StartRequest)(nil),               // 1: rns.v1.StartRequest
-	(*StartResponse)(nil),              // 2: rns.v1.StartResponse
-	(*FeedRequest)(nil),                // 3: rns.v1.FeedRequest
-	(*FeedResponse)(nil),               // 4: rns.v1.FeedResponse
-	(*AskRequest)(nil),                 // 5: rns.v1.AskRequest
-	(*AskResponse)(nil),                // 6: rns.v1.AskResponse
-	(*AnswerRequest)(nil),              // 7: rns.v1.AnswerRequest
-	(*AnswerResponse)(nil),             // 8: rns.v1.AnswerResponse
-	(*Answer)(nil),                     // 9: rns.v1.Answer
-	(*EndRequest)(nil),                 // 10: rns.v1.EndRequest
-	(*EndResponse)(nil),                // 11: rns.v1.EndResponse
-	(*RegisterPhoneRequest)(nil),       // 12: rns.v1.RegisterPhoneRequest
-	(*RegisterPhoneResponse)(nil),      // 13: rns.v1.RegisterPhoneResponse
-	(*RegisterActivityRequest)(nil),    // 14: rns.v1.RegisterActivityRequest
-	(*RegisterActivityResponse)(nil),   // 15: rns.v1.RegisterActivityResponse
-	(*PressRequest)(nil),               // 16: rns.v1.PressRequest
-	(*PressResponse)(nil),              // 17: rns.v1.PressResponse
-	(*A2A2HServiceStartRequest)(nil),   // 18: rns.v1.A2A2HServiceStartRequest
-	(*A2A2HServiceStartResponse)(nil),  // 19: rns.v1.A2A2HServiceStartResponse
-	(*A2A2HServiceFeedRequest)(nil),    // 20: rns.v1.A2A2HServiceFeedRequest
-	(*A2A2HServiceFeedResponse)(nil),   // 21: rns.v1.A2A2HServiceFeedResponse
-	(*A2A2HServiceAnswerRequest)(nil),  // 22: rns.v1.A2A2HServiceAnswerRequest
-	(*A2A2HServiceAnswerResponse)(nil), // 23: rns.v1.A2A2HServiceAnswerResponse
-	(*Pressed)(nil),                    // 24: rns.v1.Pressed
-	(*A2A2HServiceEndRequest)(nil),     // 25: rns.v1.A2A2HServiceEndRequest
-	(*A2A2HServiceEndResponse)(nil),    // 26: rns.v1.A2A2HServiceEndResponse
-	(*structpb.Struct)(nil),            // 27: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),      // 28: google.protobuf.Timestamp
+	(Approval)(0),                      // 0: rns.v1.Approval
+	(Reason)(0),                        // 1: rns.v1.Reason
+	(*StartRequest)(nil),               // 2: rns.v1.StartRequest
+	(*StartResponse)(nil),              // 3: rns.v1.StartResponse
+	(*FeedRequest)(nil),                // 4: rns.v1.FeedRequest
+	(*FeedResponse)(nil),               // 5: rns.v1.FeedResponse
+	(*AskRequest)(nil),                 // 6: rns.v1.AskRequest
+	(*AskResponse)(nil),                // 7: rns.v1.AskResponse
+	(*AnswerRequest)(nil),              // 8: rns.v1.AnswerRequest
+	(*AnswerResponse)(nil),             // 9: rns.v1.AnswerResponse
+	(*Answer)(nil),                     // 10: rns.v1.Answer
+	(*EndRequest)(nil),                 // 11: rns.v1.EndRequest
+	(*EndResponse)(nil),                // 12: rns.v1.EndResponse
+	(*RegisterPhoneRequest)(nil),       // 13: rns.v1.RegisterPhoneRequest
+	(*RegisterPhoneResponse)(nil),      // 14: rns.v1.RegisterPhoneResponse
+	(*RegisterActivityRequest)(nil),    // 15: rns.v1.RegisterActivityRequest
+	(*RegisterActivityResponse)(nil),   // 16: rns.v1.RegisterActivityResponse
+	(*PressRequest)(nil),               // 17: rns.v1.PressRequest
+	(*PressResponse)(nil),              // 18: rns.v1.PressResponse
+	(*A2A2HServiceStartRequest)(nil),   // 19: rns.v1.A2A2HServiceStartRequest
+	(*A2A2HServiceStartResponse)(nil),  // 20: rns.v1.A2A2HServiceStartResponse
+	(*A2A2HServiceFeedRequest)(nil),    // 21: rns.v1.A2A2HServiceFeedRequest
+	(*A2A2HServiceFeedResponse)(nil),   // 22: rns.v1.A2A2HServiceFeedResponse
+	(*A2A2HServiceAnswerRequest)(nil),  // 23: rns.v1.A2A2HServiceAnswerRequest
+	(*A2A2HServiceAnswerResponse)(nil), // 24: rns.v1.A2A2HServiceAnswerResponse
+	(*Pressed)(nil),                    // 25: rns.v1.Pressed
+	(*A2A2HServiceEndRequest)(nil),     // 26: rns.v1.A2A2HServiceEndRequest
+	(*A2A2HServiceEndResponse)(nil),    // 27: rns.v1.A2A2HServiceEndResponse
+	(*ApprovalServiceAskRequest)(nil),  // 28: rns.v1.ApprovalServiceAskRequest
+	(*ApprovalServiceAskResponse)(nil), // 29: rns.v1.ApprovalServiceAskResponse
+	(*ApprovalServiceEndRequest)(nil),  // 30: rns.v1.ApprovalServiceEndRequest
+	(*ApprovalServiceEndResponse)(nil), // 31: rns.v1.ApprovalServiceEndResponse
+	(*structpb.Struct)(nil),            // 32: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),      // 33: google.protobuf.Timestamp
 }
 var file_rns_v1_rns_proto_depIdxs = []int32{
-	27, // 0: rns.v1.StartRequest.a2ui:type_name -> google.protobuf.Struct
-	28, // 1: rns.v1.StartRequest.ends:type_name -> google.protobuf.Timestamp
-	28, // 2: rns.v1.StartResponse.at:type_name -> google.protobuf.Timestamp
-	27, // 3: rns.v1.FeedRequest.a2ui:type_name -> google.protobuf.Struct
-	28, // 4: rns.v1.FeedResponse.at:type_name -> google.protobuf.Timestamp
-	27, // 5: rns.v1.AskRequest.a2ui:type_name -> google.protobuf.Struct
-	28, // 6: rns.v1.AskResponse.at:type_name -> google.protobuf.Timestamp
-	9,  // 7: rns.v1.AnswerResponse.answer:type_name -> rns.v1.Answer
-	27, // 8: rns.v1.Answer.action:type_name -> google.protobuf.Struct
-	28, // 9: rns.v1.Answer.closes:type_name -> google.protobuf.Timestamp
-	27, // 10: rns.v1.EndRequest.a2ui:type_name -> google.protobuf.Struct
-	28, // 11: rns.v1.EndResponse.at:type_name -> google.protobuf.Timestamp
-	27, // 12: rns.v1.PressRequest.action:type_name -> google.protobuf.Struct
-	28, // 13: rns.v1.PressResponse.closes:type_name -> google.protobuf.Timestamp
-	27, // 14: rns.v1.A2A2HServiceStartRequest.a2ui:type_name -> google.protobuf.Struct
-	28, // 15: rns.v1.A2A2HServiceStartResponse.at:type_name -> google.protobuf.Timestamp
-	27, // 16: rns.v1.A2A2HServiceFeedRequest.a2ui:type_name -> google.protobuf.Struct
-	28, // 17: rns.v1.A2A2HServiceFeedResponse.at:type_name -> google.protobuf.Timestamp
-	24, // 18: rns.v1.A2A2HServiceAnswerResponse.presses:type_name -> rns.v1.Pressed
-	27, // 19: rns.v1.Pressed.action:type_name -> google.protobuf.Struct
-	28, // 20: rns.v1.Pressed.at:type_name -> google.protobuf.Timestamp
-	28, // 21: rns.v1.A2A2HServiceEndResponse.at:type_name -> google.protobuf.Timestamp
-	1,  // 22: rns.v1.ActivityService.Start:input_type -> rns.v1.StartRequest
-	3,  // 23: rns.v1.ActivityService.Feed:input_type -> rns.v1.FeedRequest
-	5,  // 24: rns.v1.ActivityService.Ask:input_type -> rns.v1.AskRequest
-	7,  // 25: rns.v1.ActivityService.Answer:input_type -> rns.v1.AnswerRequest
-	10, // 26: rns.v1.ActivityService.End:input_type -> rns.v1.EndRequest
-	12, // 27: rns.v1.PhoneService.RegisterPhone:input_type -> rns.v1.RegisterPhoneRequest
-	14, // 28: rns.v1.PhoneService.RegisterActivity:input_type -> rns.v1.RegisterActivityRequest
-	16, // 29: rns.v1.PhoneService.Press:input_type -> rns.v1.PressRequest
-	18, // 30: rns.v1.A2A2HService.Start:input_type -> rns.v1.A2A2HServiceStartRequest
-	20, // 31: rns.v1.A2A2HService.Feed:input_type -> rns.v1.A2A2HServiceFeedRequest
-	22, // 32: rns.v1.A2A2HService.Answer:input_type -> rns.v1.A2A2HServiceAnswerRequest
-	25, // 33: rns.v1.A2A2HService.End:input_type -> rns.v1.A2A2HServiceEndRequest
-	2,  // 34: rns.v1.ActivityService.Start:output_type -> rns.v1.StartResponse
-	4,  // 35: rns.v1.ActivityService.Feed:output_type -> rns.v1.FeedResponse
-	6,  // 36: rns.v1.ActivityService.Ask:output_type -> rns.v1.AskResponse
-	8,  // 37: rns.v1.ActivityService.Answer:output_type -> rns.v1.AnswerResponse
-	11, // 38: rns.v1.ActivityService.End:output_type -> rns.v1.EndResponse
-	13, // 39: rns.v1.PhoneService.RegisterPhone:output_type -> rns.v1.RegisterPhoneResponse
-	15, // 40: rns.v1.PhoneService.RegisterActivity:output_type -> rns.v1.RegisterActivityResponse
-	17, // 41: rns.v1.PhoneService.Press:output_type -> rns.v1.PressResponse
-	19, // 42: rns.v1.A2A2HService.Start:output_type -> rns.v1.A2A2HServiceStartResponse
-	21, // 43: rns.v1.A2A2HService.Feed:output_type -> rns.v1.A2A2HServiceFeedResponse
-	23, // 44: rns.v1.A2A2HService.Answer:output_type -> rns.v1.A2A2HServiceAnswerResponse
-	26, // 45: rns.v1.A2A2HService.End:output_type -> rns.v1.A2A2HServiceEndResponse
-	34, // [34:46] is the sub-list for method output_type
-	22, // [22:34] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	32, // 0: rns.v1.StartRequest.a2ui:type_name -> google.protobuf.Struct
+	33, // 1: rns.v1.StartRequest.ends:type_name -> google.protobuf.Timestamp
+	33, // 2: rns.v1.StartResponse.at:type_name -> google.protobuf.Timestamp
+	32, // 3: rns.v1.FeedRequest.a2ui:type_name -> google.protobuf.Struct
+	33, // 4: rns.v1.FeedResponse.at:type_name -> google.protobuf.Timestamp
+	32, // 5: rns.v1.AskRequest.a2ui:type_name -> google.protobuf.Struct
+	33, // 6: rns.v1.AskResponse.at:type_name -> google.protobuf.Timestamp
+	10, // 7: rns.v1.AnswerResponse.answer:type_name -> rns.v1.Answer
+	32, // 8: rns.v1.Answer.action:type_name -> google.protobuf.Struct
+	33, // 9: rns.v1.Answer.closes:type_name -> google.protobuf.Timestamp
+	32, // 10: rns.v1.EndRequest.a2ui:type_name -> google.protobuf.Struct
+	33, // 11: rns.v1.EndResponse.at:type_name -> google.protobuf.Timestamp
+	32, // 12: rns.v1.PressRequest.action:type_name -> google.protobuf.Struct
+	0,  // 13: rns.v1.PressRequest.answer:type_name -> rns.v1.Approval
+	33, // 14: rns.v1.PressResponse.closes:type_name -> google.protobuf.Timestamp
+	32, // 15: rns.v1.A2A2HServiceStartRequest.a2ui:type_name -> google.protobuf.Struct
+	33, // 16: rns.v1.A2A2HServiceStartResponse.at:type_name -> google.protobuf.Timestamp
+	32, // 17: rns.v1.A2A2HServiceFeedRequest.a2ui:type_name -> google.protobuf.Struct
+	33, // 18: rns.v1.A2A2HServiceFeedResponse.at:type_name -> google.protobuf.Timestamp
+	25, // 19: rns.v1.A2A2HServiceAnswerResponse.presses:type_name -> rns.v1.Pressed
+	32, // 20: rns.v1.Pressed.action:type_name -> google.protobuf.Struct
+	33, // 21: rns.v1.Pressed.at:type_name -> google.protobuf.Timestamp
+	33, // 22: rns.v1.A2A2HServiceEndResponse.at:type_name -> google.protobuf.Timestamp
+	33, // 23: rns.v1.ApprovalServiceAskRequest.ends:type_name -> google.protobuf.Timestamp
+	0,  // 24: rns.v1.ApprovalServiceAskResponse.answer:type_name -> rns.v1.Approval
+	33, // 25: rns.v1.ApprovalServiceAskResponse.at:type_name -> google.protobuf.Timestamp
+	33, // 26: rns.v1.ApprovalServiceEndResponse.at:type_name -> google.protobuf.Timestamp
+	2,  // 27: rns.v1.ActivityService.Start:input_type -> rns.v1.StartRequest
+	4,  // 28: rns.v1.ActivityService.Feed:input_type -> rns.v1.FeedRequest
+	6,  // 29: rns.v1.ActivityService.Ask:input_type -> rns.v1.AskRequest
+	8,  // 30: rns.v1.ActivityService.Answer:input_type -> rns.v1.AnswerRequest
+	11, // 31: rns.v1.ActivityService.End:input_type -> rns.v1.EndRequest
+	13, // 32: rns.v1.PhoneService.RegisterPhone:input_type -> rns.v1.RegisterPhoneRequest
+	15, // 33: rns.v1.PhoneService.RegisterActivity:input_type -> rns.v1.RegisterActivityRequest
+	17, // 34: rns.v1.PhoneService.Press:input_type -> rns.v1.PressRequest
+	19, // 35: rns.v1.A2A2HService.Start:input_type -> rns.v1.A2A2HServiceStartRequest
+	21, // 36: rns.v1.A2A2HService.Feed:input_type -> rns.v1.A2A2HServiceFeedRequest
+	23, // 37: rns.v1.A2A2HService.Answer:input_type -> rns.v1.A2A2HServiceAnswerRequest
+	26, // 38: rns.v1.A2A2HService.End:input_type -> rns.v1.A2A2HServiceEndRequest
+	28, // 39: rns.v1.ApprovalService.Ask:input_type -> rns.v1.ApprovalServiceAskRequest
+	30, // 40: rns.v1.ApprovalService.End:input_type -> rns.v1.ApprovalServiceEndRequest
+	3,  // 41: rns.v1.ActivityService.Start:output_type -> rns.v1.StartResponse
+	5,  // 42: rns.v1.ActivityService.Feed:output_type -> rns.v1.FeedResponse
+	7,  // 43: rns.v1.ActivityService.Ask:output_type -> rns.v1.AskResponse
+	9,  // 44: rns.v1.ActivityService.Answer:output_type -> rns.v1.AnswerResponse
+	12, // 45: rns.v1.ActivityService.End:output_type -> rns.v1.EndResponse
+	14, // 46: rns.v1.PhoneService.RegisterPhone:output_type -> rns.v1.RegisterPhoneResponse
+	16, // 47: rns.v1.PhoneService.RegisterActivity:output_type -> rns.v1.RegisterActivityResponse
+	18, // 48: rns.v1.PhoneService.Press:output_type -> rns.v1.PressResponse
+	20, // 49: rns.v1.A2A2HService.Start:output_type -> rns.v1.A2A2HServiceStartResponse
+	22, // 50: rns.v1.A2A2HService.Feed:output_type -> rns.v1.A2A2HServiceFeedResponse
+	24, // 51: rns.v1.A2A2HService.Answer:output_type -> rns.v1.A2A2HServiceAnswerResponse
+	27, // 52: rns.v1.A2A2HService.End:output_type -> rns.v1.A2A2HServiceEndResponse
+	29, // 53: rns.v1.ApprovalService.Ask:output_type -> rns.v1.ApprovalServiceAskResponse
+	31, // 54: rns.v1.ApprovalService.End:output_type -> rns.v1.ApprovalServiceEndResponse
+	41, // [41:55] is the sub-list for method output_type
+	27, // [27:41] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_rns_v1_rns_proto_init() }
@@ -1909,10 +2249,10 @@ func file_rns_v1_rns_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_rns_v1_rns_proto_rawDesc), len(file_rns_v1_rns_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   26,
+			NumEnums:      2,
+			NumMessages:   30,
 			NumExtensions: 0,
-			NumServices:   3,
+			NumServices:   4,
 		},
 		GoTypes:           file_rns_v1_rns_proto_goTypes,
 		DependencyIndexes: file_rns_v1_rns_proto_depIdxs,

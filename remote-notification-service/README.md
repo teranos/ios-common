@@ -57,3 +57,20 @@ Presentation is governed by: [AXIOMAS](../island/AXIOMAS.md)
 
 "soft-lock the lock screen too"
 「[Opus 5.6] The same page, "with the fix": who wants to speak, to whom under it, and the message.」
+
+## 「[Opus 5.6] The plan」Approval
+
+"that an approval rns should be it's own separate thing, that does require face id"
+"but the rns contract isnt accomodating for this in a nice quick way"
+"we have it, but we have it in a roundabout way."
+
+| | PR | After it | Where it stands |
+|---|---|---|---|
+| 1 | The contract | Approval is in the contract. | |
+| 2 | The face | The phone signs an approve only after the person's face, also when it is unlocked. RegisterPhone says the key, and Press takes no approve without it. | |
+| 3 | Ask, End | `activity approval ask <word> <question>`: the phone alerts and shows the question, and the command prints `approved` or `denied`. `activity approval end`: off the phone. | |
+| 4 | The island | As the picture locked in below. Slot 4 gets its two halves in [AXIOMAS](../island/AXIOMAS.md). | |
+
+"the Approve takes 4a and 4b, Deny takes 4c and 4d"
+"lock it in"
+「[Opus 5.6] The island of an approval, and what it does after the press: https://claude.ai/artifact/DVdERSj6rb7PVy7p4V53Wk」
