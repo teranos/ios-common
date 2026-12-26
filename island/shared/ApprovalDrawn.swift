@@ -195,6 +195,7 @@ struct ApprovalBelow: View {
 }
 
 // "Never cut text."
+@available(iOS 17.2, *)
 private struct Question: View {
   let words: String
 

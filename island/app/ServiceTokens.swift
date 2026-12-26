@@ -126,6 +126,7 @@ enum ServiceTokens {
 
   /// 「[Opus 5.6] Until the service has the face this phone signs with: at once where it has, and where it does not come to」
   /// 「[Opus 5.6] it in time, the service says so of the answer (REASON_NO_FACE).」
+  @available(iOS 17.2, *)
   static func hasTheFace(within seconds: Int) async {
     guard phoneService != nil, let half = FaceKey.point()?.base64EncodedString() else { return }
     if UserDefaults.standard.string(forKey: faceKept) == half { return }
