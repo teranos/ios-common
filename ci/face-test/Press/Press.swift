@@ -41,23 +41,33 @@ final class Press: XCTestCase {
     sleep(3)
   }
 
+  private func says(_ start: String, within: TimeInterval) -> Bool {
+    springboard.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch.waitForExistence(timeout: within)
+  }
+
   private func pressed(_ button: String) {
     let stands = opens(button)
     see(button + "-1-open")
     print("FACE \(button) button stands: \(stands)")
     guard stands else { return print(springboard.debugDescription) }
     springboard.buttons[button].tap()
-    sleep(1)
-    print("FACE \(button) one second after the press the app is \(app.state.rawValue) (3 behind, 4 in front)")
-    see(button + "-2-pressed")
-    allow()
+    // 「[Opus 5.6] The Simulator ran a press up to 46 seconds after it: what comes of it is waited for.」
+    if button == "3" {
+      print("FACE 3 the app came to the front: \(app.wait(for: .runningForeground, timeout: 90))")
+      see("3-2-in-front")
+      allow()
+      for at in 0..<6 {
+        sleep(2)
+        see("3-3-asked-\(at)")
+        notify_post("com.apple.BiometricKit_Sim.pearl.match")
+      }
+      home()
+      print("FACE 3 the island opens again: \(opens("3"))")
+    } else {
+      print("FACE \(button) answered: \(says(button + " ", within: 60))")
+    }
     sleep(2)
-    see(button + "-3-asked")
-    print("FACE \(button) before the face the app is \(app.state.rawValue)")
-    notify_post("com.apple.BiometricKit_Sim.pearl.match")
-    sleep(3)
-    see(button + "-4-face")
-    print("FACE \(button) after the face the app is \(app.state.rawValue)")
+    see(button + "-4-answered")
     home()
   }
 
@@ -65,17 +75,8 @@ final class Press: XCTestCase {
     enroll()
     app.launch()
     sleep(5)
+    allow()
     home()
-    for button in ["here", "signs", "front"] { pressed(button) }
-  }
-
-  func testTape() {
-    app.launchArguments = ["tape"]
-    app.launch()
-    sleep(5)
-    home()
-    print("FACE tape stands: \(opens("here"))")
-    sleep(2)
-    see("tape")
+    for button in ["1", "2", "3"] { pressed(button) }
   }
 }

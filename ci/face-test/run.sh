@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 「[Opus 5.6] The three presses, then the tape, filmed, with what the app logged beside it. $UDID is a booted iPhone.」
+# 「[Opus 5.6] The three presses, filmed, with what the app logged beside it. $UDID is a booted iPhone.」
 set -uxo pipefail
 xcodegen generate
 mkdir -p seen
 xcodebuild build-for-testing -project FaceTest.xcodeproj -scheme FaceTest -configuration Debug -sdk iphonesimulator \
   -destination "id=$UDID" -derivedDataPath dd ENABLE_DEBUG_DYLIB=NO > seen/build.txt 2>&1 || { tail -60 seen/build.txt; exit 1; }
-for one in All Tape; do
+for one in All; do
   xcrun simctl io "$UDID" recordVideo --codec=h264 --force "seen/$one.mp4" > /dev/null 2>&1 &
   FILM=$!
   xcodebuild test-without-building -project FaceTest.xcodeproj -scheme FaceTest -sdk iphonesimulator \

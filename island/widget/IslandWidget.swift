@@ -319,5 +319,8 @@ struct IslandWidgets: WidgetBundle {
     if #available(iOS 17.2, *) {
       WaitsLiveActivity()
     }
+    if #available(iOS 26.0, *) {
+      FaceLiveActivity()
+    }
   }
 }

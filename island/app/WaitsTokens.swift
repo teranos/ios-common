@@ -49,6 +49,7 @@ final class WaitsTokens: NSObject {
     begun = true
     // Begun on the main thread at launch, before anything of the island can fail.
     Island.start()
+    if #available(iOS 26.0, *) { DispatchQueue.main.async { FaceStart.begin() } }
     waitsIsSeen("begun activities=\(ActivityAuthorizationInfo().areActivitiesEnabled) starts=\(Activity<WaitsAttributes>.pushToStartToken != nil)")
 
     // Apple gives the token to start by to an app that is registered with its

@@ -7,7 +7,7 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "26.0"
-    sources: [App, Both]
+    sources: [App, ../../island/shared/FaceTest.swift, ../../island/app/FaceStart.swift]
     info:
       path: App/Info.plist
       properties:
@@ -44,7 +44,7 @@ targets:
     type: app-extension
     platform: iOS
     deploymentTarget: "26.0"
-    sources: [Widget, Both]
+    sources: [Widget, ../../island/shared/FaceTest.swift, ../../island/widget/FaceWidget.swift]
     info:
       path: Widget/Info.plist
       properties:
