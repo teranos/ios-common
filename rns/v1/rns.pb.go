@@ -889,7 +889,8 @@ type RegisterPhoneRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Phone string                 `protobuf:"bytes,1,opt,name=phone,proto3" json:"phone,omitempty"`
 	Token string                 `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
-	// 「[Opus 5.6] The public key of the one the phone signs with only after the person's face.」
+	// 「[Opus 5.6] The public key of the one the phone signs with only after the person's face: P-256, as the 65 bytes」
+	// 「[Opus 5.6] of an uncompressed point.」
 	Face          []byte `protobuf:"bytes,3,opt,name=face,proto3" json:"face,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1091,7 +1092,8 @@ type PressRequest struct {
 	Action *structpb.Struct `protobuf:"bytes,5,opt,name=action,proto3" json:"action,omitempty"`
 	// 「[Opus 5.6] On an approval: what was pressed, in place of proposal, option and action.」
 	Answer Approval `protobuf:"varint,6,opt,name=answer,proto3,enum=rns.v1.Approval" json:"answer,omitempty"`
-	// 「[Opus 5.6] On an approval: start, signed with the key of RegisterPhoneRequest.face. An approve is taken only with it.」
+	// 「[Opus 5.6] On an approval: start, its UTF-8 bytes, signed with the key of RegisterPhoneRequest.face: ECDSA over」
+	// 「[Opus 5.6] SHA-256, in ASN.1 DER. An approve is taken only with it.」
 	Signature     []byte `protobuf:"bytes,7,opt,name=signature,proto3" json:"signature,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1821,7 +1823,7 @@ func (x *ApprovalServiceAskRequest) GetEnds() *timestamppb.Timestamp {
 
 type ApprovalServiceAskResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 「[Opus 5.6] Unspecified while nothing was pressed: ask again.」
+	// 「[Opus 5.6] Unspecified: nothing was pressed yet in this call, and ends is not over. Ask again.」
 	Answer Approval `protobuf:"varint,1,opt,name=answer,proto3,enum=rns.v1.Approval" json:"answer,omitempty"`
 	// 「[Opus 5.6] When the service had it.」
 	At            *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`

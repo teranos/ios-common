@@ -100,9 +100,9 @@ service A2A2HService {
 // "but a feed and a question in a feed does not."
 // "indeed, its one question."
 service ApprovalService {
-  // 「[Opus 5.6] Alerts, and is held until the answer, for as long as a call may last. The same approval asked」
-  // 「[Opus 5.6] again is the same asking: nothing is sent twice.」
-  // 「[Opus 5.6] Answered, it leaves the phone by itself. Nobody answered in its time: REASON_PAST_ITS_TIME.」
+  // 「[Opus 5.6] Alerts, and is held until the answer, 20 seconds at most. The same approval asked again is the」
+  // 「[Opus 5.6] same asking: nothing is sent twice.」
+  // 「[Opus 5.6] Answered, it leaves the phone by itself. Refused with REASON_PAST_ITS_TIME once ends is over.」
   rpc Ask(ApprovalServiceAskRequest) returns (ApprovalServiceAskResponse);
 
   // 「[Opus 5.6] Takes it off the phone, where it has no answer.」
@@ -205,7 +205,8 @@ message EndResponse {
 message RegisterPhoneRequest {
   string phone = 1;
   string token = 2;
-  // 「[Opus 5.6] The public key of the one the phone signs with only after the person's face.」
+  // 「[Opus 5.6] The public key of the one the phone signs with only after the person's face: P-256, as the 65 bytes」
+  // 「[Opus 5.6] of an uncompressed point.」
   bytes face = 3;
 }
 
@@ -231,7 +232,8 @@ message PressRequest {
   google.protobuf.Struct action = 5;
   // 「[Opus 5.6] On an approval: what was pressed, in place of proposal, option and action.」
   Approval answer = 6;
-  // 「[Opus 5.6] On an approval: start, signed with the key of RegisterPhoneRequest.face. An approve is taken only with it.」
+  // 「[Opus 5.6] On an approval: start, its UTF-8 bytes, signed with the key of RegisterPhoneRequest.face: ECDSA over」
+  // 「[Opus 5.6] SHA-256, in ASN.1 DER. An approve is taken only with it.」
   bytes signature = 7;
 }
 
@@ -306,7 +308,7 @@ message ApprovalServiceAskRequest {
 }
 
 message ApprovalServiceAskResponse {
-  // 「[Opus 5.6] Unspecified while nothing was pressed: ask again.」
+  // 「[Opus 5.6] Unspecified: nothing was pressed yet in this call, and ends is not over. Ask again.」
   Approval answer = 1;
   // 「[Opus 5.6] When the service had it.」
   google.protobuf.Timestamp at = 2;

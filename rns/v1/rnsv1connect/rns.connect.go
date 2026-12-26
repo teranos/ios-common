@@ -682,9 +682,9 @@ var (
 
 // ApprovalServiceClient is a client for the rns.v1.ApprovalService service.
 type ApprovalServiceClient interface {
-	// 「[Opus 5.6] Alerts, and is held until the answer, for as long as a call may last. The same approval asked」
-	// 「[Opus 5.6] again is the same asking: nothing is sent twice.」
-	// 「[Opus 5.6] Answered, it leaves the phone by itself. Nobody answered in its time: REASON_PAST_ITS_TIME.」
+	// 「[Opus 5.6] Alerts, and is held until the answer, 20 seconds at most. The same approval asked again is the」
+	// 「[Opus 5.6] same asking: nothing is sent twice.」
+	// 「[Opus 5.6] Answered, it leaves the phone by itself. Refused with REASON_PAST_ITS_TIME once ends is over.」
 	Ask(context.Context, *v1.ApprovalServiceAskRequest) (*v1.ApprovalServiceAskResponse, error)
 	// 「[Opus 5.6] Takes it off the phone, where it has no answer.」
 	End(context.Context, *v1.ApprovalServiceEndRequest) (*v1.ApprovalServiceEndResponse, error)
@@ -698,9 +698,9 @@ func NewApprovalServiceClient(client *connect.Client) ApprovalServiceClient {
 
 // ApprovalServiceHandler is an implementation of the rns.v1.ApprovalService service.
 type ApprovalServiceHandler interface {
-	// 「[Opus 5.6] Alerts, and is held until the answer, for as long as a call may last. The same approval asked」
-	// 「[Opus 5.6] again is the same asking: nothing is sent twice.」
-	// 「[Opus 5.6] Answered, it leaves the phone by itself. Nobody answered in its time: REASON_PAST_ITS_TIME.」
+	// 「[Opus 5.6] Alerts, and is held until the answer, 20 seconds at most. The same approval asked again is the」
+	// 「[Opus 5.6] same asking: nothing is sent twice.」
+	// 「[Opus 5.6] Answered, it leaves the phone by itself. Refused with REASON_PAST_ITS_TIME once ends is over.」
 	Ask(context.Context, *v1.ApprovalServiceAskRequest) (*v1.ApprovalServiceAskResponse, error)
 	// 「[Opus 5.6] Takes it off the phone, where it has no answer.」
 	End(context.Context, *v1.ApprovalServiceEndRequest) (*v1.ApprovalServiceEndResponse, error)
