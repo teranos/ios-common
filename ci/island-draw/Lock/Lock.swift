@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 // "i get to see a live simulated pic of it sent via mail"
@@ -104,9 +105,31 @@ final class Lock: XCTestCase {
     let kept = URL(fileURLWithPath: "/tmp/island-locked")
     try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
     sleep(10)
+    _ = still()
     XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
     sleep(4)
-    try XCUIScreen.main.screenshot().pngRepresentation.write(to: kept.appendingPathComponent("\(name).png"))
+    try still().pngRepresentation.write(to: kept.appendingPathComponent("\(name).png"))
+  }
+
+  // 「[Opus 5.6] The screen once it stands still: the same twice, a second apart. A fixed wait took some pictures while」
+  // 「[Opus 5.6] it still moved (run 51877016550). One that moves for 20 seconds is kept as it is, and does not compare.」
+  private func still() -> XCUIScreenshot {
+    var last = XCUIScreen.main.screenshot()
+    for _ in 0..<20 {
+      sleep(1)
+      let next = XCUIScreen.main.screenshot()
+      if next.pngRepresentation == last.pngRepresentation { return next }
+      last = next
+    }
+    return last
+  }
+
+  // 「[Opus 5.6] What is under the compact island, where the expanded one is drawn: 95, 200 to 1112, 471 in pixels,」
+  // 「[Opus 5.6] below the clock.」
+  private func under(_ screen: XCUIScreenshot) -> Data? {
+    screen.image.cgImage?.cropping(to: CGRect(x: 95, y: 200, width: 1017, height: 271)).flatMap {
+      UIImage(cgImage: $0).pngData()
+    }
   }
 
   // "This version I accept."
@@ -128,9 +151,16 @@ final class Lock: XCTestCase {
       sleep(8)
       XCUIDevice.shared.press(.home)
       sleep(4)
-      springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.2)
-      sleep(2)
-      let picture = XCUIScreen.main.screenshot()
+      // 「[Opus 5.6] A press before the island stood opened nothing: one island in each of runs 51842264282,」
+      // 「[Opus 5.6] 51850747133 and 51877016550 was not seen. It is pressed once the screen stands still, and again where」
+      // 「[Opus 5.6] nothing opened.」
+      let shut = still()
+      var picture = shut
+      for _ in 0..<3 where under(picture) == under(shut) {
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.2)
+        sleep(2)
+        picture = still()
+      }
       let attached = XCTAttachment(screenshot: picture)
       attached.name = "expanded-\(name)"
       attached.lifetime = .keepAlways

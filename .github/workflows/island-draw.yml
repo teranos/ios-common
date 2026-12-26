@@ -54,7 +54,7 @@
           }
         }
       ],
-      "timeout-minutes": 45
+      "timeout-minutes": 60
     }
   },
   "name": "Island drawn",

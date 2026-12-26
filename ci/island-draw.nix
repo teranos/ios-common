@@ -24,7 +24,7 @@
   jobs.draw = {
     name = "The island draws what waits, in the iPhone Simulator";
     runs-on = (import ./xcode.nix).image;
-    timeout-minutes = 45;
+    timeout-minutes = 60;
     steps = [
       { uses = "actions/checkout@v5"; }
       (import ./xcode.nix).step
