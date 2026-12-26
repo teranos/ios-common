@@ -8,6 +8,7 @@ import Security
 /// 「[Opus 5.6] person's face. It ends when the face on the phone is set anew, and another is made then.」
 enum FaceKey {
   private static let name = Data("nl.sbvh.approval.face".utf8)
+  private static let of = "nl.sbvh.approval.face.of"
   private static let turn = NSLock()
   private static var told = false
 
@@ -17,7 +18,7 @@ enum FaceKey {
     turn.lock()
     defer { turn.unlock() }
     do {
-      let key = try kept() ?? made()
+      let key = try current()
       var why: Unmanaged<CFError>?
       guard let half = SecKeyCopyPublicKey(key), let point = SecKeyCopyExternalRepresentation(half, &why) else {
         throw refused(why, or: "it has no public half")
@@ -49,6 +50,23 @@ enum FaceKey {
     var description: String { why }
   }
 
+  /// 「[Opus 5.6] The key of the face the phone knows now. Of another face, or of none, a new one is made.」
+  private static func current() throws -> SecKey {
+    let context = LAContext()
+    var why: NSError?
+    guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &why),
+      let face = context.evaluatedPolicyDomainState
+    else { throw why ?? NoFace(why: "the phone says no face") }
+    if UserDefaults.standard.data(forKey: of) == face, let key = try kept() { return key }
+    let gone = SecItemDelete([kSecClass: kSecClassKey, kSecAttrApplicationTag: name] as CFDictionary)
+    guard gone == errSecSuccess || gone == errSecItemNotFound else {
+      throw NSError(domain: NSOSStatusErrorDomain, code: Int(gone))
+    }
+    let key = try made()
+    UserDefaults.standard.set(face, forKey: of)
+    return key
+  }
+
   private static func kept() throws -> SecKey? {
     let context = LAContext()
     context.localizedReason = "Approve"
@@ -61,7 +79,8 @@ enum FaceKey {
     guard status == errSecSuccess, let found else {
       throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
     }
-    return (found as! SecKey)
+    guard CFGetTypeID(found) == SecKeyGetTypeID() else { throw NoFace(why: "what is kept under its name is no key") }
+    return unsafeDowncast(found, to: SecKey.self)
   }
 
   private static func made() throws -> SecKey {

@@ -157,6 +157,49 @@ enum ServiceTokens {
     }
   }
 
+  // "and the green part should just dislace the red deny and wait until we like know the server received it"
+  /// 「[Opus 5.6] Answers the approval the service named start, with the face's signature under a yes.」
+  static func answers(_ start: String, approved: Bool, signature: Data?) async -> Heard {
+    guard let phoneService else {
+      return .no(
+        Island.failed(
+          "the service names no PhoneService here", "answered \(start), and this build names no RemoteNotificationService",
+          region: "press"), says: "This app does not know RNS.")
+    }
+    var request = URLRequest(url: phoneService.url.appendingPathComponent("rns.v1.PhoneService/Press"))
+    request.httpMethod = "POST"
+    request.timeoutInterval = 12
+    request.setValue("Bearer \(phoneService.secret)", forHTTPHeaderField: "authorization")
+    request.setValue("application/json", forHTTPHeaderField: "content-type")
+    var said = [
+      "phone": phoneService.phone, "start": start, "answer": approved ? "APPROVAL_APPROVED" : "APPROVAL_DENIED",
+    ]
+    said["signature"] = signature?.base64EncodedString()
+    do {
+      request.httpBody = try JSONSerialization.data(withJSONObject: said)
+      let (answered, response) = try await URLSession.shared.data(for: request)
+      return heard((response as? HTTPURLResponse)?.statusCode ?? 0, answered)
+    } catch {
+      return .silent(Island.failed("the service was not reached with an answer", from: error, region: "press"))
+    }
+  }
+
+  /// 「[Opus 5.6] What the service's status and body say of an answer. Its refusals are the contract's (rns.proto, Reason).」
+  static func heard(_ status: Int, _ answered: Data) -> Heard {
+    if status == 200 { return .taken }
+    let body = String(decoding: answered, as: UTF8.self)
+    let failure = Island.failed(
+      "the service did not take the answer", "it answered \(status): \(body)", region: "press",
+      severity: (400..<500).contains(status) ? .warn : .error)
+    guard (400..<500).contains(status) else { return .silent(failure) }
+    let over = [
+      "REASON_PAST_ITS_TIME": "Too late: its time is over.", "REASON_ENDED": "Too late: it was taken back.",
+      "REASON_ANSWERED_ALREADY": "It has its answer already.", "REASON_NOT_GOING": "RNS does not know this one.",
+    ]
+    if let says = over.first(where: { body.contains($0.key) })?.value { return .over(failure, says: says) }
+    return .no(failure, says: body.contains("REASON_NO_FACE") ? "RNS does not know this face." : "RNS did not take it.")
+  }
+
   /// 「[Opus 5.5] Hands a token by the contract: RegisterActivity where it is an activity's, by the name the service gave」
   /// 「[Opus 5.5] the start, else RegisterPhone. The contract answers not_found as 404, which the service says of a start」
   /// 「[Opus 5.5] not going.」

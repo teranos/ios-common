@@ -58,7 +58,8 @@ main=$(git merge-base HEAD origin/main)
 key=$( (git rev-parse "$main:island"; cat ../island-draw/App/Cases.swift ../island-draw/App/shade-start.json ./*.swift sources.py draw.sh) | shasum -a 256 | cut -c1-16)
 if [ ! -d ".cache/main-$key" ]; then
   git -C "$root" archive "$main" island | tar -x -C "$run"
-  draw "$run/island" "$run/seen"
+  # 「[Opus 5.6] A case that names what main's island does not have cannot be drawn on it, and is said so.」
+  draw "$run/island" "$run/seen" || { echo "main's island does not draw these cases"; mkdir -p "$run/seen"; }
   mv "$run/seen" ".cache/main-$key"
 fi
 

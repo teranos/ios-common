@@ -21,6 +21,33 @@
 
   concurrency = import ./newest.nix;
 
+  # "this is a new island configuration, so it belongs there"
+  # 「[Opus 5.6] Beside the others, so it is known in minutes.」
+  jobs.approval = {
+    name = "An approval is the one agreed to, in the iPhone Simulator";
+    runs-on = (import ./xcode.nix).image;
+    timeout-minutes = 40;
+    steps = [
+      { uses = "actions/checkout@v5"; }
+      (import ./xcode.nix).step
+      { run = "brew install xcodegen"; }
+      (import ./xcode.nix).boot
+      {
+        name = "Draw it";
+        working-directory = "ci/island-draw";
+        run = "bash approval.sh";
+      }
+      {
+        "if" = "always()";
+        uses = "actions/upload-artifact@v4";
+        "with" = {
+          name = "approval-drawn";
+          path = "ci/island-draw/seen";
+        };
+      }
+    ];
+  };
+
   jobs.draw = {
     name = "The island draws what waits, in the iPhone Simulator";
     runs-on = (import ./xcode.nix).image;

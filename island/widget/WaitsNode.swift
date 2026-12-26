@@ -18,6 +18,25 @@ enum ServiceTokens {
       "a press ran in the widget", "\(activity) is pressed from the app's process, and this is the widget's",
       region: "press")
   }
+
+  static func answers(_ start: String, approved: Bool, signature: Data?) async -> Heard {
+    .silent(
+      Island.failed(
+        "a press ran in the widget", "\(start) is answered from the app's process, and this is the widget's", region: "press"))
+  }
+}
+
+enum FaceKey {
+  static func signs(_ words: String) async throws -> Data {
+    throw Island.failed("a press ran in the widget", "the app asks for the face, and this is the widget", region: "press")
+  }
+}
+
+// 「[Opus 5.6] Over the app is the app's to draw (island/app/InFront.swift).」
+enum InFront {
+  static func comes(_ approval: Approves) async {}
+  static func shows(_ approval: Approves, _ says: String?) async {}
+  static func leaves() async {}
 }
 
 // 「[Opus 5.5] The steps the app says to the node are the app's: the widget has none to say.」

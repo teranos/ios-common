@@ -177,6 +177,31 @@ private func choiceAsANodeSaysIt() async {
   }
 }
 
+@MainActor
+private func approvalAsTheServiceSaysIt(_ named: String, over: Bool) async {
+  for standing in Activity<WaitsAttributes>.activities {
+    await standing.end(nil, dismissalPolicy: .immediate)
+  }
+  guard let one = approvals.first(where: { $0.name == named }) else {
+    said.log("DRAW approval not started: none is named \(named, privacy: .public)")
+    return
+  }
+  let drawn = approvalDrawn(one.stands, says: one.says)
+  do {
+    let started = try Activity.request(
+      attributes: drawn.attributes, content: ActivityContent(state: drawn.state, staleDate: nil))
+    said.log("DRAW \(named, privacy: .public) started id=\(started.id, privacy: .public)")
+  } catch {
+    said.log("DRAW \(named, privacy: .public) not started: \(String(describing: error), privacy: .public)")
+  }
+  guard over, let asked = drawn.state.approval, let open = approvalDrawn(nil, says: nil).state.approval else { return }
+  await Pressing.reads(1)
+  await InFront.comes(open)
+  await Pressing.reads(1)
+  InFront.shows(asked, one.says)
+  said.log("DRAW \(named, privacy: .public) is over the app")
+}
+
 @main
 struct DrawApp: App {
   init() {
@@ -193,6 +218,12 @@ struct DrawApp: App {
     }
     if arguments.contains("choice") {
       Task { @MainActor in await choiceAsANodeSaysIt() }
+      return
+    }
+    // 「[Opus 5.6] An approval on the island, or over this app as it is while the app is in front (InFront).」
+    if let at = arguments.firstIndex(of: "approval") {
+      let named = arguments.indices.contains(at + 1) ? arguments[at + 1] : ""
+      Task { @MainActor in await approvalAsTheServiceSaysIt(named, over: arguments.contains("over")) }
       return
     }
     if let at = arguments.firstIndex(of: "message") {
