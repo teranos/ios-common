@@ -137,6 +137,41 @@ func choiceDrawn() throws -> Drawn {
     attributes: WaitsAttributes(waits: "draw/choice", kind: "choice", title: ""))
 }
 
+// "i soft-lock this one"
+// 「[Opus 5.6] One agent that wants to speak to another, as remote-notification-service starts it: what the caller gave to」
+// 「[Opus 5.6] press, and, opened, what one of them holds.」
+private func speaking(_ options: String, opened: [Int]? = nil) throws -> Drawn {
+  let writes = """
+    [{"version": "1.0", "createSurface": {
+      "surfaceId": "a2a2h/Opportunist",
+      "catalogId": "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json",
+      "metadata": {"due": 0},
+      "dataModel": {"title": "The build is green, merge? Tests on main pass too."},
+      "components": [
+        {"id": "root", "component": "Pill", "title": {"@path": "/title"}, "child": "waits"},
+        {"id": "waits", "component": "Approval", "title": {"@path": "/title"}, "says": "", "options": [\(options)],
+         "value": {"@path": "/stands"},
+         "action": {"event": {"name": "decided", "context": {"stands": {"@path": "/stands"}}}}}
+      ]}}]
+    """
+  return Drawn(
+    state: WaitsAttributes.ContentState(
+      a2ui: try JSONDecoder().decode([JSON].self, from: Data(writes.utf8)),
+      head: ["Opportunist", "to Korzarkia"], opened: opened),
+    attributes: WaitsAttributes(waits: "a2a2h/Opportunist", activity: "a2a2h:c/Opportunist#1", kind: "activity", title: ""))
+}
+
+func speaksDrawn(_ which: String) throws -> Drawn {
+  let send = #"{"label": "send now", "means": "yes"}"#
+  let held = #"{"label": "delay", "mark": "later", "options": [{"label": "30m"}, {"label": "2h"}, {"label": "8h"}, {"label": "1d"}]}"#
+  let cancel = #"{"label": "cancel", "means": "no"}"#
+  switch which {
+  case "holds": return try speaking("\(send), \(held), \(cancel)")
+  case "opened": return try speaking("\(send), \(held), \(cancel)", opened: [1])
+  default: return try speaking("\(send), \(cancel)")
+  }
+}
+
 // "For example, this breaks axiom"
 // 「[Opus 5.6] A message of one agent to another that is longer than its slots, over three presses: the one that stood on」
 // 「[Opus 5.6] the phone on 25 December 2026, 613 characters in three paragraphs. whole is it as one text; else its title and」

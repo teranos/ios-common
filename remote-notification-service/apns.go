@@ -132,6 +132,16 @@ func (t told) body(at int64) ([]byte, error) {
 	}
 	if t.Event != eventEnd && t.Title != "" {
 		aps["alert"] = map[string]string{"title": t.Title, "body": t.Body}
+		// 「[Opus 5.6] An alert opens the island for about 7 seconds: by when it was sent, the island knows it is open by one.」
+		state := map[string]json.RawMessage{}
+		if err := json.Unmarshal(t.State, &state); err != nil {
+			return nil, err
+		}
+		if state == nil {
+			return nil, errors.New("what it displays is null, and a content-state is an object")
+		}
+		state["alerted"] = json.RawMessage(strconv.FormatInt(at, 10))
+		aps["content-state"] = state
 	}
 	if t.Stale != 0 {
 		aps["stale-date"] = t.Stale
