@@ -67,17 +67,16 @@ struct PressWaits: LiveActivityIntent {
       asksOf(surface, lead, option) == asks
     else {
       // What stands changed under the finger: nothing is asked, and it says so.
-      await waitsIsHeard("press-not-done it-changed of=\(stands.attributes.waits) asked=\(asks)")
       let changed = Island.failed(
         "it changed under your finger: press again",
         "pressed \(asks) on \(stands.attributes.waits), and what stands now asks something else",
         region: "press", severity: .warn)
       await shows(changed, on: stands, over: shown)
+      await waitsIsHeard("press-not-done it-changed of=\(stands.attributes.waits) asked=\(asks)")
       return .result()
     }
     let pressed = lead.options[option]
     if !pressed.options.isEmpty {
-      await waitsIsHeard("opened \(pressed.label) of=\(stands.attributes.waits)")
       var open = shown
       open.opened = (shown.opened ?? []) + [option]
       open.failure = nil
@@ -92,6 +91,7 @@ struct PressWaits: LiveActivityIntent {
       } else {
         await stands.update(ActivityContent(state: open, staleDate: stands.content.staleDate))
       }
+      await waitsIsHeard("opened \(pressed.label) of=\(stands.attributes.waits)")
       return .result()
     }
     guard let action = surface.action(lead, pressed, at: Date()) else {
@@ -111,8 +111,8 @@ struct PressWaits: LiveActivityIntent {
         because: "the press being asked is what stands drawn")
       return .result()
     }
-    defer { PressesInHand.give(activity) }
-    await waitsIsHeard("pressed \(pressed.label) of=\(stands.attributes.waits)")
+    // 「[Opus 5.6] Said while the press is answered: awaited first, the island shows nothing until the node answers, 10 seconds at most.」
+    let told = Task { await waitsIsHeard("pressed \(pressed.label) of=\(stands.attributes.waits)") }
 
     // Pressed: nothing more is pressed while the node is asked.
     var asking = shown
@@ -121,6 +121,7 @@ struct PressWaits: LiveActivityIntent {
     // 「[Opus 5.5] What the island says over the node keeps the node's stale-date: nil here erased it.」
     await stands.update(ActivityContent(state: asking, staleDate: stands.content.staleDate))
 
+    let ended: String
     do {
       // "WY CANT THE SERVICE, THE LAMBDA OWN THIS"
       // 「[Opus 5.5] What the service started is answered to the service, by the name it gave it; the rest to the node.」
@@ -129,7 +130,6 @@ struct PressWaits: LiveActivityIntent {
       } else {
         try await waitsNodeIsAsked(actionPath, action.foundation)
       }
-      await waitsIsHeard("press-done \(pressed.label) of=\(stands.attributes.waits)")
       // 「[Opus 5.5] Done: it leaves at once, or stands as the node says next.」
       // "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
       // "WHEN DELAY CANT WE MAKE IT BE DISMISSED UNTIL ITS TIME TO SHOW AGAIN /"
@@ -141,13 +141,17 @@ struct PressWaits: LiveActivityIntent {
       case .stands: await stands.update(says)
       case .atOnce: await stands.end(says, dismissalPolicy: .immediate)
       }
+      ended = "press-done \(pressed.label) of=\(stands.attributes.waits)"
     } catch {
       // Not done: it says so. What the node said meanwhile stands; where it
       // 「[Fable 5.2, Opus 5.5] said nothing, the options are there to press again.」
       let failure = Island.failed("a press was not done", from: error, region: "press")
-      await waitsIsHeard("press-not-done \(pressed.label) of=\(stands.attributes.waits): \(failure.title)")
       await shows(failure, on: stands, over: stands.content.state == asking ? shown : stands.content.state)
+      ended = "press-not-done \(pressed.label) of=\(stands.attributes.waits): \(failure.title)"
     }
+    PressesInHand.give(activity)
+    await told.value
+    await waitsIsHeard(ended)
     return .result()
   }
 }
