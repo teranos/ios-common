@@ -179,6 +179,17 @@ final class APressIsA2UIsAction: XCTestCase {
     XCTAssertNotEqual(asksOf(surface, lead, 0), asksOf(surface, opened, 0))
   }
 
+  // "but when i pressed once on delay, the thing went smaller, so i had to bring the island back in order to also press 2h"
+  @available(iOS 17.2, *)
+  func testTheIslandKnowsAnAlertHoldsItOpen() throws {
+    let sent = 1_798_295_794.0
+    let state = try JSONDecoder().decode(
+      WaitsAttributes.ContentState.self, from: Data(#"{"a2ui": [], "alerted": 1798295794}"#.utf8))
+    XCTAssertTrue(state.openByAlert(at: Date(timeIntervalSince1970: sent + 6)))
+    XCTAssertFalse(state.openByAlert(at: Date(timeIntervalSince1970: sent + 9)))
+    XCTAssertFalse(WaitsAttributes.ContentState(a2ui: []).openByAlert(at: Date(timeIntervalSince1970: sent)))
+  }
+
   func testAnApprovalWithNoEventSendsNothing() throws {
     let said = try messages("""
       [{"version": "1.0", "createSurface": {"surfaceId": "s", "components": [

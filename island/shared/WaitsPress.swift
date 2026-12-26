@@ -81,7 +81,17 @@ struct PressWaits: LiveActivityIntent {
       var open = shown
       open.opened = (shown.opened ?? []) + [option]
       open.failure = nil
-      await stands.update(ActivityContent(state: open, staleDate: stands.content.staleDate))
+      // "but when i pressed once on delay, the thing went smaller, so i had to bring the island back in order to also press 2h"
+      // 「[Opus 5.6] Another alert starts those seconds again. It would close an island the person opened, so that one gets none.」
+      let now = Date()
+      if shown.openByAlert(at: now) {
+        open.alerted = now.timeIntervalSince1970
+        await stands.update(
+          ActivityContent(state: open, staleDate: stands.content.staleDate),
+          alertConfiguration: AlertConfiguration(title: "\(pressed.label)", body: "\(lead.title)", sound: .default))
+      } else {
+        await stands.update(ActivityContent(state: open, staleDate: stands.content.staleDate))
+      }
       return .result()
     }
     guard let action = surface.action(lead, pressed, at: Date()) else {
