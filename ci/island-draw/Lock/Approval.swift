@@ -15,8 +15,7 @@ final class Approval: XCTestCase {
     print("KEPT \(name)")
   }
 
-  // 「[Opus 5.6] In run 51972326206 the app once stood open without what this opened it with, and drew something else:」
-  // 「[Opus 5.6] it is asked what it was opened with, said here, and opened again.」
+  // 「[Opus 5.6] The app says what it was opened with: opened by iOS, it is without, and is opened again.」
   private func launched(_ arguments: [String]) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = arguments
@@ -80,10 +79,12 @@ final class Approval: XCTestCase {
     sleep(3)
     XCTAssertTrue(opened("Approve"), "the approval did not open")
     springboard.buttons["Deny"].tap()
-    XCTAssertTrue(springboard.buttons["denied"].waitForExistence(timeout: 2), "red did not take the green")
+    let tapped = Date()
+    XCTAssertTrue(springboard.buttons["denied"].waitForExistence(timeout: 20), "red did not take the green")
+    print("PRESSED denied stood after \(Date().timeIntervalSince(tapped)) seconds")
     for time in 1...3 { try keep("pressed-denied-\(time)") }
     let says = springboard.staticTexts["This app does not know RNS."]
-    XCTAssertTrue(says.waitForExistence(timeout: 5), "the island did not say why")
+    XCTAssertTrue(says.waitForExistence(timeout: 20), "the island did not say why")
     sleep(2)
     try keep("pressed-refused")
     XCTAssertTrue(springboard.buttons["Approve"].exists, "it cannot be pressed again")

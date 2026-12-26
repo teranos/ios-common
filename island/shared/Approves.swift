@@ -114,8 +114,9 @@ struct PressApprove: LiveActivityIntent {
       await nowhereToShow(refused, because: "what stands on the island says it already")
       return .result()
     }
-    defer { PressesInHand.give(activity) }
-    await waitsIsHeard("pressed approve of=\(pressing.activity.attributes.waits)")
+    // 「[Opus 5.6] Said while the press is answered: awaited first, it held the colours and the face for as long as the」
+    // 「[Opus 5.6] node took to answer, 10 seconds at most.」
+    let told = Task { await waitsIsHeard("pressed approve of=\(pressing.activity.attributes.waits)") }
     let signature: Data
     do {
       if #available(iOS 26.0, *) { try await continueInForeground(alwaysConfirm: false) }
@@ -127,15 +128,17 @@ struct PressApprove: LiveActivityIntent {
       await Pressing.reads(2)
       await pressing.stands(nil)
       await InFront.leaves()
+      PressesInHand.give(activity)
+      await told.value
       return .result()
     }
     await pressing.stands(.sending)
     switch await ServiceTokens.answers(pressing.start, approved: true, signature: signature) {
     case .taken:
-      await waitsIsHeard("press-done approve of=\(pressing.activity.attributes.waits)")
       await pressing.stands(.received)
       await Pressing.reads(1.8)
       await pressing.leaves()
+      await waitsIsHeard("press-done approve of=\(pressing.activity.attributes.waits)")
     case .over(let failure, let says):
       await shows(failure, on: pressing, as: nil, says: says)
       await Pressing.reads(4)
@@ -149,6 +152,8 @@ struct PressApprove: LiveActivityIntent {
       await Pressing.reads(4)
       await InFront.leaves()
     }
+    PressesInHand.give(activity)
+    await told.value
     return .result()
   }
 }
@@ -182,16 +187,15 @@ struct PressDeny: LiveActivityIntent {
       await nowhereToShow(refused, because: "what stands on the island says it already")
       return .result()
     }
-    defer { PressesInHand.give(activity) }
-    await waitsIsHeard("pressed deny of=\(pressing.activity.attributes.waits)")
+    let told = Task { await waitsIsHeard("pressed deny of=\(pressing.activity.attributes.waits)") }
     await pressing.stands(.denied)
     async let read: Void = Pressing.reads(0.9)
     let heard = await ServiceTokens.answers(pressing.start, approved: false, signature: nil)
     await read
     switch heard {
     case .taken:
-      await waitsIsHeard("press-done deny of=\(pressing.activity.attributes.waits)")
       await pressing.leaves()
+      await waitsIsHeard("press-done deny of=\(pressing.activity.attributes.waits)")
     case .over(let failure, let says):
       await shows(failure, on: pressing, as: nil, says: says)
       await Pressing.reads(4)
@@ -201,6 +205,8 @@ struct PressDeny: LiveActivityIntent {
     case .silent(let failure):
       await shows(failure, on: pressing, as: nil, says: "RNS did not answer.\nNot known if it has your no.")
     }
+    PressesInHand.give(activity)
+    await told.value
     return .result()
   }
 }
@@ -208,6 +214,6 @@ struct PressDeny: LiveActivityIntent {
 /// 「[Opus 5.6] A press on an approval that was not done, in the question's place. A tap opens the whole Error.」
 @available(iOS 17.2, *)
 func shows(_ failure: SacredError, on pressing: Pressing, as stands: Approves.Stands?, says: String) async {
-  await waitsIsHeard("press-not-done of=\(pressing.activity.attributes.waits): \(failure.title)")
   await pressing.stands(stands, says: says, failure: failure)
+  await waitsIsHeard("press-not-done of=\(pressing.activity.attributes.waits): \(failure.title)")
 }
