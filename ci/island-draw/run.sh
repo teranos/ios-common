@@ -127,7 +127,7 @@ record() {
 }
 record seen/alert-open.mp4
 echo "recording $(date -u +%H:%M:%S.%N)" > seen/alert-open-steps.txt
-xcrun simctl launch --terminate-running-process "$UDID" nl.sbvh.islanddraw.app alert open
+BEHIND=$(xcrun simctl launch --terminate-running-process "$UDID" nl.sbvh.islanddraw.app alert open | tr -d " " | cut -d: -f2)
 echo "launched $(date -u +%H:%M:%S.%N)" >> seen/alert-open-steps.txt
 # 「[Opus 5.6] Settings goes in front once the app said its island started, not after a fixed wait: in run 51886753599」
 # 「[Opus 5.6] it started 7 seconds after the launch, and never told the alert.」
@@ -143,17 +143,18 @@ echo "preferences $(date -u +%H:%M:%S.%N)" >> seen/alert-open-steps.txt
 # 「[Opus 5.5] 48631881642 told 20:01:05.932, ran out 20:01:23.079, alerted 20:01:24.074, the island drawn」
 # 「[Opus 5.5] open over Settings at about 20:01:24.9; 48633515371 told 20:29:17.667, ran out 20:29:34.040,」
 # 「[Opus 5.5] and the recording was stopped at 20:29:36, before anything was drawn after it. 70 seconds.」
+sudo python3 raised.py "$BEHIND" 70 2> seen/alert-open-raised.txt &
+RAISING=$!
 sleep 70
+wait "$RAISING" || cat seen/alert-open-raised.txt
 cat seen/alert-open-steps.txt
 stopRecording
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
 cat seen/alert-open.txt
-# 「[Opus 5.6] What iOS did with the app behind Settings: the 25 seconds took 32, 38 and 49 in runs 51955363185,」
-# 「[Opus 5.6] 51970681841 and 51950259682, and in 51978859042 the alert was never told, with no line saying why.」
+# 「[Opus 5.6] What iOS did with the app behind Settings.」
 xcrun simctl spawn "$UDID" log show --info --last 3m --style compact \
   --predicate 'process == "runningboardd" AND eventMessage CONTAINS "app<nl.sbvh.islanddraw.app"' > seen/alert-open-held.txt
-wc -l seen/alert-open-held.txt
-grep -i -F -e "suspend" -e "resum" -e "terminat" -e "expir" -e "invalidat" seen/alert-open-held.txt | cut -c1-300 | tail -60 || true
+grep -F -e "darwin role" -e "expire soon" seen/alert-open-held.txt | cut -c1-240 || true
 
 record seen/alert-locked.mp4
 uninstalled

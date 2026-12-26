@@ -30,13 +30,19 @@ final class Approval: XCTestCase {
     return app
   }
 
+  // 「[Opus 5.6] Held down only once it stands: in run 51985146585, the first test after the boot, five presses found」
+  // 「[Opus 5.6] none to open. One that does not open is kept as a picture.」
   private func opened(_ word: String) -> Bool {
+    let asked = Date()
+    let stood = stands("machine", within: 60)
+    print("SMALL stood: \(stood), after \(Int(Date().timeIntervalSince(asked))) seconds")
     let mark = springboard.buttons[word]
     for _ in 0..<5 where !mark.exists {
       springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.2)
       sleep(2)
     }
     sleep(1)
+    if !mark.exists { try? keep("not-open-" + word) }
     return mark.exists
   }
 

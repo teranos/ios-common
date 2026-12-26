@@ -90,6 +90,8 @@ private func alertAsTheNodeSaysIt(run: String) async {
   awake.waiting = waiting
   do {
     try await waiting.value
+    // 「[Opus 5.6] Told only once the app is behind: in run 51993879163 the 25 seconds were over before Settings was in front.」
+    while UIApplication.shared.applicationState != .background { try await Task.sleep(nanoseconds: 1_000_000_000) }
     guard awake.id != .invalid else {
       said.log("DRAW alert run=\(run, privacy: .public) not told: no background time is held")
       return
