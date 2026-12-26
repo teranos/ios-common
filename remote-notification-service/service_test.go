@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,8 @@ func (k kept) put(_ context.Context, a *activity) error {
 
 func (k kept) begin(_ context.Context, a *activity, untold int64) (bool, error) {
 	if was, ok := k[a.ID]; ok && !was.Ended && (was.Sent || was.Started > untold) {
+		return false, nil
+	} else if ok && was.Pressed != a.Pressed {
 		return false, nil
 	}
 	copied := *a
@@ -524,6 +527,15 @@ func (k kept) answer(_ context.Context, id, start, proposal, chose string, actio
 		return false, nil
 	}
 	a.Answered, a.Answer, a.Closes = chose, action, closes
+	return true, nil
+}
+
+func (k kept) addPress(_ context.Context, id, start string, p press, until int64) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || a.Pressed >= p.Number {
+		return false, nil
+	}
+	a.Presses, a.Pressed, a.Expires = append(slices.Clone(a.Presses), p), p.Number, until
 	return true, nil
 }
 

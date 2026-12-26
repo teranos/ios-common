@@ -135,5 +135,8 @@ func (p phoneCalls) Press(ctx context.Context, said *rnsv1.PressRequest) (*rnsv1
 	if no != nil {
 		return nil, refusal(no.code, origin.Make(not(surface, "the press was not taken", no.reason, "%s", no.why)))
 	}
+	if closes == 0 {
+		return &rnsv1.PressResponse{}, nil
+	}
 	return &rnsv1.PressResponse{Closes: timestamppb.New(time.Unix(closes, 0))}, nil
 }

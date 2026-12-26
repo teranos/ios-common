@@ -79,6 +79,17 @@ type activity struct {
 	// 「[Opus 5.5] Ending is when an end of this start was taken on its way to Apple, in unix seconds: 0 where none is.」
 	// 「[Opus 5.5] No press is taken while it stands.」
 	Ending int64 `dynamodbav:"ending"`
+	// 「[Opus 5.6] Pressed is the number of the last of Presses.」
+	Presses []press `dynamodbav:"presses,omitempty"`
+	Pressed int64   `dynamodbav:"pressed"`
+}
+
+// 「[Opus 5.6] Number is when it was pressed, in unix milliseconds, and always above the one before: a caller that」
+// 「[Opus 5.6] read up to one misses none after it, whatever was started since.」
+type press struct {
+	Number int64           `dynamodbav:"number"`
+	Option string          `dynamodbav:"option"`
+	Action json.RawMessage `dynamodbav:"action"`
 }
 
 type store interface {
@@ -86,6 +97,7 @@ type store interface {
 	put(ctx context.Context, a *activity) error
 	// 「[Fable 5.2] begin keeps a as a start, in one step, only where nothing of its name is going: it answers whether」
 	// 「[Fable 5.2] it was kept. A start never sent, started at or before untold, is not going.」
+	// 「[Opus 5.6] Nor is it kept where another was pressed since a.Pressed: a carries the presses before it.」
 	begin(ctx context.Context, a *activity, untold int64) (bool, error)
 	// 「[Opus 5.5] active is the phone's activities going since since; one never sent and started before untold is not going.」
 	active(ctx context.Context, phone string, since, untold int64) ([]*activity, error)
@@ -141,6 +153,9 @@ type store interface {
 	// 「[Opus 5.5] answer keeps the press chose, whole as action, as the answer to proposal, and the activity closing at」
 	// 「[Opus 5.5] closes, only while it is the start named start, not ended, asking proposal with no answer yet.」
 	answer(ctx context.Context, id, start, proposal, chose string, action json.RawMessage, closes int64) (bool, error)
+	// 「[Opus 5.6] addPress keeps p after the presses before it, only while it is the start named start, not ended, and」
+	// 「[Opus 5.6] none of its number or above is kept: it answers whether it was. It is kept until until.」
+	addPress(ctx context.Context, id, start string, p press, until int64) (bool, error)
 	// 「[Opus 5.5] ending takes the end of start on its way, at at, only while it is not ended and nothing answered it.」
 	ending(ctx context.Context, id, start string, at int64) (bool, error)
 	// 「[Opus 5.5] unending gives back the end of start that Apple did not take.」
