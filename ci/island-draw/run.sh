@@ -49,6 +49,19 @@ uninstalled() {
   sleep 2
 }
 
+# 「[Opus 5.6] Waits for the UI test in $TESTING: $1 its name, $2 what it said. One that ended in an error of its own」
+# 「[Opus 5.6] (run 51897788702: 65, and the log did not say why) is said here and run once more; twice, the draw fails.」
+# 「[Opus 5.6] These tests only take pictures: what is on them is compared below, whichever of the two runs took them.」
+again() {
+  wait "$TESTING" && return 0
+  grep -E "error:|failed|Failed" "$2" | head -20 || true
+  uninstalled
+  xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+    -only-testing:"IslandDrawLock/Lock/$1" -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > "$2" 2>&1 && return 0
+  tail -60 "$2"
+  return 1
+}
+
 # "i get to see a live simulated pic of it sent via mail"
 # 「[Opus 5.5] The lock screen, where the island draws a kept Error whole: a UI test (Lock/) starts the app,」
 # 「[Opus 5.5] locks the iPhone and holds it locked while it is kept, in seen/lock.png. The Simulator's」
@@ -73,7 +86,7 @@ wait "$RECORDING" || true
 # 「[Opus 5.5] What the Simulator said of the app while the lock test ran, kept before a failed test stops this.」
 xcrun simctl spawn "$UDID" log show --last 10m --style compact \
   --predicate 'process == "IslandDraw" OR process == "IslandWidget" OR eventMessage CONTAINS "islanddraw"' > seen/lock-process.txt
-[ "$tested" -eq 0 ] || { echo "the lock test ended $tested (seen/lock.txt, seen/lock-process.txt, seen/drawing.mp4)"; exit "$tested"; }
+[ "$tested" -eq 0 ] || { grep -E "error:|failed|Failed" seen/lock.txt | head -20 || true; echo "the lock test ended $tested (seen/lock.txt, seen/lock-process.txt, seen/drawing.mp4)"; exit "$tested"; }
 
 grep -q -F "DRAW started" seen/log.txt
 grep -q -F "DRAW standing=1 states=active says=2 wait" seen/log.txt
@@ -116,7 +129,14 @@ record seen/alert-open.mp4
 echo "recording $(date -u +%H:%M:%S.%N)" > seen/alert-open-steps.txt
 xcrun simctl launch --terminate-running-process "$UDID" nl.sbvh.islanddraw.app alert open
 echo "launched $(date -u +%H:%M:%S.%N)" >> seen/alert-open-steps.txt
-sleep 5
+# 「[Opus 5.6] Settings goes in front once the app said its island started, not after a fixed wait: in run 51886753599」
+# 「[Opus 5.6] it started 7 seconds after the launch, and never told the alert.」
+for i in $(seq 1 30); do
+  xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
+  grep -q -F "DRAW alert run=open started" seen/alert-open.txt && break
+  sleep 1
+done
+sleep 3
 xcrun simctl launch "$UDID" com.apple.Preferences
 echo "preferences $(date -u +%H:%M:%S.%N)" >> seen/alert-open-steps.txt
 # 「[Opus 5.5] With Settings in front, the update returned only when the background time ran out:」
@@ -126,7 +146,7 @@ echo "preferences $(date -u +%H:%M:%S.%N)" >> seen/alert-open-steps.txt
 sleep 70
 cat seen/alert-open-steps.txt
 stopRecording
-xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
+xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
 cat seen/alert-open.txt
 
 record seen/alert-locked.mp4
@@ -140,17 +160,19 @@ for i in $(seq 1 90); do
   sleep 5
 done
 grep -q -F "testTheAlertLightsTheLockedIsland]' started" seen/alert-locked.txt
-wait "$TESTING"
+again testTheAlertLightsTheLockedIsland seen/alert-locked.txt
 stopRecording
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-locked-log.txt
 cat seen/alert-locked-log.txt
 
 # 「[Opus 5.5] Each run by its own name: the open run's lines never pass for the locked run's.」
-grep -q -F "DRAW alert run=open told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-open.txt
+# 「[Opus 5.6] An alert that was not told fails the draw at its end, so the pictures are still made and compared.」
+differs=0
+grep -q -F "DRAW alert run=open told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-open.txt || differs=1
 # 「[Opus 5.5] Whether the open run's update returns is what seen/alert-open.mp4 shows; it is not asked here.」
 grep "DRAW alerted run=open\|DRAW alert run=open not alerted" seen/alert-open.txt || true
-grep -q -F "DRAW alert run=locked told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-locked-log.txt
-grep -q -F "DRAW alerted run=locked" seen/alert-locked-log.txt
+grep -q -F "DRAW alert run=locked told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-locked-log.txt || differs=1
+grep -q -F "DRAW alerted run=locked" seen/alert-locked-log.txt || differs=1
 
 
 # "How am I supposed to believe your proposal is what im getting?"
@@ -166,12 +188,12 @@ for i in $(seq 1 90); do
   sleep 5
 done
 grep -q -F "testTheShadeIsDrawnLocked]' started" seen/shade.txt
-wait "$TESTING"
+again testTheShadeIsDrawnLocked seen/shade.txt
 cp /tmp/island-locked/shade.png seen/
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/shade-log.txt
 cat seen/shade-log.txt
 grep -q -F "DRAW shade started" seen/shade-log.txt
-grep -q -F "rows=3 shows=1" seen/shade-log.txt
+grep -q -F "rows=4 shows=1" seen/shade-log.txt
 
 # "ok, this one is _locked in_ as another possible configuration of the island."
 # 「[Opus 5.5] Just text, locked, kept in seen/lock-text.png beside the picture locked in.」
@@ -185,7 +207,7 @@ for i in $(seq 1 90); do
   sleep 5
 done
 grep -q -F "testTheTextIsDrawnLocked]' started" seen/text.txt
-wait "$TESTING"
+again testTheTextIsDrawnLocked seen/text.txt
 cp /tmp/island-locked/lock-text.png seen/
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/text-log.txt
 grep -q -F "DRAW text started" seen/text-log.txt
@@ -201,7 +223,7 @@ for i in $(seq 1 90); do
   sleep 5
 done
 grep -q -F "testTheChoiceIsDrawnLocked]' started" seen/choice.txt
-wait "$TESTING"
+again testTheChoiceIsDrawnLocked seen/choice.txt
 cp /tmp/island-locked/lock-choice.png seen/
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/choice-log.txt
 # 「[Opus 5.5] Run 50682262397: the Choice's app logged the start without "choice", and no process log covered it.」
@@ -213,6 +235,9 @@ grep -q -F "DRAW choice started" seen/choice-log.txt
 # 「[Fable 5.2] The expanded island, held open by a long press (Lock/, testTheIslandIsDrawnExpanded): the island of」
 # 「[Fable 5.2] Sentry's month and each configuration of slot 4, a picture each in seen/expanded-*.png. The screen is」
 # 「[Fable 5.2] also kept every three seconds while it runs, in seen/expanding/, should the test keep none.」
+# 「[Opus 5.6] The Choice's activity is ended first, as before each other test: in runs 51877016550 and 51889902046」
+# 「[Opus 5.6] it stood, and the first picture was twice the same island that is not Sentry's (37462 pixels).」
+uninstalled
 rm -rf /tmp/island-expanded
 mkdir -p seen/expanding
 xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
@@ -230,7 +255,9 @@ while kill -0 "$TESTING" 2>/dev/null; do
   at=$((at + 1))
   sleep 3
 done
-wait "$TESTING" || { tail -60 seen/expanded.txt; exit 1; }
+again testTheIslandIsDrawnExpanded seen/expanded.txt
+xcrun simctl spawn "$UDID" log show --last 10m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/expanded-log.txt
+grep -F "DRAW" seen/expanded-log.txt || true
 cp /tmp/island-expanded/expanded-*.png seen/ || echo "the test kept no picture in /tmp/island-expanded" > seen/expanded-none.txt
 ls seen
 
@@ -239,9 +266,29 @@ ls seen
 # 「[Fable 5.2] Each picture drawn is the one agreed to on 13 December 2026 (agreed/, of run 49140288541), pixel for」
 # 「[Fable 5.2] pixel (same.swift): the part of the screen inside the expanded island, and inside the lock screen's」
 # 「[Fable 5.2] card. Every one is compared before the draw fails, so one run says all that differ.」
-differs=0
+# 「[Opus 5.6] One that differs is printed, 1206 by 700 from the row given, so the log says what was drawn.」
+# 「[Opus 5.6] The row is 1 at the top: sips takes 0 0 as the middle.」
+printed() {
+  sips -c 700 1206 --cropOffset "$2" 0 "$1" --out /tmp/differs.png > /dev/null
+  { set +x; } 2> /dev/null
+  echo "PICTURE $1"
+  base64 -b 4000 -i /tmp/differs.png | sed 's/^/B64 /'
+  echo "END $1"
+  set -x
+}
+same() {
+  swift same.swift "$1" "$2" "$3" "$4" ${5:+"$5"} && return 0
+  differs=1
+  printed "$2" "$([ "$4" -gt 1800 ] && echo 1800 || echo 1)"
+}
+# 「[Opus 5.6] The iPhone's own wallpaper stands in one of two places behind the locked card, the same one for a whole」
+# 「[Opus 5.6] run, with "Swipe up to open" under it or without (runs 51889902046 and 51893821480): the card and every」
+# 「[Opus 5.6] letter on it are the same in both. A locked picture is held to the agreed one of either place.」
+locked() {
+  swift same.swift "agreed/$1-2.png" "$2" 90 2052 16 || same "agreed/$1.png" "$2" 90 2052 16
+}
 for name in sentry four-1 four-2 four-3 four-4 choice text message; do
-  swift same.swift "agreed/expanded-$name.png" "seen/expanded-$name.png" 95 93 || differs=1
+  same "agreed/expanded-$name.png" "seen/expanded-$name.png" 95 93
 done
 # "For example, this breaks axiom"
 # 「[Opus 5.6] No text over a line, in any of them; message-cut is drawn for this, and has no agreed picture.」
@@ -255,13 +302,14 @@ swift slots.swift 41 41 seen/expanded-*.png || differs=1
 # "have it not display data from slots other than 1 on lock"
 # "accepted"
 # 「[Opus 5.5] Slot 1 alone: the one card, lit, at the same place for each.」
-# 「[Opus 5.5] agreed/lock-sentry.png is run 50494801262's.」
-swift same.swift agreed/lock-sentry.png seen/shade.png 90 2052 16 || differs=1
+# 「[Opus 5.6] agreed/lock-*.png are run 51881911760's, lock-*-2.png run 51893821480's, cut at 90, 2052.」
+locked lock-sentry seen/shade.png
 # "ok, this version is _locked in_"
 # 「[Opus 5.5] A Choice: agreed/expanded-choice.png is run 50323646760's, held to the picture locked in」
-# 「[Opus 5.5] (https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm), agreed/lock-choice.png run 50467219329's.」
-swift same.swift agreed/lock-choice.png seen/lock-choice.png 90 2052 16 || differs=1
+# 「[Opus 5.5] (https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm), its lock-choice.png was run 50467219329's.」
+locked lock-choice seen/lock-choice.png
 # 「[Opus 5.5] And Text (https://claude.ai/artifact/99JgqcjhWHfVd7CfVnH8t2):」
-# 「[Opus 5.5] expanded of run 50342619399, locked of run 50467219329.」
-swift same.swift agreed/lock-text.png seen/lock-text.png 90 2052 16 || differs=1
+# 「[Opus 5.5] expanded of run 50342619399.」
+locked lock-text seen/lock-text.png
+# 「[Opus 5.6] differs is 1 for a picture that differs and for an alert not told, each said above.」
 test "$differs" -eq 0

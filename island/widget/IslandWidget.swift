@@ -191,6 +191,13 @@ private func fourOf(_ options: [Option]) -> Result<Four?, NoSurface> {
   return .success(Four(a: a, between: between, d: no.first))
 }
 
+// "just remove it altogether, the log line" "you just want to see the projects that are costing a lot"
+// 「[Opus 5.6] Whether the node's rows are projects by the hour: then they are all that is under slot 1, no Error with them.」
+@available(iOS 17.2, *)
+private func costs(_ state: WaitsAttributes.ContentState) -> Bool {
+  (state.rows ?? []).contains { sparkOf($0) != nil }
+}
+
 // 「[Fable 5.2] What the slots under slot 1 hold, in order: the node's rows and the Errors it shows; else the」
 // 「[Fable 5.2] Error worn and the Errors under it; else what leads, what it says and what is after it.」
 // 「[Fable 5.2] Where the node says slot 1 (head), a row that is no project's hours is slot 1's and not drawn again.」
@@ -200,7 +207,7 @@ private func thingsOf(_ state: WaitsAttributes.ContentState, _ read: Read, slotO
   if let rows = state.rows, !rows.isEmpty, keptOf(state.failure) != nil {
     let said = rows.map { saidOf($0) }
     let kept = slotOneSaid ? said.filter { if case .spark = $0 { return true } else { return false } } : said
-    return kept + shows
+    return costs(state) ? kept : kept + shows
   }
   if state.asking != true, let kept = keptOf(state.failure) {
     let colour = ribbonOf(kept.severity)
@@ -280,6 +287,8 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
   let side = state.side ?? []
   let four = pressedOf(state, read)
   let named = head.isEmpty ? [attributes.kind] : timed(head, state)
+  // 「[Opus 5.6] The lock screen of what costs says slot 1's right, not an Error, nor when that Error's time is up.」
+  let usage = costs(state) ? timed(side, state) : []
   return Slots(
     markColour: markColor(state, stale: stale),
     tint: stale ? onDarkTertiary : kept.map { ribbonOf($0.severity) } ?? accent,
@@ -292,7 +301,8 @@ func slotsOf(_ state: WaitsAttributes.ContentState, _ attributes: WaitsAttribute
     // 「[Opus 5.5] says, the question while one is asked, where it is more than the agent's name.」
     locked: lockedOf(named, word: attributes.word),
     text: read.shown.title == named.first ? "" : read.shown.title,
-    due: read.shown.due,
+    usage: usage,
+    due: usage.isEmpty ? read.shown.due : 0,
     four: four, choice: choiceOf(state, four),
     activity: activity, surface: read.surface, lead: read.shown.lead,
     opens: tapURL(state))
