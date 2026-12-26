@@ -268,6 +268,12 @@ same() {
   differs=1
   printed "$2" "$([ "$4" -gt 1800 ] && echo 1800 || echo 1)"
 }
+# 「[Opus 5.6] The iPhone's own wallpaper stands in one of two places behind the locked card, the same one for a whole」
+# 「[Opus 5.6] run, with "Swipe up to open" under it or without (runs 51889902046 and 51893821480): the card and every」
+# 「[Opus 5.6] letter on it are the same in both. A locked picture is held to the agreed one of either place.」
+locked() {
+  swift same.swift "agreed/$1-2.png" "$2" 90 2052 16 || same "agreed/$1.png" "$2" 90 2052 16
+}
 for name in sentry four-1 four-2 four-3 four-4 choice text message; do
   same "agreed/expanded-$name.png" "seen/expanded-$name.png" 95 93
 done
@@ -283,14 +289,14 @@ swift slots.swift 41 41 seen/expanded-*.png || differs=1
 # "have it not display data from slots other than 1 on lock"
 # "accepted"
 # 「[Opus 5.5] Slot 1 alone: the one card, lit, at the same place for each.」
-# 「[Opus 5.6] agreed/lock-*.png are run 51881911760's, cut at 90, 2052.」
-same agreed/lock-sentry.png seen/shade.png 90 2052 16
+# 「[Opus 5.6] agreed/lock-*.png are run 51881911760's, lock-*-2.png run 51893821480's, cut at 90, 2052.」
+locked lock-sentry seen/shade.png
 # "ok, this version is _locked in_"
 # 「[Opus 5.5] A Choice: agreed/expanded-choice.png is run 50323646760's, held to the picture locked in」
 # 「[Opus 5.5] (https://claude.ai/artifact/5V9f8XzgxuMQdnzMuSEzzm), its lock-choice.png was run 50467219329's.」
-same agreed/lock-choice.png seen/lock-choice.png 90 2052 16
+locked lock-choice seen/lock-choice.png
 # 「[Opus 5.5] And Text (https://claude.ai/artifact/99JgqcjhWHfVd7CfVnH8t2):」
 # 「[Opus 5.5] expanded of run 50342619399.」
-same agreed/lock-text.png seen/lock-text.png 90 2052 16
+locked lock-text seen/lock-text.png
 # 「[Opus 5.6] differs is 1 for a picture that differs and for an alert not told, each said above.」
 test "$differs" -eq 0
