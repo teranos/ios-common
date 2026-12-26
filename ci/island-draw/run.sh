@@ -49,6 +49,19 @@ uninstalled() {
   sleep 2
 }
 
+# 「[Opus 5.6] Waits for the UI test in $TESTING: $1 its name, $2 what it said. One that ended in an error of its own」
+# 「[Opus 5.6] (run 51897788702: 65, and the log did not say why) is said here and run once more; twice, the draw fails.」
+# 「[Opus 5.6] These tests only take pictures: what is on them is compared below, whichever of the two runs took them.」
+again() {
+  wait "$TESTING" && return 0
+  grep -E "error:|failed|Failed" "$2" | head -20 || true
+  uninstalled
+  xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
+    -only-testing:"IslandDrawLock/Lock/$1" -derivedDataPath dd-test ENABLE_DEBUG_DYLIB=NO > "$2" 2>&1 && return 0
+  tail -60 "$2"
+  return 1
+}
+
 # "i get to see a live simulated pic of it sent via mail"
 # 「[Opus 5.5] The lock screen, where the island draws a kept Error whole: a UI test (Lock/) starts the app,」
 # 「[Opus 5.5] locks the iPhone and holds it locked while it is kept, in seen/lock.png. The Simulator's」
@@ -73,7 +86,7 @@ wait "$RECORDING" || true
 # 「[Opus 5.5] What the Simulator said of the app while the lock test ran, kept before a failed test stops this.」
 xcrun simctl spawn "$UDID" log show --last 10m --style compact \
   --predicate 'process == "IslandDraw" OR process == "IslandWidget" OR eventMessage CONTAINS "islanddraw"' > seen/lock-process.txt
-[ "$tested" -eq 0 ] || { echo "the lock test ended $tested (seen/lock.txt, seen/lock-process.txt, seen/drawing.mp4)"; exit "$tested"; }
+[ "$tested" -eq 0 ] || { grep -E "error:|failed|Failed" seen/lock.txt | head -20 || true; echo "the lock test ended $tested (seen/lock.txt, seen/lock-process.txt, seen/drawing.mp4)"; exit "$tested"; }
 
 grep -q -F "DRAW started" seen/log.txt
 grep -q -F "DRAW standing=1 states=active says=2 wait" seen/log.txt
@@ -147,7 +160,7 @@ for i in $(seq 1 90); do
   sleep 5
 done
 grep -q -F "testTheAlertLightsTheLockedIsland]' started" seen/alert-locked.txt
-wait "$TESTING"
+again testTheAlertLightsTheLockedIsland seen/alert-locked.txt
 stopRecording
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-locked-log.txt
 cat seen/alert-locked-log.txt
@@ -175,7 +188,7 @@ for i in $(seq 1 90); do
   sleep 5
 done
 grep -q -F "testTheShadeIsDrawnLocked]' started" seen/shade.txt
-wait "$TESTING"
+again testTheShadeIsDrawnLocked seen/shade.txt
 cp /tmp/island-locked/shade.png seen/
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/shade-log.txt
 cat seen/shade-log.txt
@@ -194,7 +207,7 @@ for i in $(seq 1 90); do
   sleep 5
 done
 grep -q -F "testTheTextIsDrawnLocked]' started" seen/text.txt
-wait "$TESTING"
+again testTheTextIsDrawnLocked seen/text.txt
 cp /tmp/island-locked/lock-text.png seen/
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/text-log.txt
 grep -q -F "DRAW text started" seen/text-log.txt
@@ -210,7 +223,7 @@ for i in $(seq 1 90); do
   sleep 5
 done
 grep -q -F "testTheChoiceIsDrawnLocked]' started" seen/choice.txt
-wait "$TESTING"
+again testTheChoiceIsDrawnLocked seen/choice.txt
 cp /tmp/island-locked/lock-choice.png seen/
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/choice-log.txt
 # 「[Opus 5.5] Run 50682262397: the Choice's app logged the start without "choice", and no process log covered it.」
@@ -242,7 +255,7 @@ while kill -0 "$TESTING" 2>/dev/null; do
   at=$((at + 1))
   sleep 3
 done
-wait "$TESTING" || { tail -60 seen/expanded.txt; exit 1; }
+again testTheIslandIsDrawnExpanded seen/expanded.txt
 xcrun simctl spawn "$UDID" log show --last 10m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/expanded-log.txt
 grep -F "DRAW" seen/expanded-log.txt || true
 cp /tmp/island-expanded/expanded-*.png seen/ || echo "the test kept no picture in /tmp/island-expanded" > seen/expanded-none.txt
