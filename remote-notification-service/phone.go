@@ -128,8 +128,11 @@ func (p phoneCalls) Press(ctx context.Context, said *rnsv1.PressRequest) (*rnsv1
 		return nil, err
 	}
 	if said.GetAnswer() != rnsv1.Approval_APPROVAL_UNSPECIFIED {
-		no := p.s.pressOnApproval(ctx, said)
-		return nil, refusal(no.code, origin.Make(not(surface, "the press was not taken", no.reason, "%s", no.why)))
+		closes, no := p.s.pressOnApproval(ctx, said)
+		if no != nil {
+			return nil, refusal(no.code, origin.Make(not(surface, "the press was not taken", no.reason, "%s", no.why)))
+		}
+		return &rnsv1.PressResponse{Closes: timestamppb.New(time.Unix(closes, 0))}, nil
 	}
 	action, err := json.Marshal(said.GetAction().AsMap())
 	if err != nil {

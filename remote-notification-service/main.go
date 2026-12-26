@@ -81,11 +81,13 @@ func (s *service) calls() http.Handler {
 	server := connect.NewServer()
 	rnsv1connect.RegisterActivityServiceHandler(server, s)
 	rnsv1connect.RegisterA2A2HServiceHandler(server, a2a2hCalls{s: s})
+	rnsv1connect.RegisterApprovalServiceHandler(server, approvalCalls{s: s})
 	contract := http.NewServeMux()
 	connecthttp.Mount(contract, server)
 	mux := http.NewServeMux()
 	mux.Handle("/"+rnsv1connect.ActivityServiceName+"/", s.signed(contract))
 	mux.Handle("/"+rnsv1connect.A2A2HServiceName+"/", s.signed(contract))
+	mux.Handle("/"+rnsv1connect.ApprovalServiceName+"/", s.signed(contract))
 	mux.HandleFunc("/", s.before)
 	return mux
 }
