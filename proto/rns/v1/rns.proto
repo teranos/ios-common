@@ -320,4 +320,6 @@ enum Reason {
   // "why not with MAX8CHAR"
   // 「[Opus 5.5] invalid_argument: the start's word is 8 characters or more.」
   REASON_MAX8CHAR = 21;
+  // 「[Opus 5.6] unavailable: Apple took it, and the phone has not said it has it.」
+  REASON_PHONE_SILENT = 22;
 }

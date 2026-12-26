@@ -81,6 +81,8 @@ const (
 	// "why not with MAX8CHAR"
 	// 「[Opus 5.5] invalid_argument: the start's word is 8 characters or more.」
 	Reason_REASON_MAX8CHAR Reason = 21
+	// 「[Opus 5.6] unavailable: Apple took it, and the phone has not said it has it.」
+	Reason_REASON_PHONE_SILENT Reason = 22
 )
 
 // Enum value maps for Reason.
@@ -108,6 +110,7 @@ var (
 		19: "REASON_APPLE_REFUSED",
 		20: "REASON_FAILED",
 		21: "REASON_MAX8CHAR",
+		22: "REASON_PHONE_SILENT",
 	}
 	Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":      0,
@@ -132,6 +135,7 @@ var (
 		"REASON_APPLE_REFUSED":    19,
 		"REASON_FAILED":           20,
 		"REASON_MAX8CHAR":         21,
+		"REASON_PHONE_SILENT":     22,
 	}
 )
 
@@ -1754,7 +1758,7 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x16A2A2HServiceEndRequest\x12\x1a\n" +
 	"\bactivity\x18\x01 \x01(\tR\bactivity\"E\n" +
 	"\x17A2A2HServiceEndResponse\x12*\n" +
-	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at*\xf1\x03\n" +
+	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at*\x8a\x04\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eREASON_UNKNOWN\x10\x01\x12\x12\n" +
@@ -1778,7 +1782,8 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\fREASON_AGAIN\x10\x12\x12\x18\n" +
 	"\x14REASON_APPLE_REFUSED\x10\x13\x12\x11\n" +
 	"\rREASON_FAILED\x10\x14\x12\x13\n" +
-	"\x0fREASON_MAX8CHAR\x10\x152\x93\x02\n" +
+	"\x0fREASON_MAX8CHAR\x10\x15\x12\x17\n" +
+	"\x13REASON_PHONE_SILENT\x10\x162\x93\x02\n" +
 	"\x0fActivityService\x124\n" +
 	"\x05Start\x12\x14.rns.v1.StartRequest\x1a\x15.rns.v1.StartResponse\x121\n" +
 	"\x04Feed\x12\x13.rns.v1.FeedRequest\x1a\x14.rns.v1.FeedResponse\x12.\n" +

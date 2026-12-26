@@ -207,6 +207,8 @@ type apple struct {
 	told []told
 	no   *refused
 	lost error
+	// 「[Opus 5.6] silent is a phone that does not say it has what Apple took.」
+	silent bool
 	// 「[Opus 5.5] seen runs as Apple is told, to look at what is kept at that moment.」
 	seen func()
 }

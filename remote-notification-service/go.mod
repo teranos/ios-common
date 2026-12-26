@@ -11,7 +11,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v1.21.32
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.76.2
 	github.com/aws/aws-sdk-go-v2/service/ssm v1.86.2
-	github.com/teranos/ios-common/rns v0.0.0-20261225202603-2faeffe8d12c
+	github.com/teranos/ios-common/rns v0.0.0-20261226102207-472ae568ed28
 	github.com/teranos/sacred-error v0.0.0-20261220123152-f686667a376e
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261214173527-5f09e1c32006
 	google.golang.org/protobuf v1.36.12
