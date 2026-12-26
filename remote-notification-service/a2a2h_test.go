@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -178,6 +179,133 @@ func TestAStartThePhoneIsSilentAboutIsNotSaidToBeOnIt(t *testing.T) {
 	}
 	if last := a.told[len(a.told)-1]; last.Event != eventUpdate || last.Token != "late-token" {
 		t.Fatalf("Apple was told %+v", last)
+	}
+}
+
+func presses(t *testing.T, s *service, start, option string) {
+	t.Helper()
+	if said := s.pressed(context.Background(), pressing(start, "", option)); said.Status != http.StatusOK {
+		t.Fatalf("the press %q was answered %+v", option, said)
+	}
+}
+
+func optionsRead(t *testing.T, calls rnsv1connect.A2A2HServiceClient, after int64) ([]string, *rnsv1.A2A2HServiceAnswerResponse) {
+	t.Helper()
+	read, err := calls.Answer(context.Background(), &rnsv1.A2A2HServiceAnswerRequest{Activity: "Rose", After: after})
+	if err != nil {
+		t.Fatalf("what was pressed was not read: %v", err)
+	}
+	options := []string{}
+	for _, p := range read.GetPresses() {
+		options = append(options, p.GetOption())
+	}
+	return options, read
+}
+
+func TestEveryPressIsReadInOrderAndTheMessageStays(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, _, caller := speaking(t, s, clock)
+	started, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if options, _ := optionsRead(t, calls, 0); len(options) != 0 {
+		t.Fatalf("read %v before a press", options)
+	}
+	// 「[Opus 5.6] In one same millisecond, and the same option twice: each is its own press.」
+	for _, option := range []string{"later", "1d", "1d"} {
+		presses(t, s, started.GetStart(), option)
+	}
+	options, read := optionsRead(t, calls, 0)
+	if !slices.Equal(options, []string{"later", "1d", "1d"}) || read.GetStart() != started.GetStart() {
+		t.Fatalf("read %v of %s", options, read.GetStart())
+	}
+	first := read.GetPresses()[0]
+	if first.GetAction().AsMap()["action"].(map[string]any)["name"] != "decided" || !first.GetAt().AsTime().Equal(clock.t) {
+		t.Fatalf("the press reads %v", first)
+	}
+	if options, _ := optionsRead(t, calls, first.GetNumber()); !slices.Equal(options, []string{"1d", "1d"}) {
+		t.Fatalf("after the first, read %v", options)
+	}
+	if len(a.told) != 1 || k[a2a2hID(caller, "Rose")].Ended {
+		t.Fatalf("a press ended it, or told Apple something: %d", len(a.told))
+	}
+}
+
+func TestAPressNobodyReadYetIsReadAfterAnotherStartAndAfterTheEnd(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, _ := serviceAt(clock)
+	calls, _, _ := speaking(t, s, clock)
+	first, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	presses(t, s, first.GetStart(), "send now")
+	second, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one and two"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said := s.pressed(context.Background(), pressing(first.GetStart(), "", "cancel")); said.Status != http.StatusNotFound {
+		t.Fatalf("a press on the start before was answered %+v", said)
+	}
+	presses(t, s, second.GetStart(), "cancel")
+	options, read := optionsRead(t, calls, 0)
+	if !slices.Equal(options, []string{"send now", "cancel"}) || read.GetStart() != second.GetStart() {
+		t.Fatalf("read %v of %s", options, read.GetStart())
+	}
+	if _, err := calls.End(context.Background(), &rnsv1.A2A2HServiceEndRequest{Activity: "Rose"}); err != nil {
+		t.Fatal(err)
+	}
+	if said := s.pressed(context.Background(), pressing(second.GetStart(), "", "send now")); said.Status != http.StatusNotFound {
+		t.Fatalf("a press after the end was answered %+v", said)
+	}
+	if options, _ := optionsRead(t, calls, read.GetPresses()[0].GetNumber()); !slices.Equal(options, []string{"cancel"}) {
+		t.Fatalf("after the end, read %v", options)
+	}
+	_, err = calls.Answer(context.Background(), &rnsv1.A2A2HServiceAnswerRequest{Activity: "Rose", After: read.GetPresses()[1].GetNumber()})
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_ENDED)
+
+	clock.t = clock.t.Add(messageKept + time.Second)
+	if _, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "a day later")); err != nil {
+		t.Fatal(err)
+	}
+	if options, _ := optionsRead(t, calls, 0); len(options) != 0 {
+		t.Fatalf("a day later, read %v", options)
+	}
+}
+
+func TestThePhoneIsToldNoTimeAMessageCloses(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, _ := serviceAt(clock)
+	calls, _, _ := speaking(t, s, clock)
+	started, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.phones = "master"
+	holds := context.WithValue(context.Background(), phoneKey{}, "Bearer "+PhoneSecret("master", "phone"))
+	said, err := phoneCalls{s}.Press(holds, &rnsv1.PressRequest{Phone: "phone", Start: started.GetStart(), Option: "send now"})
+	if err != nil || said.GetCloses() != nil {
+		t.Fatalf("the phone was answered %v: %v", said, err)
+	}
+	if options, _ := optionsRead(t, calls, 0); !slices.Equal(options, []string{"send now"}) {
+		t.Fatalf("read %v", options)
+	}
+}
+
+func TestAPressWithNoOptionAndAnAnswerOfWhatNeverStartedAreRefused(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, _ := serviceAt(clock)
+	calls, _, _ := speaking(t, s, clock)
+	_, err := calls.Answer(context.Background(), &rnsv1.A2A2HServiceAnswerRequest{Activity: "Rose"})
+	refusedWith(t, err, connect.CodeNotFound, rnsv1.Reason_REASON_NEVER_STARTED)
+	started, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said := s.pressed(context.Background(), pressing(started.GetStart(), "", "")); said.Status != http.StatusBadRequest {
+		t.Fatalf("a press of nothing was answered %+v", said)
 	}
 }
 

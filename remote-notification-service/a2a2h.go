@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect/v2"
 	rnsv1 "github.com/teranos/ios-common/rns/v1"
 	"github.com/teranos/ios-common/rns/v1/rnsv1connect"
+	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -29,6 +30,13 @@ type a2a2hCalls struct {
 const a2a2hKept = "a2a2h:"
 
 func a2a2hID(caller, name string) string { return a2a2hKept + caller + "/" + name }
+
+// 「[Opus 5.6] What is kept of a message, its presses with it, is kept a day.」
+const messageKept = 24 * time.Hour
+
+func pressesSince(presses []press, number int64) []press {
+	return slices.DeleteFunc(slices.Clone(presses), func(p press) bool { return p.Number <= number })
+}
 
 func isGoing(a *activity, now time.Time) bool {
 	return a != nil && !a.Ended && (a.Sent || a.Started > now.Add(-untold).Unix())
@@ -127,8 +135,16 @@ func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequ
 		}
 		ended += ", and " + a.ID + " is ended to make room"
 	}
+	// 「[Opus 5.6] Read once the one before is over, when no press is taken on it any more.」
+	was, err := s.store.current(ctx, id)
+	if err != nil {
+		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "what was pressed before was not read, and Apple was not told: %v%s", err, ended))
+	}
 	now = s.now()
-	starting := &activity{ID: id, Caller: caller, Phone: phone, Started: now.Unix(), Start: start, State: state, Urgent: []int64{now.Unix()}, Expires: now.Add(24 * time.Hour).Unix()}
+	starting := &activity{ID: id, Caller: caller, Phone: phone, Started: now.Unix(), Start: start, State: state, Urgent: []int64{now.Unix()}, Expires: now.Add(messageKept).Unix()}
+	if was != nil {
+		starting.Presses, starting.Pressed = pressesSince(was.Presses, now.Add(-messageKept).UnixMilli()), was.Pressed
+	}
 	began, err := s.store.begin(ctx, starting, now.Add(-untold).Unix())
 	switch {
 	case err != nil:
@@ -347,6 +363,71 @@ func (c a2a2hCalls) Feed(ctx context.Context, said *rnsv1.A2A2HServiceFeedReques
 		return nil, refuses(no)
 	}
 	return &rnsv1.A2A2HServiceFeedResponse{At: timestamppb.New(took)}, nil
+}
+
+func (s *service) pressOnMessage(ctx context.Context, phone, id, start, option string, action json.RawMessage) *why {
+	switch {
+	case option == "":
+		return because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a press says the option pressed, and this says none")
+	case !json.Valid(action):
+		return because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a press is A2UI's action, and this is no JSON")
+	}
+	for range 3 {
+		a, err := s.store.current(ctx, id)
+		switch {
+		case err != nil:
+			return because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the activity was not read: %v", err)
+		case a == nil || a.Phone != phone || a.Start != start:
+			return because(connect.CodeNotFound, rnsv1.Reason_REASON_NOT_GOING, "%s#%s is not the start going on %s here", id, start, phone)
+		case a.Ended:
+			return because(connect.CodeNotFound, rnsv1.Reason_REASON_ENDED, "%s#%s was ended; the press came after, and is not taken", id, start)
+		}
+		took, err := s.store.addPress(ctx, id, start, press{Number: max(s.now().UnixMilli(), a.Pressed+1), Option: option, Action: action})
+		if err != nil {
+			return because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the press was not kept: %v", err)
+		}
+		if took {
+			return nil
+		}
+	}
+	return because(connect.CodeAborted, rnsv1.Reason_REASON_AGAIN, "%s#%s changed each of the 3 times it was pressed; the press is not taken", id, start)
+}
+
+func (c a2a2hCalls) Answer(ctx context.Context, said *rnsv1.A2A2HServiceAnswerRequest) (*rnsv1.A2A2HServiceAnswerResponse, error) {
+	const surface = rnsv1connect.A2A2HServiceAnswerProcedure
+	s := c.s
+	caller, _ := ctx.Value(callerKey{}).(string)
+	name := said.GetActivity()
+	refuses := func(no *why) error {
+		return refusal(no.code, origin.Make(not(surface, "what was pressed on "+name+" was not read", no.reason, "%s", no.why)))
+	}
+	switch {
+	case caller == "":
+		return nil, refuses(because(connect.CodeUnauthenticated, rnsv1.Reason_REASON_UNKNOWN, "a caller is known by its signature, and this call came with none checked"))
+	case name == "":
+		return nil, refuses(because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "an activity is named for the agent that wants to speak, and this names none"))
+	}
+	id := a2a2hID(caller, name)
+	a, err := s.store.current(ctx, id)
+	switch {
+	case err != nil:
+		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the activity was not read: %v", err))
+	case a == nil:
+		return nil, refuses(because(connect.CodeNotFound, rnsv1.Reason_REASON_NEVER_STARTED, "%s was never started here", name))
+	}
+	presses := pressesSince(a.Presses, said.GetAfter())
+	if a.Ended && len(presses) == 0 {
+		return nil, refuses(because(connect.CodeNotFound, rnsv1.Reason_REASON_ENDED, "%s was ended, and every press on it is read", name))
+	}
+	read := &rnsv1.A2A2HServiceAnswerResponse{Start: id + "#" + a.Start}
+	for _, p := range presses {
+		action := &structpb.Struct{}
+		if err := action.UnmarshalJSON(p.Action); err != nil {
+			return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "press %d did not read as a Struct: %v", p.Number, err))
+		}
+		read.Presses = append(read.Presses, &rnsv1.Pressed{Number: p.Number, Option: p.Option, Action: action, At: timestamppb.New(time.UnixMilli(p.Number))})
+	}
+	return read, nil
 }
 
 func (c a2a2hCalls) End(ctx context.Context, said *rnsv1.A2A2HServiceEndRequest) (*rnsv1.A2A2HServiceEndResponse, error) {

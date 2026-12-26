@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -524,6 +525,15 @@ func (k kept) answer(_ context.Context, id, start, proposal, chose string, actio
 		return false, nil
 	}
 	a.Answered, a.Answer, a.Closes = chose, action, closes
+	return true, nil
+}
+
+func (k kept) addPress(_ context.Context, id, start string, p press) (bool, error) {
+	a, ok := k[id]
+	if !ok || a.Start != start || a.Ended || a.Pressed >= p.Number {
+		return false, nil
+	}
+	a.Presses, a.Pressed = append(slices.Clone(a.Presses), p), p.Number
 	return true, nil
 }
 

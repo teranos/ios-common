@@ -62,6 +62,8 @@ func (s *service) press(ctx context.Context, phone, named, proposal, chose strin
 		return 0, because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a phone says which it is, and this does not")
 	case at < 0 || at == len(named)-1:
 		return 0, because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "%q is no name the service gave a start", named)
+	case strings.HasPrefix(named, a2a2hKept):
+		return 0, s.pressOnMessage(ctx, phone, named[:at], named[at+1:], chose, action)
 	case proposal == "" || chose == "":
 		return 0, because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a press says the proposal it answers and the option pressed, and this lacks one")
 	case !json.Valid(action):

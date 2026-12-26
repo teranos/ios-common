@@ -68,7 +68,7 @@ int run(string[] args)
 
 int usage()
 {
-    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end | activity a2a2h start <B> <a2ui> | activity a2a2h feed <a2ui> [<title>] | activity a2a2h end");
+    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end | activity a2a2h start <B> <a2ui> | activity a2a2h feed <a2ui> [<title>] | activity a2a2h answer [<after>] | activity a2a2h end");
     return 2;
 }
 
@@ -79,9 +79,11 @@ int a2a2h(string name, string[] args)
         return speak(name, args[1], args[2]);
     if ((args.length == 2 || args.length == 3) && args[0] == "feed")
         return says(name, args[1], args.length == 3 ? args[2] : "");
+    if ((args.length == 1 || args.length == 2) && args[0] == "answer")
+        return pressed(name, args.length == 2 ? args[1] : "0");
     if (args.length == 1 && args[0] == "end")
         return unspoken(name);
-    refused("a2a2h", "nothing was done", "activity a2a2h start <B> <a2ui> | activity a2a2h feed <a2ui> [<title>] | activity a2a2h end");
+    refused("a2a2h", "nothing was done", "activity a2a2h start <B> <a2ui> | activity a2a2h feed <a2ui> [<title>] | activity a2a2h answer [<after>] | activity a2a2h end");
     return 2;
 }
 
@@ -146,6 +148,32 @@ int says(string name, string typed, string title)
         return refused("a2a2h feed", "nothing was fed", why);
     A2A2HServiceFeedResponse said;
     if (const failed = call("Feed", saying(name, a2ui, title), said, a2a2hService))
+        return failed;
+    writeln(said.toJSONValue.toString);
+    return 0;
+}
+
+bool answering(string name, string after, out A2A2HServiceAnswerRequest asked, out string why)
+{
+    import std.conv : ConvException, to;
+
+    asked = new A2A2HServiceAnswerRequest;
+    asked.activity = name;
+    try
+        asked.after = after.to!long;
+    catch (ConvException e)
+        return fail(why, after ~ " is no press's number: " ~ e.msg);
+    return true;
+}
+
+int pressed(string name, string after)
+{
+    A2A2HServiceAnswerRequest asked;
+    string why;
+    if (!answering(name, after, asked, why))
+        return refused("a2a2h answer", "no press was read", why);
+    A2A2HServiceAnswerResponse said;
+    if (const failed = call("Answer", asked, said, a2a2hService))
         return failed;
     writeln(said.toJSONValue.toString);
     return 0;
@@ -771,6 +799,9 @@ unittest
     auto fedBytes = fed.toProtobuf.array;
     auto fedBack = fedBytes.fromProtobuf!A2A2HServiceFeedRequest;
     assert(fedBack.activity == "Rose" && fedBack.title == "Rose has more to say" && fedBack.a2ui.length == 2);
+    A2A2HServiceAnswerRequest read;
+    assert(answering("Rose", "1800000000001", read, why) && read.activity == "Rose" && read.after == 1_800_000_000_001, why);
+    assert(!answering("Rose", "last", read, why) && why.canFind("no press's number"), why);
     foreach (wrong; ["one", `"one"`, `[1]`])
     {
         a2ui = null;

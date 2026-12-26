@@ -447,6 +447,20 @@ func (d dynamo) answer(ctx context.Context, id, start, proposal, chose string, a
 		})
 }
 
+func (d dynamo) addPress(ctx context.Context, id, start string, p press) (bool, error) {
+	one, err := attributevalue.Marshal([]press{p})
+	if err != nil {
+		return false, err
+	}
+	return d.update(ctx, id, "SET presses = list_append(if_not_exists(presses, :empty), :one), pressed = :number",
+		"#start = :start AND ended = :no AND (attribute_not_exists(pressed) OR pressed < :number)",
+		map[string]string{"#start": "start"},
+		map[string]types.AttributeValue{
+			":one": one, ":empty": &types.AttributeValueMemberL{Value: []types.AttributeValue{}}, ":number": number(p.Number),
+			":start": &types.AttributeValueMemberS{Value: start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
+		})
+}
+
 func (d dynamo) ending(ctx context.Context, id, start string, at int64) (bool, error) {
 	return d.update(ctx, id, "SET ending = :at",
 		"#start = :start AND ended = :no AND (attribute_not_exists(answered) OR answered = :none)",
