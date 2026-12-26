@@ -40,3 +40,21 @@ func TestASendAtTenIsLookedForInAConsistentRead(t *testing.T) {
 		t.Fatalf("DynamoDB was asked %q", seen.calls)
 	}
 }
+
+// 「[Opus 5.6] In one write, which names no face where none was said: a face registered meanwhile stays.」
+func TestAPhonesTokenSaidAloneLeavesItsFace(t *testing.T) {
+	seen := &dynamoAsked{}
+	d := dynamo{table: "activities", db: dynamodb.New(dynamodb.Options{
+		Region: "eu-central-1", BaseEndpoint: aws.String("https://dynamodb.test"), HTTPClient: seen,
+		Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""),
+	})}
+	if err := d.register(context.Background(), "phone:phone", "token", nil, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.register(context.Background(), "phone:phone", "token", []byte("face"), 100); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen.calls) != 2 || !strings.HasPrefix(seen.calls[0], "DynamoDB_20120810.UpdateItem ") || strings.Contains(seen.calls[0], "face") || !strings.Contains(seen.calls[1], "face = :face") {
+		t.Fatalf("DynamoDB was asked %q", seen.calls)
+	}
+}

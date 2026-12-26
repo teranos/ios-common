@@ -59,15 +59,18 @@ func TestTheIslandReadsWhyAPressWasRefused(t *testing.T) {
 		},
 	} {
 		t.Run(why.String(), func(t *testing.T) {
-			one := approvingAt(t)
+			one, pressed := approvingAt(t), false
 			one.looked = func() {
-				one.looked = nil
+				one.looked, pressed = nil, true
 				if status, said := refused(one); status < 400 || status >= 500 || !strings.Contains(said, why.String()) {
 					t.Errorf("it was answered %d %s", status, said)
 				}
 			}
 			if _, err := one.ask(); err != nil {
 				t.Logf("asked: %v", err)
+			}
+			if !pressed {
+				t.Error("nothing was pressed")
 			}
 		})
 	}

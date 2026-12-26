@@ -64,8 +64,11 @@ const heldAtMost = 16 * time.Second
 // 「[Opus 5.6] The phone takes it off by itself. What it did not take off, the service ends once this is over.」
 const leavesWithin = 5 * time.Second
 
-// 「[Opus 5.6] neverUp is a that ended with the phone never having said it has it: the same asking may go out again.」
-func neverUp(a *activity) bool { return a == nil || (a.Ended && a.Token == "" && a.Answered == "") }
+// 「[Opus 5.6] neverUp is a that ended with the phone never having said it has it: the same asking may go out again. One its」
+// 「[Opus 5.6] caller ended does not: Ending stays on it.」
+func neverUp(a *activity) bool {
+	return a == nil || (a.Ended && a.Token == "" && a.Answered == "" && a.Ending == 0)
+}
 
 func (c approvalCalls) Ask(ctx context.Context, said *rnsv1.ApprovalServiceAskRequest) (*rnsv1.ApprovalServiceAskResponse, error) {
 	const surface = rnsv1connect.ApprovalServiceAskProcedure
@@ -197,7 +200,7 @@ func (s *service) asksOnThePhone(ctx context.Context, asking *activity, word, qu
 	}
 	now = s.now()
 	asking.Started, asking.Urgent, asking.Expires, asking.Asked = now.Unix(), []int64{now.Unix()}, now.Add(messageKept).Unix(), asking.ID
-	began, err := s.store.begin(ctx, asking, now.Add(-untold).Unix())
+	began, err := s.store.asks(ctx, asking)
 	switch {
 	case err != nil:
 		return because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "it was not kept, and Apple was not told: %v%s", err, ended)
@@ -260,12 +263,17 @@ func (c approvalCalls) End(ctx context.Context, said *rnsv1.ApprovalServiceEndRe
 	case !taken:
 		return nil, refuses(because(connect.CodeFailedPrecondition, rnsv1.Reason_REASON_ANSWERED, "%s was answered or ended as this came", name))
 	}
-	took, gone := now, false
+	took, gone, off := now, false, false
 	var no *why
 	if a.Token == "" {
 		no = s.replaced(ctx, id, a)
 	} else {
 		took, gone, no = s.offThePhone(ctx, id, a)
+		off = !took.IsZero()
+	}
+	// 「[Opus 5.6] Apple took the end and only keeping it failed: it is off the phone, and no press on it is taken.」
+	if no != nil && off {
+		return nil, refuses(no)
 	}
 	if no != nil && !gone {
 		if err := s.store.unending(context.WithoutCancel(ctx), id, a.Start); err != nil {
@@ -312,7 +320,7 @@ func (s *service) pressOnApproval(ctx context.Context, said *rnsv1.PressRequest)
 		return 0, because(connect.CodeNotFound, rnsv1.Reason_REASON_ENDED, "%s was ended; the press came after, and is not taken", named)
 	}
 	closes := now.Add(leavesWithin).Unix()
-	took, err := s.store.answer(ctx, id, start, id, answered.String(), json.RawMessage(`{}`), closes)
+	took, err := s.store.answer(ctx, id, start, id, answered.String(), json.RawMessage(`{}`), closes, now.Add(-untold).Unix())
 	switch {
 	case err != nil:
 		return 0, because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the press was not kept: %v", err)

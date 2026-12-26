@@ -98,7 +98,7 @@ func (s *service) press(ctx context.Context, phone, named, proposal, chose strin
 	if k.Ends != 0 && k.Ends < closes {
 		closes = k.Ends
 	}
-	took, err := s.store.answer(ctx, id, start, proposal, chose, action, closes)
+	took, err := s.store.answer(ctx, id, start, proposal, chose, action, closes, now.Add(-untold).Unix())
 	switch {
 	case err != nil:
 		return 0, because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the press was not kept: %v", err)
