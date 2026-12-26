@@ -15,10 +15,18 @@ final class Approval: XCTestCase {
     print("KEPT \(name)")
   }
 
+  // 「[Opus 5.6] In run 51972326206 the app once stood open without what this opened it with, and drew something else:」
+  // 「[Opus 5.6] it is asked what it was opened with, said here, and opened again.」
   private func launched(_ arguments: [String]) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = arguments
-    app.launch()
+    let opened = app.staticTexts[arguments.joined(separator: " ")]
+    for time in 1...3 {
+      app.launch()
+      if opened.waitForExistence(timeout: 5) { break }
+      print("OPENED \(time) time without \(arguments): \(app.staticTexts.allElementsBoundByIndex.map { $0.identifier })")
+    }
+    XCTAssertTrue(opened.exists, "the app was opened without \(arguments)")
     sleep(4)
     return app
   }
@@ -33,6 +41,12 @@ final class Approval: XCTestCase {
     return mark.exists
   }
 
+  // 「[Opus 5.6] The island comes up later than the app says it started it, 10 seconds in run 51972326206.」
+  private func stands(_ words: String, within seconds: TimeInterval) -> Bool {
+    springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+      .waitForExistence(timeout: seconds)
+  }
+
   func testOnTheIsland() throws {
     for (name, word) in [
       ("approval", "Approve"), ("approval-sending", "sending"), ("approval-received", "received"),
@@ -41,7 +55,11 @@ final class Approval: XCTestCase {
       _ = launched(["approval", name])
       XCUIDevice.shared.press(.home)
       sleep(3)
-      if name == "approval" { try keep("small") }
+      if name == "approval" {
+        print("SMALL says its word: \(stands("machine", within: 20))")
+        sleep(2)
+        try keep("small")
+      }
       XCTAssertTrue(opened(word), "\(name) did not open")
       try keep(name)
     }
@@ -63,9 +81,10 @@ final class Approval: XCTestCase {
     XCTAssertTrue(opened("Approve"), "the approval did not open")
     springboard.buttons["Deny"].tap()
     XCTAssertTrue(springboard.buttons["denied"].waitForExistence(timeout: 2), "red did not take the green")
-    try keep("pressed-denied")
+    for time in 1...3 { try keep("pressed-denied-\(time)") }
     let says = springboard.staticTexts["This app does not know RNS."]
     XCTAssertTrue(says.waitForExistence(timeout: 5), "the island did not say why")
+    sleep(2)
     try keep("pressed-refused")
     XCTAssertTrue(springboard.buttons["Approve"].exists, "it cannot be pressed again")
   }
@@ -81,7 +100,9 @@ final class Approval: XCTestCase {
     }
     sleep(6)
     XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
-    sleep(4)
+    let asked = stands("Is T yours?", within: 20)
+    sleep(2)
     try keep("locked")
+    XCTAssertTrue(asked, "the lock screen does not say the question: \(springboard.debugDescription)")
   }
 }

@@ -18,6 +18,10 @@ for one in OnTheIsland OverTheApp APressIsAnswered Locked; do
     { wrong=1; grep -F "error:" "seen/$one.txt"; }
   xcrun simctl spawn "$UDID" log show --last 4m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > "seen/$one.log"
   grep -F "DRAW" "seen/$one.log"
+  grep -F "OPENED" "seen/$one.txt"
+  # 「[Opus 5.6] Who opened the app, and with what, as the Simulator says it.」
+  xcrun simctl spawn "$UDID" log show --last 4m --style compact \
+    --predicate 'process == "runningboardd" AND eventMessage CONTAINS "nl.sbvh.islanddraw" AND eventMessage CONTAINS "aunch"' > "seen/$one-opened.log"
 done
 cp /tmp/island-approval/*.png seen/
 for name in approval approval-sending approval-received approval-denied approval-silent; do
