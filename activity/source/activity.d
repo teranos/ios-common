@@ -28,6 +28,7 @@ enum phoneDefault = "operator";
 /// 「[Fable 5.2] The contract's ActivityService, as Connect paths it: its calls are named after it.」
 enum activityService = "/rns.v1.ActivityService/";
 enum a2a2hService = "/rns.v1.A2A2HService/";
+enum approvalService = "/rns.v1.ApprovalService/";
 
 /// 「[Opus 5.5] The caller cant go longer than 25 minutes.」
 enum lastsSeconds = 25 * 60;
@@ -61,6 +62,8 @@ int run(string[] args)
         return args.length != 2 ? refused("end", "nothing was ended", "activity end takes nothing more") : end(name, startAt(environment.get("HOME", ""), session));
     case "a2a2h":
         return a2a2h(name, args[2 .. $]);
+    case "approval":
+        return approval(name, args[2 .. $], sessionAt(environment.get("HOME", ""), session));
     default:
         return usage();
     }
@@ -68,8 +71,94 @@ int run(string[] args)
 
 int usage()
 {
-    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end | activity a2a2h start <B> <a2ui> | activity a2a2h feed <a2ui> [<title>] | activity a2a2h answer [<after>] | activity a2a2h end");
+    refused("usage", "nothing was done", "activity start <word> | activity feed <what it displays> | activity ask <yes or no question> | activity end | activity a2a2h start <B> <a2ui> | activity a2a2h feed <a2ui> [<title>] | activity a2a2h answer [<after>] | activity a2a2h end | activity approval ask <word> <question> | activity approval end");
     return 2;
+}
+
+// "so an approval is its own thing, and should be an rns thing, and should require face id"
+int approval(string name, string[] args, string at)
+{
+    if (args.length == 3 && args[0] == "ask")
+        return approves(name, args[1], args[2], at);
+    if (args.length == 1 && args[0] == "end")
+        return unasked(at);
+    refused("approval", "nothing was done", "activity approval ask <word> <question> | activity approval end");
+    return 2;
+}
+
+/// 「[Opus 5.6] What a denied approval exits with: what a yes was asked for is not done after `&&`.」
+enum denied = 3;
+
+/// 「[Opus 5.6] How long before an ask that never reached the service is made again.」
+enum againAfter = 10.seconds;
+
+ApprovalServiceAskRequest wanting(string approval, string word, string question, string phone, long due)
+{
+    import std.datetime.systime : SysTime;
+
+    auto asked = new ApprovalServiceAskRequest;
+    asked.approval = approval;
+    asked.phone = phone;
+    asked.word = word;
+    asked.question = question;
+    asked.ends = Timestamp(SysTime.fromUnixTime(due));
+    return asked;
+}
+
+int approves(string name, string word, string question, string at)
+{
+    import core.thread : Thread;
+    import std.datetime.systime : Clock;
+    import std.datetime.timezone : UTC;
+    import std.file : FileException, write;
+    import std.path : buildPath;
+
+    const now = Clock.currTime(UTC());
+    const approval = name ~ "-" ~ now.toISOExtString;
+    auto asked = wanting(approval, word, question, environment.get("ACTIVITY_PHONE", phoneDefault), now.toUnixTime + lastsSeconds);
+    // 「[Opus 5.6] Kept before it is asked, so an end finds it while the ask is held.」
+    const kept = buildPath(at, "approval");
+    try
+        write(kept, approval);
+    catch (FileException e)
+        return refused("approval ask", "nothing was asked", kept ~ " was not written: " ~ e.msg);
+    while (true)
+    {
+        ApprovalServiceAskResponse said;
+        bool unheard;
+        if (const failed = call("Ask", asked, said, approvalService, &unheard))
+        {
+            // 「[Opus 5.6] The question may stand on the phone: it is asked on, and the service says when its time is over.」
+            if (!unheard || Clock.currTime.toUnixTime >= now.toUnixTime + lastsSeconds)
+                return failed;
+            Thread.sleep(againAfter);
+            continue;
+        }
+        if (said.answer == Approval.APPROVAL_UNSPECIFIED)
+            continue;
+        const yes = said.answer == Approval.APPROVAL_APPROVED;
+        writeln(yes ? "approved" : "denied");
+        return yes ? 0 : denied;
+    }
+}
+
+int unasked(string at)
+{
+    import std.path : buildPath;
+
+    const kept = buildPath(at, "approval");
+    string approval, why;
+    if (!keptStart(kept, approval, why))
+        return refused("approval end", "nothing was ended", why);
+    if (approval.length == 0)
+        return refused("approval end", "nothing was ended", "no approval is kept at " ~ kept ~ ": activity approval ask keeps one");
+    auto asked = new ApprovalServiceEndRequest;
+    asked.approval = approval;
+    ApprovalServiceEndResponse said;
+    if (const failed = call("End", asked, said, approvalService))
+        return failed;
+    writeln(said.toJSONValue.toString);
+    return 0;
 }
 
 // "Agent to agent messages get their own contract in remote notification service."
@@ -514,7 +603,8 @@ int end(string name, string at)
 
 /// 「[Fable 5.2] One call of the contract, signed for the service alone and said in protobuf. 0 where the」
 /// 「[Fable 5.2] service did what was asked, with its answer in said; otherwise 1, the Error printed whole.」
-int call(Asked, Said)(string named, Asked asked, out Said said, string contract = activityService)
+/// 「[Opus 5.6] unheard is that the service was not reached, or broke, and said neither yes nor no to it.」
+int call(Asked, Said)(string named, Asked asked, out Said said, string contract = activityService, bool* unheard = null)
 {
     import std.algorithm.searching : endsWith, startsWith;
     import std.array : array;
@@ -535,21 +625,31 @@ int call(Asked, Said)(string named, Asked asked, out Said said, string contract 
         return why.made ? passed(why, "activity key") : failed("key", "the service was not asked", "the key was not read, and there was no memory to say why");
 
     int status;
-    ubyte[] answered;
-    if (const failed = post(service ~ contract ~ named, key, asked.toProtobuf.array, named, status, answered, why))
-        return failed;
+    ubyte[] whole;
+    if (const failed = post(service ~ contract ~ named, key, asked.toProtobuf.array, named, status, whole, why))
+    {
+        if (unheard !is null)
+            *unheard = failed == unreached;
+        return 1;
+    }
     if (status != 200)
     {
-        auto no = refusedBy(named, status, cast(const(char)[]) answered);
+        auto no = refusedBy(named, status, cast(const(char)[]) whole);
+        const its = no.source == "remote-notification-service";
+        if (unheard !is null)
+            *unheard = !its;
         // 「[Opus 5.5] The service's own Error is in the service's CloudWatch already; any other answer is activity's finding.」
-        return shown(no, no.source != "remote-notification-service");
+        return shown(no, !its);
     }
     try
-        said = answered.fromProtobuf!Said;
+        said = whole.fromProtobuf!Said;
     catch (ProtobufException e)
-        return failed(named, "what the service answered was not read", "the service answered 200 with " ~ answered.length.to!string ~ " bytes that are no " ~ Said.stringof ~ ": " ~ e.msg);
+        return failed(named, "what the service answered was not read", "the service answered 200 with " ~ whole.length.to!string ~ " bytes that are no " ~ Said.stringof ~ ": " ~ e.msg);
     return 0;
 }
+
+/// 「[Opus 5.6] What post answers where the request went out and no answer came, or it never went out.」
+enum unreached = 2;
 
 /// 「[Fable 5.2] One POST of a Connect unary call (https://connectrpc.com/docs/protocol#unary-request), with the」
 /// 「[Fable 5.2] status and the bytes it was answered with.」
@@ -579,7 +679,10 @@ int post(string url, ref const Key key, const(ubyte)[] said, string named, out i
     try
         http.perform();
     catch (CurlException e)
-        return failed(named, "the service was not asked", "the service was not reached: " ~ e.msg);
+    {
+        failed(named, "the service was not asked", "the service was not reached: " ~ e.msg);
+        return unreached;
+    }
     status = http.statusLine.code;
     answered = got;
     return 0;
@@ -807,4 +910,17 @@ unittest
         a2ui = null;
         assert(!messages(wrong, a2ui, why) && why.canFind("a2ui"), wrong);
     }
+}
+
+unittest
+{
+    import std.array : array;
+
+    auto asked = wanting("Perf-1", "garden", "Water the garden?", "phone", 3000);
+    auto bytes = asked.toProtobuf.array;
+    auto back = bytes.fromProtobuf!ApprovalServiceAskRequest;
+    assert(back.approval == "Perf-1" && back.phone == "phone" && back.word == "garden");
+    assert(back.question == "Water the garden?" && back.ends.toUnixTime == 3000);
+    auto said = new ApprovalServiceAskResponse;
+    assert(said.answer == Approval.APPROVAL_UNSPECIFIED, "nothing pressed yet is no yes and no no");
 }
