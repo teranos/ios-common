@@ -52,6 +52,9 @@ struct WaitsAttributes: ActivityAttributes {
     // "slots 2+3 combined, icm the slot 4a slot 4d setup."
     // 「[Opus 5.5] What the slots of a Choice hold, by slot number (Choice.swift). None, and the island is no Choice.」
     var slots: JSON?
+    // 「[Opus 5.6] Which options were pressed to open the ones that stand, the island's own and never the node's: it is」
+    // 「[Opus 5.6] gone with the next thing the node says.」
+    var opened: [Int]?
   }
 
   // What it is on the node: collected/ and an agent's DID after it.

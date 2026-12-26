@@ -49,7 +49,7 @@ Presentation is governed by: [AXIOMAS](../island/AXIOMAS.md)
 | 2 | Start, End | `activity a2a2h start <B> <a2ui>`: the phone alerts, and shows that this session wants to speak to B, and the a2ui. Run again, it comes up again. `activity a2a2h end`: off the phone at once. | #62, merged |
 | 3 | Feed | `activity a2a2h feed <a2ui> [<title>]`: what it shows changes at once. With a title it alerts. | #65, merged |
 | 4 | Press, Answer | Any option shown can be pressed, and the activity stays. `activity a2a2h answer` prints every press. | |
-| 5 | The island | "the cller decides what does go into those 4 buttons" As the pictures soft-locked below. An option without a sign is drawn with its text. An option that holds options opens them. | |
+| 5 | The island | "the cller decides what does go into those 4 buttons" As the pictures soft-locked below. An option without a sign is drawn with its text. An option that holds options opens them. "a press should not take it off my phone" | |
 | 6 | A silent phone | Start answers once the phone has said it has the message. Where it does not say so in 10 seconds: REASON_PHONE_SILENT. | #67, merged |
 
 "i soft-lock this one"

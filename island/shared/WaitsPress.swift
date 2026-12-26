@@ -63,7 +63,7 @@ struct PressWaits: LiveActivityIntent {
       await shows(Island.failed("a press found no surface", refused.why, region: "press"), on: stands, over: shown)
       return .result()
     }
-    guard let lead = surface.shown.lead, lead.options.indices.contains(option),
+    guard let lead = surface.shown.lead?.opened(shown.opened ?? []), lead.options.indices.contains(option),
       asksOf(surface, lead, option) == asks
     else {
       // What stands changed under the finger: nothing is asked, and it says so.
@@ -76,6 +76,14 @@ struct PressWaits: LiveActivityIntent {
       return .result()
     }
     let pressed = lead.options[option]
+    if !pressed.options.isEmpty {
+      await waitsIsHeard("opened \(pressed.label) of=\(stands.attributes.waits)")
+      var open = shown
+      open.opened = (shown.opened ?? []) + [option]
+      open.failure = nil
+      await stands.update(ActivityContent(state: open, staleDate: stands.content.staleDate))
+      return .result()
+    }
     guard let action = surface.action(lead, pressed, at: Date()) else {
       let nothing = Island.failed(
         "a press has nothing to send", "\(lead.id) of \(surface.id) names no action event", region: "press")
@@ -119,7 +127,7 @@ struct PressWaits: LiveActivityIntent {
       var done = asking
       done.told = pressed.says
       let says = ActivityContent(state: done, staleDate: stands.content.staleDate)
-      switch pressed.leaves {
+      switch pressed.leaves(startedByService: stands.attributes.activity != nil) {
       case .stands: await stands.update(says)
       case .atOnce: await stands.end(says, dismissalPolicy: .immediate)
       }
@@ -174,7 +182,7 @@ let actionPath = "/api/phones/action"
 /// 「[Opus 5.5] what it is titled and the option. Drawn with anything else, it asks something else.」
 func asksOf(_ surface: Surface, _ lead: Waiting, _ option: Int) -> String {
   let label = lead.options.indices.contains(option) ? lead.options[option].label : ""
-  return [surface.id, lead.id, lead.title, label].joined(separator: "\u{1f}")
+  return ([surface.id, lead.id, lead.title] + lead.under + [label]).joined(separator: "\u{1f}")
 }
 
 // What is being asked of the node now, by the activity it was pressed on.
