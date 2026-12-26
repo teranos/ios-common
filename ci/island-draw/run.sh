@@ -148,6 +148,12 @@ cat seen/alert-open-steps.txt
 stopRecording
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
 cat seen/alert-open.txt
+# 「[Opus 5.6] What iOS did with the app behind Settings: the 25 seconds took 32, 38 and 49 in runs 51955363185,」
+# 「[Opus 5.6] 51970681841 and 51950259682, and in 51978859042 the alert was never told, with no line saying why.」
+xcrun simctl spawn "$UDID" log show --info --last 3m --style compact \
+  --predicate 'process == "runningboardd" AND eventMessage CONTAINS "app<nl.sbvh.islanddraw.app"' > seen/alert-open-held.txt
+wc -l seen/alert-open-held.txt
+grep -i -F -e "suspend" -e "resum" -e "terminat" -e "expir" -e "invalidat" seen/alert-open-held.txt | cut -c1-300 | tail -60 || true
 
 record seen/alert-locked.mp4
 uninstalled
