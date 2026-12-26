@@ -35,6 +35,7 @@ private let alertsAfter: UInt64 = 25
 @MainActor
 private final class Awake {
   var id: UIBackgroundTaskIdentifier = .invalid
+  var waiting: Task<Void, any Error>?
   func end() {
     guard id != .invalid else { return }
     UIApplication.shared.endBackgroundTask(id)
@@ -46,6 +47,21 @@ private final class Awake {
 // 「[Opus 5.5] one run's lines never pass for the other's.」
 @MainActor
 private func alertAsTheNodeSaysIt(run: String) async {
+  // 「[Opus 5.5] In the background the app is suspended, and its wait with it (Island drawn, run 48618052417:」
+  // 「[Opus 5.5] 25 seconds took 54, and the move never came): it asks for the time to say it. On a phone」
+  // 「[Opus 5.5] the node's push moves it, and the app is not asked.」
+  // 「[Opus 5.5] UIKit ends an app whose background time ran out without ending it (CodeRabbit on #24): when」
+  // 「[Opus 5.5] it runs out, the wait is cancelled and the time ended there, and ended once.」
+  // 「[Opus 5.6] Asked for before anything else, while the app is in front: in run 51886753599 it was asked for two」
+  // 「[Opus 5.6] seconds before the app was behind, and the app said nothing more. Not given, it says so.」
+  let awake = Awake()
+  awake.id = UIApplication.shared.beginBackgroundTask(withName: "the node's alerting move") {
+    said.log("DRAW alert run=\(run, privacy: .public) not alerted: the background time ran out")
+    awake.waiting?.cancel()
+    awake.end()
+  }
+  defer { awake.end() }
+  if awake.id == .invalid { said.log("DRAW alert run=\(run, privacy: .public) was given no background time") }
   for standing in Activity<WaitsAttributes>.activities {
     await standing.end(nil, dismissalPolicy: .immediate)
   }
@@ -70,22 +86,14 @@ private func alertAsTheNodeSaysIt(run: String) async {
     return
   }
   said.log("DRAW alert run=\(run, privacy: .public) started id=\(started.id, privacy: .public) shows=\(told.aps.contentState.shows?.count ?? 0, privacy: .public)")
-  // 「[Opus 5.5] In the background the app is suspended, and its wait with it (Island drawn, run 48618052417:」
-  // 「[Opus 5.5] 25 seconds took 54, and the move never came): it asks for the time to say it. On a phone」
-  // 「[Opus 5.5] the node's push moves it, and the app is not asked.」
-  // 「[Opus 5.5] UIKit ends an app whose background time ran out without ending it (CodeRabbit on #24): when」
-  // 「[Opus 5.5] it runs out, the wait is cancelled and the time ended there, and ended once.」
-  let awake = Awake()
   let waiting = Task { try await Task.sleep(nanoseconds: alertsAfter * 1_000_000_000) }
-  awake.id = UIApplication.shared.beginBackgroundTask(withName: "the node's alerting move") {
-    said.log("DRAW alert run=\(run, privacy: .public) not alerted: the background time ran out")
-    waiting.cancel()
-    awake.end()
-  }
-  defer { awake.end() }
+  awake.waiting = waiting
   do {
     try await waiting.value
-    guard awake.id != .invalid else { return }
+    guard awake.id != .invalid else {
+      said.log("DRAW alert run=\(run, privacy: .public) not told: no background time is held")
+      return
+    }
   } catch {
     said.log("DRAW alert run=\(run, privacy: .public) not waited: \(String(describing: error), privacy: .public)")
     return

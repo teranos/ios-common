@@ -116,7 +116,14 @@ record seen/alert-open.mp4
 echo "recording $(date -u +%H:%M:%S.%N)" > seen/alert-open-steps.txt
 xcrun simctl launch --terminate-running-process "$UDID" nl.sbvh.islanddraw.app alert open
 echo "launched $(date -u +%H:%M:%S.%N)" >> seen/alert-open-steps.txt
-sleep 5
+# 「[Opus 5.6] Settings goes in front once the app said its island started, not after a fixed wait: in run 51886753599」
+# 「[Opus 5.6] it started 7 seconds after the launch, and never told the alert.」
+for i in $(seq 1 30); do
+  xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
+  grep -q -F "DRAW alert run=open started" seen/alert-open.txt && break
+  sleep 1
+done
+sleep 3
 xcrun simctl launch "$UDID" com.apple.Preferences
 echo "preferences $(date -u +%H:%M:%S.%N)" >> seen/alert-open-steps.txt
 # 「[Opus 5.5] With Settings in front, the update returned only when the background time ran out:」
@@ -126,7 +133,7 @@ echo "preferences $(date -u +%H:%M:%S.%N)" >> seen/alert-open-steps.txt
 sleep 70
 cat seen/alert-open-steps.txt
 stopRecording
-xcrun simctl spawn "$UDID" log show --last 2m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
+xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/alert-open.txt
 cat seen/alert-open.txt
 
 record seen/alert-locked.mp4
@@ -146,11 +153,13 @@ xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsy
 cat seen/alert-locked-log.txt
 
 # 「[Opus 5.5] Each run by its own name: the open run's lines never pass for the locked run's.」
-grep -q -F "DRAW alert run=open told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-open.txt
+# 「[Opus 5.6] An alert that was not told fails the draw at its end, so the pictures are still made and compared.」
+differs=0
+grep -q -F "DRAW alert run=open told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-open.txt || differs=1
 # 「[Opus 5.5] Whether the open run's update returns is what seen/alert-open.mp4 shows; it is not asked here.」
 grep "DRAW alerted run=open\|DRAW alert run=open not alerted" seen/alert-open.txt || true
-grep -q -F "DRAW alert run=locked told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-locked-log.txt
-grep -q -F "DRAW alerted run=locked" seen/alert-locked-log.txt
+grep -q -F "DRAW alert run=locked told event=update title=the batch was not sent body=anthropic answered 529: overloaded" seen/alert-locked-log.txt || differs=1
+grep -q -F "DRAW alerted run=locked" seen/alert-locked-log.txt || differs=1
 
 
 # "How am I supposed to believe your proposal is what im getting?"
@@ -239,7 +248,6 @@ ls seen
 # 「[Fable 5.2] Each picture drawn is the one agreed to on 13 December 2026 (agreed/, of run 49140288541), pixel for」
 # 「[Fable 5.2] pixel (same.swift): the part of the screen inside the expanded island, and inside the lock screen's」
 # 「[Fable 5.2] card. Every one is compared before the draw fails, so one run says all that differ.」
-differs=0
 # 「[Opus 5.6] One that differs is printed, 1206 by 700 from the row given, so the log says what was drawn.」
 printed() {
   sips -c 700 1206 --cropOffset "$2" 0 "$1" --out /tmp/differs.png > /dev/null
@@ -278,4 +286,5 @@ same agreed/lock-choice.png seen/lock-choice.png 90 2052 16
 # 「[Opus 5.5] And Text (https://claude.ai/artifact/99JgqcjhWHfVd7CfVnH8t2):」
 # 「[Opus 5.5] expanded of run 50342619399.」
 same agreed/lock-text.png seen/lock-text.png 90 2052 16
+# 「[Opus 5.6] differs is 1 for a picture that differs and for an alert not told, each said above.」
 test "$differs" -eq 0
