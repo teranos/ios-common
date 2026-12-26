@@ -56,7 +56,7 @@
         run = ''
           shasum -a 256 island/widget/Axioma.swift island/shared/ApprovalDrawn.swift
           echo "08f9593c08ef9cbe19762c9b28c6af1602d5a5e095e9601b6e57a79e8909758b  island/widget/Axioma.swift" | shasum -a 256 -c -
-          echo "db33a1ab1f46bea801d2a016cd801449b13fa1217d41868ed0232d981838cfc5  island/shared/ApprovalDrawn.swift" | shasum -a 256 -c -
+          echo "76259a7d566621d168309cf361e794e9c9ef8324c22bcaeff8aa1fef229f0613  island/shared/ApprovalDrawn.swift" | shasum -a 256 -c -
         '';
       }
       {

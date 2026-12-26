@@ -318,6 +318,10 @@ struct DrawApp: App {
   }
 
   var body: some Scene {
-    WindowGroup { Text("the island is drawn") }
+    // 「[Opus 5.6] What it was opened with, for the test that opened it (Lock/Approval.swift, launched).」
+    WindowGroup {
+      Text("the island is drawn")
+        .accessibilityIdentifier(ProcessInfo.processInfo.arguments.dropFirst().joined(separator: " "))
+    }
   }
 }

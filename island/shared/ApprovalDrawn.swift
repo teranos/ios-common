@@ -177,10 +177,9 @@ struct ApprovalBelow: View {
 
   var body: some View {
     ZStack(alignment: .topLeading) {
-      Tape(stands: approval.stands, wide: wide, x: 0, y: approvalBeside, width: wide, height: approvalUnder)
       Rectangle().fill(Law.rule).frame(width: wide - 38, height: 0.5).offset(x: 19, y: -0.25)
       Question(words: says ?? approval.question).frame(width: wide - 68, height: 60, alignment: .leading)
-        .offset(x: 34, y: 1 / 3)
+        .offset(x: 34, y: 1)
       ApprovalPresses(stands: approval.stands, activity: activity)
         .frame(width: green ? wide - 26 : wide - 38, height: green ? 30 : 24)
         .clipShape(
@@ -188,6 +187,9 @@ struct ApprovalBelow: View {
             bottomLeadingRadius: green ? 31 : 25, bottomTrailingRadius: green ? 31 : 25, style: .circular))
         .offset(x: green ? 13 : 19, y: 60)
         .animation(Law.slide, value: approval.stands)
+      // 「[Opus 5.6] Over the presses: iOS does not clip the one that slides away.」
+      Tape(stands: approval.stands, wide: wide, x: 0, y: approvalBeside, width: wide, height: approvalUnder)
+        .allowsHitTesting(false)
     }
   }
 }
