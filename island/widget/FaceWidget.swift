@@ -152,8 +152,13 @@ private struct Says: View {
   var body: some View { said(says, says == faceAsks ? 14 : 11).lineLimit(4).minimumScaleFactor(0.6) }
 }
 
+// 「[Opus 5.6] iOS gives the regions beside the camera only what is beside it (124.3 of 374), and says the island's own」
+// 「[Opus 5.6] width under it alone: the screen's, less 28. It sets all of it a pixel to the right of the island's middle.」
+private let wide = UIScreen.main.bounds.width - 28
+private let pixel: CGFloat = 1 / 3
+
 private func noted(_ region: String, _ size: CGSize) -> CGFloat {
-  seen.log("DRAWN \(region, privacy: .public) is \(size.width, privacy: .public) by \(size.height, privacy: .public)")
+  seen.log("DRAWN \(region, privacy: .public) is \(size.width, privacy: .public) by \(size.height, privacy: .public), the island \(wide, privacy: .public)")
   return size.width
 }
 
@@ -167,31 +172,35 @@ struct FaceLiveActivity: Widget {
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
           GeometryReader { at in
-            let half = noted("leading", at.size)
+            let _ = noted("leading", at.size)
+            let half = wide / 2
             ZStack(alignment: .topLeading) {
               Part(edge: Edge(wide: half * 2, rim: context.state.rim == true), x: 0, y: 0, width: half, height: beside)
               Check().stroke(yellow, style: StrokeStyle(lineWidth: 3.5, lineCap: .square)).frame(width: 13, height: 11)
-                .offset(x: 36, y: 29.5)
+                .offset(x: 36, y: 29.5 - pixel / 2)
               said("machine", 12).fixedSize().alignmentGuide(.leading) { _ in -57 }
                 .alignmentGuide(.top) { $0[.firstTextBaseline] - 39.5 }
             }
+            .offset(x: -pixel)
           }
           .frame(height: 49)
         }
         DynamicIslandExpandedRegion(.trailing) {
           GeometryReader { at in
-            let half = noted("trailing", at.size)
+            let given = noted("trailing", at.size)
+            let half = wide / 2
             Part(edge: Edge(wide: half * 2, rim: context.state.rim == true), x: half, y: 0, width: half, height: beside)
+              .offset(x: given - half - pixel)
           }
           .frame(height: 49)
         }
         DynamicIslandExpandedRegion(.bottom) {
           GeometryReader { at in
-            let wide = noted("bottom", at.size)
+            let _ = noted("bottom", at.size)
             ZStack(alignment: .topLeading) {
               Part(edge: Edge(wide: wide, rim: context.state.rim == true), x: 0, y: beside, width: wide, height: high - beside)
               grey.opacity(0.6).frame(width: wide - 38, height: 0.5).offset(x: 19, y: -0.25)
-              Says(says: context.state.says).lineSpacing(1.3)
+              Says(says: context.state.says).lineSpacing(1.3 - pixel)
                 .frame(width: wide - 68, alignment: .leading)
                 .alignmentGuide(.leading) { _ in -34 }
                 .alignmentGuide(.top) { $0[.firstTextBaseline] - 27 }
@@ -199,6 +208,7 @@ struct FaceLiveActivity: Widget {
                 .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 25, bottomTrailingRadius: 25, style: .circular))
                 .offset(x: 19, y: 60)
             }
+            .offset(x: -pixel)
           }
           .frame(height: high - beside)
         }
