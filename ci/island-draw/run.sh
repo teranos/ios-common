@@ -294,7 +294,9 @@ same() {
 locked() {
   swift same.swift "agreed/$1-2.png" "$2" 90 2052 16 || same "agreed/$1.png" "$2" 90 2052 16
 }
-for name in sentry four-1 four-2 four-3 four-4 choice text message; do
+# "i think that one actually worked good enough to lock in."
+# 「[Opus 5.6] agreed/expanded-speaks-*.png are run 51944478222's.」
+for name in sentry four-1 four-2 four-3 four-4 choice text message speaks-two speaks-holds speaks-opened; do
   same "agreed/expanded-$name.png" "seen/expanded-$name.png" 95 93
 done
 # "For example, this breaks axiom"

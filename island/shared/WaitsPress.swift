@@ -80,6 +80,7 @@ struct PressWaits: LiveActivityIntent {
       var open = shown
       open.opened = (shown.opened ?? []) + [option]
       open.failure = nil
+      open.told = nil
       // "but when i pressed once on delay, the thing went smaller, so i had to bring the island back in order to also press 2h"
       // 「[Opus 5.6] Another alert starts those seconds again. It would close an island the person opened, so that one gets none.」
       let now = Date()
@@ -111,8 +112,6 @@ struct PressWaits: LiveActivityIntent {
         because: "the press being asked is what stands drawn")
       return .result()
     }
-    // 「[Opus 5.6] Said while the press is answered: awaited first, the island shows nothing until the node answers, 10 seconds at most.」
-    let told = Task { await waitsIsHeard("pressed \(pressed.label) of=\(stands.attributes.waits)") }
 
     // Pressed: nothing more is pressed while the node is asked.
     var asking = shown
@@ -120,8 +119,12 @@ struct PressWaits: LiveActivityIntent {
     asking.told = pressed.label + "…"
     // 「[Opus 5.5] What the island says over the node keeps the node's stale-date: nil here erased it.」
     await stands.update(ActivityContent(state: asking, staleDate: stands.content.staleDate))
+    // 「[Opus 5.6] Said while the press is answered: awaited first, the island shows nothing until the node answers, 10 seconds at most.」
+    let told = Task { await waitsIsHeard("pressed \(pressed.label) of=\(stands.attributes.waits)") }
+    // 「[Opus 5.6] What stands is known to be this press's: anything else that stands later was said meanwhile.」
+    let isThisPress = stands.content.state == asking
 
-    let ended: String
+    var ended: String
     do {
       // "WY CANT THE SERVICE, THE LAMBDA OWN THIS"
       // 「[Opus 5.5] What the service started is answered to the service, by the name it gave it; the rest to the node.」
@@ -137,11 +140,12 @@ struct PressWaits: LiveActivityIntent {
       var done = asking
       done.told = pressed.says
       let says = ActivityContent(state: done, staleDate: stands.content.staleDate)
+      ended = "press-done \(pressed.label) of=\(stands.attributes.waits)"
       switch pressed.leaves(startedByService: stands.attributes.activity != nil) {
+      case .stands where isThisPress && stands.content.state != asking: ended += " under what was said meanwhile"
       case .stands: await stands.update(says)
       case .atOnce: await stands.end(says, dismissalPolicy: .immediate)
       }
-      ended = "press-done \(pressed.label) of=\(stands.attributes.waits)"
     } catch {
       // Not done: it says so. What the node said meanwhile stands; where it
       // 「[Fable 5.2, Opus 5.5] said nothing, the options are there to press again.」
