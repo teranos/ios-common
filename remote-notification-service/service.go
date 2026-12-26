@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -82,6 +84,8 @@ type activity struct {
 	// 「[Opus 5.6] Pressed is the number of the last of Presses.」
 	Presses []press `dynamodbav:"presses,omitempty"`
 	Pressed int64   `dynamodbav:"pressed"`
+	// 「[Opus 5.6] Face is a phone's own: RegisterPhoneRequest.face, as rns.proto says it.」
+	Face []byte `dynamodbav:"face,omitempty"`
 }
 
 // 「[Opus 5.6] Number is when it was pressed, in unix milliseconds, and always above the one before: a caller that」
@@ -476,6 +480,7 @@ type heard struct {
 	Token    string `json:"token"`
 	// 「[Opus 5.5] A press, as A2UI's action: said instead of a token.」
 	Action json.RawMessage `json:"action"`
+	Face   []byte          `json:"-"`
 }
 
 // 「[Opus 5.5] A phone's token is kept a year from the last time it said it.」
@@ -490,7 +495,19 @@ func (s *service) hear(ctx context.Context, h heard) answer {
 	}
 	now := s.now()
 	if h.Activity == "" {
-		if err := s.store.put(ctx, &activity{ID: phoneID(h.Phone), Token: h.Token, Ended: true, Expires: now.Add(phoneKept).Unix()}); err != nil {
+		face := h.Face
+		if len(face) == 0 {
+			was, err := s.store.current(ctx, phoneID(h.Phone))
+			if err != nil {
+				return refuse(http.StatusInternalServerError, "the phone's token was not kept: the face it said before was not read: %v", err)
+			}
+			if was != nil {
+				face = was.Face
+			}
+		} else if _, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), face); err != nil {
+			return refuse(http.StatusBadRequest, "a phone's face is a P-256 key, as the 65 bytes of an uncompressed point, and this is none: %v", err)
+		}
+		if err := s.store.put(ctx, &activity{ID: phoneID(h.Phone), Token: h.Token, Face: face, Ended: true, Expires: now.Add(phoneKept).Unix()}); err != nil {
 			return refuse(http.StatusInternalServerError, "the phone's token was not kept: %v", err)
 		}
 		return answer{Status: http.StatusOK}

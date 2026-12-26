@@ -98,7 +98,7 @@ func (p phoneCalls) RegisterPhone(ctx context.Context, said *rnsv1.RegisterPhone
 	if err := p.known(ctx, surface, said.GetPhone()); err != nil {
 		return nil, err
 	}
-	if err := heardAs(surface, said.GetPhone()+"'s token was not kept", p.s.hear(ctx, heard{Phone: said.GetPhone(), Token: said.GetToken()})); err != nil {
+	if err := heardAs(surface, said.GetPhone()+"'s token was not kept", p.s.hear(ctx, heard{Phone: said.GetPhone(), Token: said.GetToken(), Face: said.GetFace()})); err != nil {
 		return nil, err
 	}
 	return &rnsv1.RegisterPhoneResponse{}, nil
@@ -126,6 +126,10 @@ func (p phoneCalls) Press(ctx context.Context, said *rnsv1.PressRequest) (*rnsv1
 	const surface = rnsv1connect.PhoneServicePressProcedure
 	if err := p.known(ctx, surface, said.GetPhone()); err != nil {
 		return nil, err
+	}
+	if said.GetAnswer() != rnsv1.Approval_APPROVAL_UNSPECIFIED {
+		no := p.s.pressOnApproval(ctx, said)
+		return nil, refusal(no.code, origin.Make(not(surface, "the press was not taken", no.reason, "%s", no.why)))
 	}
 	action, err := json.Marshal(said.GetAction().AsMap())
 	if err != nil {
