@@ -369,8 +369,9 @@ func (s *service) pressOnMessage(ctx context.Context, phone, id, start, option s
 	switch {
 	case option == "":
 		return because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a press says the option pressed, and this says none")
-	case !json.Valid(action):
-		return because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a press is A2UI's action, and this is no JSON")
+	}
+	if err := new(structpb.Struct).UnmarshalJSON(action); err != nil {
+		return because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a press is A2UI's action, and its caller could not read this: %v", err)
 	}
 	for range 3 {
 		a, err := s.store.current(ctx, id)
@@ -382,7 +383,8 @@ func (s *service) pressOnMessage(ctx context.Context, phone, id, start, option s
 		case a.Ended:
 			return because(connect.CodeNotFound, rnsv1.Reason_REASON_ENDED, "%s#%s was ended; the press came after, and is not taken", id, start)
 		}
-		took, err := s.store.addPress(ctx, id, start, press{Number: max(s.now().UnixMilli(), a.Pressed+1), Option: option, Action: action})
+		now := s.now()
+		took, err := s.store.addPress(ctx, id, start, press{Number: max(now.UnixMilli(), a.Pressed+1), Option: option, Action: action}, now.Add(messageKept).Unix())
 		if err != nil {
 			return because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the press was not kept: %v", err)
 		}

@@ -275,6 +275,65 @@ func TestAPressNobodyReadYetIsReadAfterAnotherStartAndAfterTheEnd(t *testing.T) 
 	}
 }
 
+func TestAStartThatReadOlderPressesThanAreKeptIsNotKept(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, _ := serviceAt(clock)
+	calls, _, caller := speaking(t, s, clock)
+	id := a2a2hID(caller, "Rose")
+	k[id] = &activity{ID: id, Caller: caller, Phone: "phone", Start: "one", Sent: true, Ended: true}
+	s.store = &pressedMeanwhile{kept: k, id: id}
+	_, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN)
+	if options, _ := optionsRead(t, calls, 0); !slices.Equal(options, []string{"send now"}) {
+		t.Fatalf("read %v", options)
+	}
+}
+
+// 「[Opus 5.6] Another start of the same name comes, is pressed and is ended, just before this one is kept.」
+type pressedMeanwhile struct {
+	kept
+	id string
+}
+
+func (p *pressedMeanwhile) begin(ctx context.Context, a *activity, untold int64) (bool, error) {
+	p.kept[p.id].Presses, p.kept[p.id].Pressed = []press{{Number: 7, Option: "send now", Action: []byte(`{}`)}}, 7
+	return p.kept.begin(ctx, a, untold)
+}
+
+func TestALatePressIsKeptItsOwnDay(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, _ := serviceAt(clock)
+	calls, _, caller := speaking(t, s, clock)
+	started, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock.t = clock.t.Add(20 * time.Hour)
+	presses(t, s, started.GetStart(), "send now")
+	if kept := k[a2a2hID(caller, "Rose")]; kept.Expires != clock.t.Add(messageKept).Unix() {
+		t.Fatalf("pressed at %d, and kept until %d", clock.t.Unix(), kept.Expires)
+	}
+}
+
+func TestAPressThatCouldNotBeReadIsNotTaken(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, _ := serviceAt(clock)
+	calls, _, _ := speaking(t, s, clock)
+	started, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unread := pressing(started.GetStart(), "", "send now")
+	unread.Action = []byte(strings.Replace(string(unread.Action), `"decided"`, `"\ud800"`, 1))
+	if said := s.pressed(context.Background(), unread); said.Status != http.StatusBadRequest {
+		t.Fatalf("it was answered %+v", said)
+	}
+	presses(t, s, started.GetStart(), "cancel")
+	if options, _ := optionsRead(t, calls, 0); !slices.Equal(options, []string{"cancel"}) {
+		t.Fatalf("read %v", options)
+	}
+}
+
 func TestThePhoneIsToldNoTimeAMessageCloses(t *testing.T) {
 	clock := &at{time.Unix(1_800_000_000, 0)}
 	s, _, _ := serviceAt(clock)

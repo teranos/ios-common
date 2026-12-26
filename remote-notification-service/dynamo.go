@@ -53,9 +53,10 @@ func (d dynamo) begin(ctx context.Context, a *activity, untold int64) (bool, err
 	}
 	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName: aws.String(d.table), Item: item,
-		ConditionExpression: aws.String("attribute_not_exists(id) OR ended = :yes OR (sent = :no AND started <= :untold)"),
+		ConditionExpression: aws.String("(attribute_not_exists(id) OR ended = :yes OR (sent = :no AND started <= :untold))" +
+			" AND (attribute_not_exists(pressed) OR pressed = :pressed)"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":yes": &types.AttributeValueMemberBOOL{Value: true}, ":no": &types.AttributeValueMemberBOOL{Value: false}, ":untold": number(untold),
+			":yes": &types.AttributeValueMemberBOOL{Value: true}, ":no": &types.AttributeValueMemberBOOL{Value: false}, ":untold": number(untold), ":pressed": number(a.Pressed),
 		},
 	})
 	var taken *types.ConditionalCheckFailedException
@@ -447,16 +448,16 @@ func (d dynamo) answer(ctx context.Context, id, start, proposal, chose string, a
 		})
 }
 
-func (d dynamo) addPress(ctx context.Context, id, start string, p press) (bool, error) {
+func (d dynamo) addPress(ctx context.Context, id, start string, p press, until int64) (bool, error) {
 	one, err := attributevalue.Marshal([]press{p})
 	if err != nil {
 		return false, err
 	}
-	return d.update(ctx, id, "SET presses = list_append(if_not_exists(presses, :empty), :one), pressed = :number",
+	return d.update(ctx, id, "SET presses = list_append(if_not_exists(presses, :empty), :one), pressed = :number, #expires = :until",
 		"#start = :start AND ended = :no AND (attribute_not_exists(pressed) OR pressed < :number)",
-		map[string]string{"#start": "start"},
+		map[string]string{"#start": "start", "#expires": "expires"},
 		map[string]types.AttributeValue{
-			":one": one, ":empty": &types.AttributeValueMemberL{Value: []types.AttributeValue{}}, ":number": number(p.Number),
+			":one": one, ":empty": &types.AttributeValueMemberL{Value: []types.AttributeValue{}}, ":number": number(p.Number), ":until": number(until),
 			":start": &types.AttributeValueMemberS{Value: start}, ":no": &types.AttributeValueMemberBOOL{Value: false},
 		})
 }
