@@ -35,6 +35,20 @@ func speaking(t *testing.T, s *service, clock *at) (rnsv1connect.A2A2HServiceCli
 	signed := &http.Client{Transport: signs{key: private, did: did, now: clock.now, next: http.DefaultTransport}}
 	client := connect.NewClient(connecthttp.NewTransport(signed, served.URL, connecthttp.WithProtoJSON()))
 	registered(t, s, "phone")
+	passes := s.wait
+	s.wait = func(ctx context.Context, d time.Duration) error {
+		said := false
+		for id, a := range s.store.(kept) {
+			if strings.HasPrefix(id, a2a2hKept) && a.Sent && !a.Ended && a.Token == "" && !s.apple.(*apple).silent {
+				phoneSays(t, s, id+"#"+a.Start, a.Start+"-token")
+				said = true
+			}
+		}
+		if said {
+			return nil
+		}
+		return passes(ctx, d)
+	}
 	return rnsv1connect.NewA2A2HServiceClient(client), rnsv1connect.NewActivityServiceClient(client), did
 }
 
@@ -127,21 +141,43 @@ func TestOneSwipedOffThePhoneComesUpAgain(t *testing.T) {
 
 func TestOneWhoseTokenComesAfterItWasReplacedIsEndedThen(t *testing.T) {
 	clock := &at{time.Unix(1_800_000_000, 0)}
-	s, _, a := serviceAt(clock)
-	calls, _, _ := speaking(t, s, clock)
-	first, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, k, a := serviceAt(clock)
+	calls, _, caller := speaking(t, s, clock)
+	a.silent = true
+	_, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_PHONE_SILENT)
+	first := a2a2hID(caller, "Rose") + "#" + k[a2a2hID(caller, "Rose")].Start
+	a.silent = false
 	if _, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "two")); err != nil {
 		t.Fatalf("it waited for a token the phone had not said: %v", err)
 	}
-	phoneSays(t, s, first.GetStart(), "late-token")
+	phoneSays(t, s, first, "late-token")
 	if err := s.endOverdue(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.told) != 3 || a.told[2].Event != eventEnd || a.told[2].Token != "late-token" {
 		t.Fatalf("Apple was told %+v", a.told)
+	}
+}
+
+func TestAStartThePhoneIsSilentAboutIsNotSaidToBeOnIt(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, _, caller := speaking(t, s, clock)
+	a.silent = true
+	began := clock.t
+	_, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	made := refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_PHONE_SILENT)
+	if waited := clock.t.Sub(began); waited != phoneSaysWithin || !strings.Contains(made.Why(), "Apple took the start") {
+		t.Fatalf("after %s it says %q", waited, made.Why())
+	}
+	// 「[Opus 5.6] It may still come up, and is then the one going: it can be changed and ended.」
+	phoneSays(t, s, a2a2hID(caller, "Rose")+"#"+k[a2a2hID(caller, "Rose")].Start, "late-token")
+	if _, err := calls.Feed(context.Background(), feedsOf(t, "Rose", "two", "")); err != nil {
+		t.Fatalf("it came up late, and was not changed: %v", err)
+	}
+	if last := a.told[len(a.told)-1]; last.Event != eventUpdate || last.Token != "late-token" {
+		t.Fatalf("Apple was told %+v", last)
 	}
 }
 
@@ -423,12 +459,11 @@ func TestAnEndOfWhatIsNotOnThePhoneSaysWhy(t *testing.T) {
 		return err
 	}
 	refusedWith(t, ends(), connect.CodeNotFound, rnsv1.Reason_REASON_NEVER_STARTED)
-	started, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	a.silent = true
+	_, err := calls.Start(context.Background(), wantsToSpeak(t, "Rose", "Tulip", "one"))
+	refusedWith(t, err, connect.CodeUnavailable, rnsv1.Reason_REASON_PHONE_SILENT)
 	refusedWith(t, ends(), connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN)
-	phoneSays(t, s, started.GetStart(), "its-own")
+	phoneSays(t, s, a2a2hID(caller, "Rose")+"#"+k[a2a2hID(caller, "Rose")].Start, "its-own")
 	a.no = &refused{Status: http.StatusGone, Reason: "Unregistered", Gone: true}
 	refusedWith(t, ends(), connect.CodeUnavailable, rnsv1.Reason_REASON_APPLE_REFUSED)
 	if !k[a2a2hID(caller, "Rose")].Ended {

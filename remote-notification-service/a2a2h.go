@@ -156,7 +156,34 @@ func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequ
 		title = name + " to " + to + " was started, and not kept so"
 		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "Apple took the start, and it was not marked sent: %v", err))
 	}
+	if no := s.onThePhone(ctx, name, id, start); no != nil {
+		title = name + " to " + to + " was started, and is not known to be on the phone"
+		return nil, refuses(because(no.code, no.reason, "%s%s", no.why, ended))
+	}
 	return &rnsv1.A2A2HServiceStartResponse{Start: id + "#" + start, At: timestamppb.New(now)}, nil
+}
+
+// 「[Opus 5.6] The phone said it has a start 1 to 4 seconds after Apple took it (25 December 2026).」
+const phoneSaysWithin = 10 * time.Second
+
+func (s *service) onThePhone(ctx context.Context, name, id, start string) *why {
+	until := s.now().Add(phoneSaysWithin)
+	for {
+		a, err := s.store.current(ctx, id)
+		switch {
+		case err != nil:
+			return because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "Apple took the start, and whether the phone has it was not read: %v", err)
+		case a == nil || a.Start != start:
+			return because(connect.CodeNotFound, rnsv1.Reason_REASON_STARTED_ANEW, "%s was started anew before the phone said it has this start", name)
+		case a.Token != "":
+			return nil
+		case !s.now().Before(until):
+			return because(connect.CodeUnavailable, rnsv1.Reason_REASON_PHONE_SILENT, "Apple took the start, and in %s the phone has not said it has it", phoneSaysWithin)
+		}
+		if err := s.wait(ctx, looks); err != nil {
+			return because(connect.CodeUnavailable, rnsv1.Reason_REASON_PHONE_SILENT, "Apple took the start, and the phone had not said it has it when the call's time ran out: %v", err)
+		}
+	}
 }
 
 // "a user can have at most 3 live activities active at a time."
