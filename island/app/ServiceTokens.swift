@@ -26,6 +26,10 @@ enum ServiceTokens {
   // 「[Opus 5.5] token Apple gave, and the one the service took. Only the newest is ever handed.」
   private static var newest: [String: String] = [:]
   private static var taken: [String: String] = [:]
+  // "that an approval rns should be it's own separate thing, that does require face id"
+  // 「[Opus 5.6] The public half of FaceKey, handed with the phone's own token, and the one the service took.」
+  private static var face: String?
+  private static var faceTaken: String?
   // 「[Opus 5.5] One hand-over at a time, so an older token is never handed after a newer one.」
   private static var handing = false
   private static var refused = 0
@@ -55,11 +59,13 @@ enum ServiceTokens {
     }
     guard begins else { return }
     Task {
+      let half = FaceKey.point()?.base64EncodedString()
+      turn.sync { face = half }
       while true {
         // 「[Opus 5.5] Every token owed, and the worker done when there is none, in one turn: a token handed」
         // 「[Opus 5.5] meanwhile is either seen here or starts a worker of its own. A wake-up from here on is kept.」
         let owed: [String] = turn.sync {
-          let all = newest.filter { taken[$0.key] != $0.value }.map { $0.key }
+          let all = newest.filter { taken[$0.key] != $0.value || ($0.key.isEmpty && face != faceTaken) }.map { $0.key }
           if all.isEmpty {
             handing = false
             refused = 0
@@ -72,16 +78,22 @@ enum ServiceTokens {
         var anyRefused = false
         for key in owed {
           // 「[Opus 5.5] The token is read as it is handed, so one Apple replaced during this pass is never sent.」
-          guard let token: String = turn.sync(execute: { newest[key] }), turn.sync(execute: { taken[key] != token }) else { continue }
+          guard let token: String = turn.sync(execute: { newest[key] }) else { continue }
           var body: [String: String] = ["phone": phoneService.phone, "token": token]
-          if !key.isEmpty { body["activity"] = key }
+          if key.isEmpty { body["face"] = half } else { body["activity"] = key }
           switch await said(body, to: phoneService) {
           case .taken:
-            turn.sync { taken[key] = token }
+            turn.sync {
+              taken[key] = token
+              if key.isEmpty { faceTaken = half }
+            }
           case .notGoing:
             // 「[Opus 5.5] The service has no such start going: this token is of nothing it holds, and is not」
             // 「[Opus 5.5] handed again. Its failure was sent.」
-            turn.sync { taken[key] = token }
+            turn.sync {
+              taken[key] = token
+              if key.isEmpty { faceTaken = half }
+            }
           case .refused:
             anyRefused = true
           }
@@ -151,6 +163,7 @@ enum ServiceTokens {
   private static func said(_ body: [String: String], to phoneService: PhoneService) async -> Said {
     var said = ["phone": body["phone"] ?? "", "token": body["token"] ?? ""]
     var call = "rns.v1.PhoneService/RegisterPhone"
+    said["face"] = body["face"]
     if let start = body["activity"] {
       said["start"] = start
       call = "rns.v1.PhoneService/RegisterActivity"
