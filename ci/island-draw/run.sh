@@ -171,7 +171,7 @@ cp /tmp/island-locked/shade.png seen/
 xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/shade-log.txt
 cat seen/shade-log.txt
 grep -q -F "DRAW shade started" seen/shade-log.txt
-grep -q -F "rows=3 shows=1" seen/shade-log.txt
+grep -q -F "rows=4 shows=1" seen/shade-log.txt
 
 # "ok, this one is _locked in_ as another possible configuration of the island."
 # 「[Opus 5.5] Just text, locked, kept in seen/lock-text.png beside the picture locked in.」
@@ -255,7 +255,7 @@ swift slots.swift 41 41 seen/expanded-*.png || differs=1
 # "have it not display data from slots other than 1 on lock"
 # "accepted"
 # 「[Opus 5.5] Slot 1 alone: the one card, lit, at the same place for each.」
-# 「[Opus 5.5] agreed/lock-sentry.png is run 50494801262's.」
+# 「[Opus 5.5] agreed/lock-sentry.png is run 51873604841's.」
 swift same.swift agreed/lock-sentry.png seen/shade.png 90 2052 16 || differs=1
 # "ok, this version is _locked in_"
 # 「[Opus 5.5] A Choice: agreed/expanded-choice.png is run 50323646760's, held to the picture locked in」

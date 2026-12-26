@@ -94,7 +94,8 @@ struct Four {
 
 // 「[Fable 5.2] All an island draws. left is 1b and right is 1c. rows are slots 2, 3 and 4 of the expanded island;」
 // 「[Opus 5.5] locked is the lock screen's top left: the agent's name, and the activity under it; text is next to」
-// 「[Opus 5.5] them, and due is when its time is up.」 「[Fable 5.2] four is what is pressed in slot 4, of the lead.」
+// 「[Opus 5.5] them, and due is when its time is up.」 「[Opus 5.6] usage is slot 1's right, there in the text's place.」
+// 「[Fable 5.2] four is what is pressed in slot 4, of the lead.」
 struct Slots {
   var markColour: Color
   var tint: Color
@@ -104,6 +105,7 @@ struct Slots {
   var rows: [Said]
   var locked: [String]
   var text: String
+  var usage: [String]
   var due: Double
   var four: Four?
   var choice: Choice?
@@ -565,17 +567,14 @@ private struct LockSlots: View {
 
   var body: some View {
     HStack(spacing: Law.apart) {
-      VStack(alignment: .leading, spacing: Law.between) {
-        if let name = slots.locked.first {
-          Text(name).font(Law.text).foregroundColor(.white)
-        }
-        ForEach(Array(slots.locked.dropFirst().prefix(1)), id: \.self) { activity in
-          Text(activity).font(Law.small).foregroundColor(onDarkSecondary)
-        }
-      }
-      .lineLimit(1).minimumScaleFactor(Law.least)
-      if !slots.text.isEmpty {
-        Rectangle().fill(Color.white.opacity(Law.ruleInk)).frame(width: Law.rule).padding(.vertical, Law.apart)
+      twoLines(slots.locked)
+      if !slots.usage.isEmpty {
+        // "for the lock screen, better to see" "instead of like the K did not answer"
+        // 「[Opus 5.6] Slot 1's right: how many per day, and how long until the quota.」
+        rule
+        twoLines(slots.usage).frame(maxWidth: .infinity, alignment: .leading)
+      } else if !slots.text.isEmpty {
+        rule
         Text(slots.text).font(Law.text).foregroundColor(.white)
           .lineLimit(2).minimumScaleFactor(Law.least)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -590,6 +589,22 @@ private struct LockSlots: View {
         LockTime(due: Date(timeIntervalSince1970: slots.due)).padding(.top, Law.kept).padding(.trailing, Law.lockAt)
       }
     }
+  }
+
+  private var rule: some View {
+    Rectangle().fill(Color.white.opacity(Law.ruleInk)).frame(width: Law.rule).padding(.vertical, Law.apart)
+  }
+
+  private func twoLines(_ lines: [String]) -> some View {
+    VStack(alignment: .leading, spacing: Law.between) {
+      if let first = lines.first {
+        Text(first).font(Law.text).foregroundColor(.white)
+      }
+      ForEach(Array(lines.dropFirst().prefix(1)), id: \.self) { second in
+        Text(second).font(Law.small).foregroundColor(onDarkSecondary)
+      }
+    }
+    .lineLimit(1).minimumScaleFactor(Law.least)
   }
 }
 
