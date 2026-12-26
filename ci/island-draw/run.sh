@@ -222,6 +222,9 @@ grep -q -F "DRAW choice started" seen/choice-log.txt
 # 「[Fable 5.2] The expanded island, held open by a long press (Lock/, testTheIslandIsDrawnExpanded): the island of」
 # 「[Fable 5.2] Sentry's month and each configuration of slot 4, a picture each in seen/expanded-*.png. The screen is」
 # 「[Fable 5.2] also kept every three seconds while it runs, in seen/expanding/, should the test keep none.」
+# 「[Opus 5.6] The Choice's activity is ended first, as before each other test: in runs 51877016550 and 51889902046」
+# 「[Opus 5.6] it stood, and the first picture was twice the same island that is not Sentry's (37462 pixels).」
+uninstalled
 rm -rf /tmp/island-expanded
 mkdir -p seen/expanding
 xcodebuild test -project IslandDraw.xcodeproj -scheme IslandDraw -sdk iphonesimulator -destination "id=$UDID" \
@@ -240,6 +243,8 @@ while kill -0 "$TESTING" 2>/dev/null; do
   sleep 3
 done
 wait "$TESTING" || { tail -60 seen/expanded.txt; exit 1; }
+xcrun simctl spawn "$UDID" log show --last 10m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/expanded-log.txt
+grep -F "DRAW" seen/expanded-log.txt || true
 cp /tmp/island-expanded/expanded-*.png seen/ || echo "the test kept no picture in /tmp/island-expanded" > seen/expanded-none.txt
 ls seen
 
@@ -249,6 +254,7 @@ ls seen
 # 「[Fable 5.2] pixel (same.swift): the part of the screen inside the expanded island, and inside the lock screen's」
 # 「[Fable 5.2] card. Every one is compared before the draw fails, so one run says all that differ.」
 # 「[Opus 5.6] One that differs is printed, 1206 by 700 from the row given, so the log says what was drawn.」
+# 「[Opus 5.6] The row is 1 at the top: sips takes 0 0 as the middle.」
 printed() {
   sips -c 700 1206 --cropOffset "$2" 0 "$1" --out /tmp/differs.png > /dev/null
   { set +x; } 2> /dev/null
@@ -260,7 +266,7 @@ printed() {
 same() {
   swift same.swift "$1" "$2" "$3" "$4" ${5:+"$5"} && return 0
   differs=1
-  printed "$2" "$([ "$4" -gt 1800 ] && echo 1800 || echo 0)"
+  printed "$2" "$([ "$4" -gt 1800 ] && echo 1800 || echo 1)"
 }
 for name in sentry four-1 four-2 four-3 four-4 choice text message; do
   same "agreed/expanded-$name.png" "seen/expanded-$name.png" 95 93
