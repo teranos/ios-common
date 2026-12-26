@@ -84,10 +84,12 @@ final class ASurfaceIsReadAsItsMessagesSay: XCTestCase {
         with: #"{"label": "send now", "means": "yes", "steps": [{"says": "released to Alder", "settles": "stands"}]}"#))
     let options = try XCTUnwrap(try Surface.of(released).get().shown.lead?.options)
     XCTAssertEqual(options.map(\.label), ["send now", "delay", "cancel"])
-    XCTAssertEqual(options.map(\.leaves), [.stands, .atOnce, .atOnce])
+    XCTAssertEqual(options.map { $0.leaves(startedByService: false) }, [.stands, .atOnce, .atOnce])
+    // "a press should not take it off my phone"
+    XCTAssertEqual(options.map { $0.leaves(startedByService: true) }, [.stands, .stands, .stands])
     XCTAssertEqual(options.first?.says, "released to Alder")
     // "no ghost, i dont want lignering ghost after an activity ends, and the user should not be expected to deal with it"
-    XCTAssertEqual(try Surface.of(messages(waits)).get().shown.lead?.options.first?.leaves, .atOnce)
+    XCTAssertEqual(try Surface.of(messages(waits)).get().shown.lead?.options.first?.leaves(startedByService: false), .atOnce)
   }
 
   func testWhatTheDataModelIsToldAfterIsWhatIsDrawn() throws {
@@ -157,6 +159,37 @@ final class APressIsA2UIsAction: XCTestCase {
       .object(["option": .string("cancel"), "says": .string("canceled"), "settles": .string("now")]))
   }
 
+  func testAnOptionThatHoldsOptionsOpensThemAndThePressSaysUnderWhich() throws {
+    let surface = try Surface.of(
+      messages(
+        waits.replacingOccurrences(
+          of: #"{"label": "delay", "mark": "later"}"#,
+          with: #"{"label": "delay", "mark": "later", "options": [{"label": "30m"}, {"label": "1d"}]}"#))
+    ).get()
+    let lead = try XCTUnwrap(surface.shown.lead)
+    let opened = lead.opened([1])
+    XCTAssertEqual(opened.options.map(\.label), ["30m", "1d"])
+    XCTAssertEqual(opened.title, lead.title)
+    let action = try XCTUnwrap(surface.action(opened, opened.options[1], at: Date()))
+    XCTAssertEqual(
+      action["action"]?["context"]?["stands"],
+      .object(["option": .string("1d"), "says": .string("1d"), "under": .array([.string("delay")])]))
+    XCTAssertEqual(lead.opened([0]), lead, "an option that holds none opens nothing")
+    XCTAssertEqual(lead.opened([9]), lead)
+    XCTAssertNotEqual(asksOf(surface, lead, 0), asksOf(surface, opened, 0))
+  }
+
+  // "but when i pressed once on delay, the thing went smaller, so i had to bring the island back in order to also press 2h"
+  @available(iOS 17.2, *)
+  func testTheIslandKnowsAnAlertHoldsItOpen() throws {
+    let sent = 1_798_295_794.0
+    let state = try JSONDecoder().decode(
+      WaitsAttributes.ContentState.self, from: Data(#"{"a2ui": [], "alerted": 1798295794}"#.utf8))
+    XCTAssertTrue(state.openByAlert(at: Date(timeIntervalSince1970: sent + 6)))
+    XCTAssertFalse(state.openByAlert(at: Date(timeIntervalSince1970: sent + 9)))
+    XCTAssertFalse(WaitsAttributes.ContentState(a2ui: []).openByAlert(at: Date(timeIntervalSince1970: sent)))
+  }
+
   func testAnApprovalWithNoEventSendsNothing() throws {
     let said = try messages("""
       [{"version": "1.0", "createSurface": {"surfaceId": "s", "components": [
@@ -175,7 +208,8 @@ final class APressIsA2UIsAction: XCTestCase {
     XCTAssertEqual(of(nil, "no"), "nosign")
     XCTAssertEqual(of("later", nil), "clock.arrow.circlepath")
     XCTAssertEqual(of("merge", "yes"), "arrow.triangle.merge")
-    XCTAssertEqual(of(nil, nil), "questionmark.square.dashed")
+    XCTAssertNil(of(nil, nil), "an option without a sign is drawn with its text")
+    XCTAssertEqual(of("wave", nil), "questionmark.square.dashed")
     XCTAssertEqual(Set(["yes", "no", "merge", "later"].map { of($0, nil) }).count, 4)
   }
 }

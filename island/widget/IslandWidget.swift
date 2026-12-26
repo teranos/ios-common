@@ -56,7 +56,9 @@ private struct Read {
     switch state.surface {
     case .success(let said):
       surface = said
-      shown = said.shown
+      var held = said.shown
+      held.lead = held.lead?.opened(state.opened ?? [])
+      shown = held
       for what in shown.notDrawn {
         Island.failed("the island does not draw all of what was said", what, region: "draw")
       }
@@ -178,8 +180,13 @@ private func saidOf(_ row: String) -> Said {
 // 「[Fable 5.2] Which option of the lead is pressed in which subslot: the one that means yes in 4a, the one that」
 // 「[Fable 5.2] means no in 4d, and what is between them in 4b and 4c, the one marked later in 4c. nil where」
 // 「[Fable 5.2] there is nothing to press. Options that are none of the four configurations are said in refused.」
+// 「[Opus 5.6] Options that all have no sign stand from 4a to 4d as the caller ordered them.」
 private func fourOf(_ options: [Option]) -> Result<Four?, NoSurface> {
   if options.isEmpty { return .success(nil) }
+  if options.count <= 4, options.allSatisfy({ markOf($0) == nil }) {
+    let last = options.count - 1
+    return .success(Four(a: 0, between: last > 1 ? Array(1..<last) : [], d: last > 0 ? last : nil))
+  }
   let yes = options.indices.filter { options[$0].means == "yes" }
   let no = options.indices.filter { options[$0].means == "no" }
   var between = options.indices.filter { options[$0].means != "yes" && options[$0].means != "no" }

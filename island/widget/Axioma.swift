@@ -379,8 +379,15 @@ private struct SlotFour: View {
         let option = lead.options[at]
         Button(intent: PressWaits(activity: slots.activity, option: at, asks: asksOf(surface, lead, at))) {
           // A press is the system's own mark and no word: the word is what is read out for it.
-          Image(systemName: markOf(option))
-            .font(.system(size: Law.pressSize, weight: .semibold))
+          // 「[Opus 5.6] An option without a sign is drawn with its text.」
+          Group {
+            if let sign = markOf(option) {
+              Image(systemName: sign).font(.system(size: Law.pressSize, weight: .semibold))
+            } else {
+              Text(option.label).font(Law.text).multilineTextAlignment(.center).minimumScaleFactor(Law.least)
+                .padding(.horizontal, Law.afterCamera)
+            }
+          }
             .foregroundColor(option.means == "no" ? armedRed : .white)
             .frame(width: wide, height: Law.slot)
             .contentShape(Rectangle())

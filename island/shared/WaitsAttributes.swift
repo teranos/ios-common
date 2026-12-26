@@ -55,6 +55,11 @@ struct WaitsAttributes: ActivityAttributes {
     // "so an approval is its own thing, and should be an rns thing, and should require face id"
     // 「[Opus 5.6] The approval asked, as remote-notification-service starts one. None, and it is no approval.」
     var approval: Approves?
+    // 「[Opus 5.6] Which options were pressed to open the ones that stand, the island's own and never the node's: it is」
+    // 「[Opus 5.6] gone with the next thing the node says.」
+    var opened: [Int]?
+    // 「[Opus 5.6] When this was sent as an alert, in seconds since 1970. None, and it did not alert.」
+    var alerted: Double?
   }
 
   // What it is on the node: collected/ and an agent's DID after it.
@@ -76,6 +81,13 @@ struct WaitsAttributes: ActivityAttributes {
 extension WaitsAttributes.ContentState {
   /// 「[Opus 5.5] The surface it says, or why it is none.」
   var surface: Result<Surface, NoSurface> { Surface.of(a2ui) }
+
+  /// 「[Opus 5.6] Whether the alert it came with still holds the island open. iOS closes it about 7 seconds after the alert,」
+  /// 「[Opus 5.6] measured in the Simulator (26 December 2026); the rest is the way to the phone.」
+  func openByAlert(at now: Date) -> Bool {
+    guard let alerted else { return false }
+    return abs(now.timeIntervalSince1970 - alerted) < 9
+  }
 
   /// 「[Opus 5.5] Where a tap opens in the app the node names, under the app's scheme: nil where it names none.」
   func linked(_ scheme: String) -> URL? {
