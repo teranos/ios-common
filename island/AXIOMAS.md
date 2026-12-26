@@ -47,16 +47,16 @@
 > slots 2+3 combined, icm the slot 4a slot 4d setup.」
 > and 4b+4c could be filled with some kind of graphic, could be a spark line because we already provide that currently.」
 
-## Slots 2+3 with 4a+4b and 4c+4d
+## 「[Opus 5.6] Slots 2+3 with 4a+4b and 4c+4d」
 
 > the Approve takes 4a and 4b, Deny takes 4c and 4d
 > slots 2 and 3 contain the question
 > 1a is a symbol, something that represents approvals in this case, could be a checkmark
 > 1b is the word, not 'approval' but something that can be put in by the caller, 1a already communicates this is an approval.
 > so that the edge also communicates that this is an approval, its different from a2h or a2a2h
-> left button green right button red makes sense
-> if the Tape went around it from the top as well
-> the warning tape should go away on approve and the green part should just dislace the red deny and wait until we like know the server received it
+> 「[Opus 5.6] left button green right button red makes sense」
+> 「[Opus 5.6] if the Tape went around it from the top as well」
+> 「[Opus 5.6] the warning tape should go away on approve and the green part should just dislace the red deny and wait until we like know the server received it」
 > and the reverse for red, on red, we keep the tap, and the green becomes red, and a deny should leave faster than an approve.
 > lock it in
 「[Opus 5.6] The picture locked in: https://claude.ai/artifact/DVdERSj6rb7PVy7p4V53Wk」
