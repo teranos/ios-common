@@ -44,6 +44,24 @@ func (k kept) begin(_ context.Context, a *activity, untold int64) (bool, error) 
 	return true, nil
 }
 
+func (k kept) asks(_ context.Context, a *activity) (bool, error) {
+	if was, ok := k[a.ID]; ok && (!was.Ended || was.Token != "" || was.Answered != "" || was.Ending != 0) {
+		return false, nil
+	}
+	copied := *a
+	k[a.ID] = &copied
+	return true, nil
+}
+
+func (k kept) register(_ context.Context, id, token string, face []byte, until int64) error {
+	said := &activity{ID: id, Token: token, Face: face, Ended: true, Expires: until}
+	if was, ok := k[id]; ok && len(face) == 0 {
+		said.Face = was.Face
+	}
+	k[id] = said
+	return nil
+}
+
 func (k kept) spend(_ context.Context, id string, until int64) (bool, error) {
 	if _, taken := k[id]; taken {
 		return false, nil
@@ -521,9 +539,9 @@ func TestAStartNeverSentFreesItsNameOnceUntoldHasPassed(t *testing.T) {
 	}
 }
 
-func (k kept) answer(_ context.Context, id, start, proposal, chose string, action json.RawMessage, closes int64) (bool, error) {
+func (k kept) answer(_ context.Context, id, start, proposal, chose string, action json.RawMessage, closes, lapsed int64) (bool, error) {
 	a, ok := k[id]
-	if !ok || a.Start != start || a.Ended || a.Asked != proposal || a.Answered != "" || a.Ending != 0 {
+	if !ok || a.Start != start || a.Ended || a.Asked != proposal || a.Answered != "" || a.Ending > lapsed {
 		return false, nil
 	}
 	a.Answered, a.Answer, a.Closes = chose, action, closes

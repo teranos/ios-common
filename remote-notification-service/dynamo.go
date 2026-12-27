@@ -66,6 +66,45 @@ func (d dynamo) begin(ctx context.Context, a *activity, untold int64) (bool, err
 	return err == nil, err
 }
 
+func (d dynamo) asks(ctx context.Context, a *activity) (bool, error) {
+	item, err := attributevalue.MarshalMap(a)
+	if err != nil {
+		return false, err
+	}
+	values := map[string]types.AttributeValue{":yes": &types.AttributeValueMemberBOOL{Value: true}, ":never": number(0)}
+	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(d.table), Item: item,
+		ConditionExpression: aws.String("attribute_not_exists(id) OR (ended = :yes AND " + is("#token", ":token", "", values) +
+			" AND " + is("answered", ":answered", "", values) + " AND (attribute_not_exists(ending) OR ending = :never))"),
+		ExpressionAttributeNames:  map[string]string{"#token": "token"},
+		ExpressionAttributeValues: values,
+	})
+	var taken *types.ConditionalCheckFailedException
+	if errors.As(err, &taken) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (d dynamo) register(ctx context.Context, id, token string, face []byte, until int64) error {
+	set := "SET #token = :token, ended = :yes, #expires = :until"
+	values := map[string]types.AttributeValue{
+		":token": &types.AttributeValueMemberS{Value: token}, ":yes": &types.AttributeValueMemberBOOL{Value: true}, ":until": number(until),
+	}
+	if len(face) > 0 {
+		set += ", face = :face"
+		values[":face"] = &types.AttributeValueMemberB{Value: face}
+	}
+	_, err := d.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:                 aws.String(d.table),
+		Key:                       map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: id}},
+		UpdateExpression:          aws.String(set),
+		ExpressionAttributeNames:  map[string]string{"#token": "token", "#expires": "expires"},
+		ExpressionAttributeValues: values,
+	})
+	return err
+}
+
 func (d dynamo) scan(ctx context.Context, filter string, values map[string]types.AttributeValue) ([]*activity, error) {
 	var found []*activity
 	pages := dynamodb.NewScanPaginator(d.db, &dynamodb.ScanInput{
@@ -436,15 +475,15 @@ func (d dynamo) asked(ctx context.Context, id, start, ticket, proposal string, s
 		})
 }
 
-func (d dynamo) answer(ctx context.Context, id, start, proposal, chose string, action json.RawMessage, closes int64) (bool, error) {
+func (d dynamo) answer(ctx context.Context, id, start, proposal, chose string, action json.RawMessage, closes, lapsed int64) (bool, error) {
 	return d.update(ctx, id, "SET answered = :chose, answer = :action, closes = :closes",
-		"#start = :start AND ended = :no AND asked = :proposal AND (attribute_not_exists(answered) OR answered = :none) AND (attribute_not_exists(ending) OR ending = :never)",
+		"#start = :start AND ended = :no AND asked = :proposal AND (attribute_not_exists(answered) OR answered = :none) AND (attribute_not_exists(ending) OR ending <= :lapsed)",
 		map[string]string{"#start": "start"},
 		map[string]types.AttributeValue{
 			":chose": &types.AttributeValueMemberS{Value: chose}, ":action": &types.AttributeValueMemberB{Value: action},
 			":closes": number(closes), ":start": &types.AttributeValueMemberS{Value: start},
 			":no": &types.AttributeValueMemberBOOL{Value: false}, ":proposal": &types.AttributeValueMemberS{Value: proposal},
-			":none": &types.AttributeValueMemberS{Value: ""}, ":never": number(0),
+			":none": &types.AttributeValueMemberS{Value: ""}, ":lapsed": number(lapsed),
 		})
 }
 

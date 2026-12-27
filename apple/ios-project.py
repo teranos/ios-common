@@ -188,7 +188,8 @@ def the_island(path, lines, island):
         if not island.get(key):
             raise SystemExit("apple.json's island names no " + key + " (island/README.md)")
     of_the_app = {"IslandNode": node, "IslandSentry": sentry, "IslandSession": island["session"],
-                  "IslandAgent": island["agent"], "IslandRelease": island["release"]}
+                  "IslandAgent": island["agent"], "IslandRelease": island["release"],
+                  "NSFaceIDUsageDescription": "To approve"}
     # 「[Opus 5.5] remote-notification-service's PhoneService (island/app/ServiceTokens.swift): all three, or none.」
     service = {key: os.environ.get("ISLAND_SERVICE_" + key.upper(), "") for key in ("url", "secret", "phone")}
     if any(service.values()):

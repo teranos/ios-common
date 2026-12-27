@@ -85,6 +85,7 @@ final class WaitsTokens: NSObject {
       }
     }
     for standing in Activity<WaitsAttributes>.activities {
+      Task { await Pressing.cutOff(standing) }
       follow(standing)
     }
     NotificationCenter.default.addObserver(

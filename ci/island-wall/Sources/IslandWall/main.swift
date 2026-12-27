@@ -33,7 +33,9 @@ final class Wall: SyntaxVisitor {
     // 「[Fable 5.2] SHA-256 of. Everywhere else in the island, what would lay anything out is refused: a view,」
     // 「[Fable 5.2] a shape or a widget of its own, and a call that makes or places one. The rest of the island」
     // 「[Fable 5.2] says what the slots hold (AXIOMAS.md) and nothing of where.」
+    // 「[Opus 5.6] And an approval in ApprovalDrawn.swift, held the same: the app draws it too.」
     static let axioma = "Axioma.swift"
+    static let axiomas: Set<String> = [axioma, "ApprovalDrawn.swift"]
     static let laidOut: Set<String> = [
         "VStack", "HStack", "ZStack", "LazyVStack", "LazyHStack", "Grid", "Spacer", "GeometryReader", "ViewThatFits",
         "Group", "ForEach", "ScrollView", "Text", "Image", "Label", "Button", "Link", "Divider", "Rectangle",
@@ -45,7 +47,7 @@ final class Wall: SyntaxVisitor {
         "minimumScaleFactor", "contentMargins", "layoutPriority", "widgetURL", "buttonStyle",
     ]
     static let drawn: Set<String> = ["View", "Shape", "Widget", "ViewModifier"]
-    var isAxioma: Bool { (file as NSString).lastPathComponent == Wall.axioma }
+    var isAxioma: Bool { Wall.axiomas.contains((file as NSString).lastPathComponent) }
 
     override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
         if !isAxioma, let kind = node.inheritanceClause?.inheritedTypes.first(where: { Wall.drawn.contains($0.type.trimmedDescription) }) {

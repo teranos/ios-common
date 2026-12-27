@@ -62,6 +62,9 @@ func (s *service) press(ctx context.Context, phone, named, proposal, chose strin
 		return 0, because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "a phone says which it is, and this does not")
 	case at < 0 || at == len(named)-1:
 		return 0, because(connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID, "%q is no name the service gave a start", named)
+	// "no, i also dont see simple questions bypassing face id"
+	case strings.HasPrefix(named, approvalKept):
+		return 0, because(connect.CodeFailedPrecondition, rnsv1.Reason_REASON_NO_FACE, "%s is an approval, and an option pressed is no answer to it", named)
 	case strings.HasPrefix(named, a2a2hKept):
 		return 0, s.pressOnMessage(ctx, phone, named[:at], named[at+1:], chose, action)
 	case proposal == "" || chose == "":
@@ -95,7 +98,7 @@ func (s *service) press(ctx context.Context, phone, named, proposal, chose strin
 	if k.Ends != 0 && k.Ends < closes {
 		closes = k.Ends
 	}
-	took, err := s.store.answer(ctx, id, start, proposal, chose, action, closes)
+	took, err := s.store.answer(ctx, id, start, proposal, chose, action, closes, now.Add(-untold).Unix())
 	switch {
 	case err != nil:
 		return 0, because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the press was not kept: %v", err)
