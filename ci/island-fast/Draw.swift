@@ -35,6 +35,7 @@ private func drawAll() throws {
     ("message", try messageDrawn(whole: true)), ("message-cut", try messageDrawn(whole: false)),
     ("sentry", try shadeDrawn(URL(fileURLWithPath: CommandLine.arguments[2]))),
   ]
+  for which in ["two", "holds", "opened"] { cases.append(("speaks-" + which, try speaksDrawn(which))) }
   for four in 1...4 { cases.append(("four-\(four)", try fourDrawn(four))) }
   for (name, drawn) in cases {
     let slots = slotsOf(drawn.state, drawn.attributes, activity: name, stale: false)
