@@ -22,6 +22,8 @@ struct Option: Hashable {
   /// 「[Fable 5.2, Opus 5.5] What its first press says it does, and how that settles.」
   var says: String
   var settles: String?
+  /// 「[Opus 5.6] What a press of it opens, in place of being sent.」
+  var options: [Option] = []
 }
 
 // "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
@@ -37,9 +39,11 @@ enum Leaves: Equatable {
   case atOnce
 }
 
+// "a press should not take it off my phone"
+/// 「[Opus 5.6] What remote-notification-service started, it ends (rns.proto).」
 extension Option {
-  var leaves: Leaves {
-    settles == "stands" ? .stands : .atOnce
+  func leaves(startedByService: Bool) -> Leaves {
+    startedByService || settles == "stands" ? .stands : .atOnce
   }
 }
 
@@ -55,6 +59,19 @@ struct Waiting: Hashable {
   var context: [String: JSON]
   /// 「[Fable 5.2, Opus 5.5] Where what now stands is written at a press.」
   var value: String?
+  /// 「[Opus 5.6] The options pressed to open the ones that stand now.」
+  var under: [String] = []
+
+  /// 「[Opus 5.6] What stands once the options at path were pressed, each opening its own.」
+  func opened(_ path: [Int]) -> Waiting {
+    var now = self
+    for at in path {
+      guard now.options.indices.contains(at), !now.options[at].options.isEmpty else { break }
+      now.under.append(now.options[at].label)
+      now.options = now.options[at].options
+    }
+    return now
+  }
 }
 
 struct Shown: Hashable {
@@ -110,13 +127,6 @@ extension Surface {
       notDrawn.append("\(id) is \(components[id]?["component"]?.string ?? "no component"), not an Approval")
       return nil
     }
-    let options: [Option] = (held["options"]?.array ?? []).compactMap { option in
-      guard let label = option["label"]?.string else { return nil }
-      let first = option["steps"]?.array?.first
-      return Option(
-        label: label, means: option["means"]?.string, mark: option["mark"]?.string,
-        says: first?["says"]?.string ?? label, settles: first?["settles"]?.string)
-    }
     let checks: [WaitsSegment] = (held["checks"]?.array ?? []).compactMap { check in
       guard let name = check["name"]?.string else { return nil }
       return WaitsSegment(name: name, state: says(check["state"]))
@@ -126,9 +136,20 @@ extension Surface {
     }
     let event = held["action"]?["event"]
     return Waiting(
-      id: id, title: says(held["title"]), says: says(held["says"]), checks: checks, options: options,
+      id: id, title: says(held["title"]), says: says(held["says"]), checks: checks, options: optionsOf(held["options"]),
       event: event?["name"]?.string, context: event?["context"]?.object ?? [:],
       value: held["value"]?["@path"]?.string)
+  }
+
+  private func optionsOf(_ said: JSON?) -> [Option] {
+    (said?.array ?? []).compactMap { option in
+      guard let label = option["label"]?.string else { return nil }
+      let first = option["steps"]?.array?.first
+      return Option(
+        label: label, means: option["means"]?.string, mark: option["mark"]?.string,
+        says: first?["says"]?.string ?? label, settles: first?["settles"]?.string,
+        options: optionsOf(option["options"]))
+    }
   }
 
   /// 「[Opus 5.5] A2UI's action for a press of `option` on `waiting`: what now stands is written at its」
@@ -138,6 +159,7 @@ extension Surface {
     guard let name = waiting.event else { return nil }
     var stands: [String: JSON] = ["option": .string(option.label), "says": .string(option.says)]
     if let settles = option.settles { stands["settles"] = .string(settles) }
+    if !waiting.under.isEmpty { stands["under"] = .array(waiting.under.map(JSON.string)) }
     let now = waiting.value.map { data.setting($0, to: .object(stands)) } ?? data
     let context = waiting.context.mapValues { said -> JSON in
       if let path = said["@path"]?.string { return now.at(path) ?? .null }
@@ -159,9 +181,10 @@ extension Surface {
 //
 // 「[Opus 5.5] The mark an option is drawn as, among the system's own (SF Symbols): the one place an option is」
 // 「[Opus 5.5] given its mark. Its `mark` says it, else what it `means`. An option the island has no mark for」
-// 「[Opus 5.5] is drawn as not known, and is seen to be.」
-func markOf(_ option: Option) -> String {
+// 「[Opus 5.5] is drawn as not known, and is seen to be.」 「[Opus 5.6] An option without a sign has none: nil.」
+func markOf(_ option: Option) -> String? {
   switch option.mark ?? option.means {
+  case nil: return nil
   case "yes": return "checkmark"
   case "no": return "nosign"
   case "merge": return "arrow.triangle.merge"

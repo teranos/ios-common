@@ -163,6 +163,21 @@ private func messageAsLayeSaysIt(whole: Bool) async {
 }
 
 @MainActor
+private func speaksAsTheServiceSaysIt(_ which: String) async {
+  for standing in Activity<WaitsAttributes>.activities {
+    await standing.end(nil, dismissalPolicy: .immediate)
+  }
+  do {
+    let speaks = try speaksDrawn(which)
+    let started = try Activity.request(
+      attributes: speaks.attributes, content: ActivityContent(state: speaks.state, staleDate: nil))
+    said.log("DRAW speaks \(which, privacy: .public) started id=\(started.id, privacy: .public)")
+  } catch {
+    said.log("DRAW speaks not started: \(String(describing: error), privacy: .public)")
+  }
+}
+
+@MainActor
 private func choiceAsANodeSaysIt() async {
   for standing in Activity<WaitsAttributes>.activities {
     await standing.end(nil, dismissalPolicy: .immediate)
@@ -189,6 +204,11 @@ struct DrawApp: App {
         }
         said.log("DRAW ended \(Activity<WaitsAttributes>.activities.count, privacy: .public) standing")
       }
+      return
+    }
+    if let at = arguments.firstIndex(of: "speaks") {
+      let which = arguments.indices.contains(at + 1) ? arguments[at + 1] : "two"
+      Task { @MainActor in await speaksAsTheServiceSaysIt(which) }
       return
     }
     if arguments.contains("choice") {
