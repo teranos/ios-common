@@ -20,6 +20,13 @@ xcodebuild test-without-building -project IslandDraw.xcodeproj -scheme IslandDra
 grep -F -e "OPENED" -e "SMALL" -e "PRESSED" seen/tests.txt
 xcrun simctl spawn "$UDID" log show --last 15m --style compact --predicate 'subsystem == "nl.sbvh.islanddraw"' > seen/draw.log
 grep -F "DRAW" seen/draw.log
+# 「[Opus 5.6] Deny pressed, and nothing came of it in 20 seconds, in runs 52024958443 and 52029052645, on the machine and with」
+# 「[Opus 5.6] the code that answered it before. What iOS itself did with the press is kept, whichever way it went.」
+xcrun simctl spawn "$UDID" log show --last 15m --info --style compact --predicate \
+  'eventMessage CONTAINS "PressDeny" OR eventMessage CONTAINS "LiveActivityIntent" OR (process == "IslandDraw" AND subsystem BEGINSWITH "com.apple.") OR (subsystem == "com.apple.appintents") OR (subsystem == "com.apple.runningboard" AND eventMessage CONTAINS "nl.sbvh.islanddraw.app")' \
+  > seen/press.log
+wc -l seen/press.log
+grep -F "PressDeny" seen/press.log | head -20 | cut -c1-300
 cp /tmp/island-approval/*.png seen/
 for name in approval approval-sending approval-received approval-denied approval-silent; do
   dd-approval/measure "agreed/$name.png" "seen/$name.png" 1122 97 || wrong=1
