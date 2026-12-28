@@ -3,6 +3,7 @@ import SacredError
 import Security
 import UIKit
 import WebKit
+import WidgetKit
 
 // The node, asked from the app's own process as the page asks it: at the
 // origin the app was built for, with the session the page is logged in with.
@@ -19,9 +20,8 @@ import WebKit
 // 「[Opus 5.5] Every failure here is a SacredError made by Island (island/shared/Island.swift),」
 // 「[Opus 5.5] which is what sends it: thrown up, or shown where it happened, never dropped.」
 
-// Where the page holds its session: Info.plist's IslandSession, the key the
-// app's page keeps it under (for QNTX-App, QNTX-Web ts/client/session.ts, KEY).
-private let heldAs = Island.said("IslandSession") ?? "session"
+// Where the page holds its session (for QNTX-App, QNTX-Web ts/client/session.ts, KEY).
+private let heldAs = KeptSession.heldAs
 
 // A node and a session the island's tests give it, in place of what a build
 // names and a page holds (ci/island-tests, against a node on the runner). A
@@ -33,56 +33,32 @@ struct WaitsTestedAgainst {
 }
 var waitsTestedAgainst: WaitsTestedAgainst?
 
-// Where the node is: Info.plist's IslandNode, written when the app is built
-// (apple/ios-project.py), as the page's own API origin is.
 private func theNode() throws -> URL {
   if let tested = waitsTestedAgainst { return tested.node }
-  let said = Island.said("IslandNode")
-  guard let said = said, let node = URL(string: said), node.scheme == "https", node.host != nil else {
-    throw Island.failed(
-      "this build names no node", "Info.plist's IslandNode is \(String(describing: said)), and an https URL is asked",
-      region: "node")
-  }
-  return node
+  return try KeptSession.node()
 }
 
-// A session is kept for the node it is of, by its origin: scheme, host and
-// port, as it was kept before. theNode said both scheme and host are there.
-private func keychain(_ node: URL) -> [String: Any] {
-  var origin = (node.scheme ?? "") + "://" + (node.host ?? "")
-  if let port = node.port { origin += ":" + String(port) }
-  return [
-    kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: heldAs,
-    kSecAttrAccount as String: origin,
-  ]
-}
-
-private func kept(for node: URL) -> String? {
-  var asks = keychain(node)
-  asks[kSecReturnData as String] = true
-  asks[kSecMatchLimit as String] = kSecMatchLimitOne
-  var found: CFTypeRef?
-  let status = SecItemCopyMatching(asks as CFDictionary, &found)
-  if status == errSecItemNotFound { return nil }
-  guard status == errSecSuccess, let raw = found as? Data else {
-    Island.failed("the kept session was not read", "the Keychain answered \(status)", region: "session")
+private func kept(for node: URL, in group: String? = nil) -> String? {
+  do {
+    return try KeptSession.of(node, in: group)
+  } catch {
+    Island.failed("the kept session was not read", from: error, region: "session")
     return nil
   }
-  guard let session = String(data: raw, encoding: .utf8) else {
-    Island.failed("the kept session is not text", "\(raw.count) bytes the Keychain held are not UTF-8", region: "session")
-    return nil
-  }
-  return session
 }
 
-private func keep(_ session: String?, for node: URL) {
-  let gone = SecItemDelete(keychain(node) as CFDictionary)
+private func keep(_ said: String?, for node: URL) {
+  let session = said.flatMap { $0.isEmpty ? nil : $0 }
+  // 「[Opus 5.6] Where the app brings widgets of its own, it is kept where they read it, and they are drawn again with it.」
+  let group = Island.said("IslandKeychain")
+  let another = group.map { kept(for: node, in: $0) != session } ?? false
+  defer { if another { WidgetCenter.shared.reloadAllTimelines() } }
+  let gone = SecItemDelete(KeptSession.item(node) as CFDictionary)
   if gone != errSecSuccess && gone != errSecItemNotFound {
     Island.failed("the kept session was not let go of", "the Keychain answered \(gone)", region: "session")
   }
-  guard let session = session, !session.isEmpty else { return }
-  var adds = keychain(node)
+  guard let session = session else { return }
+  var adds = KeptSession.item(node, in: group)
   adds[kSecValueData as String] = Data(session.utf8)
   // Read with the phone locked too: a press on the lock screen is answered there.
   adds[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -200,6 +176,8 @@ private func restored(_ held: String, to page: WKWebView, at node: URL) async ->
     Island.failed("the node did not say whether the kept session stands", "it answered \(status)", region: "session")
     return (held, "kept-node-answered-\(status)")
   }
+  // 「[Opus 5.6] Where it was kept before the app's widgets could read it, it is kept where they do.」
+  keep(held, for: node)
   let both: String
   do {
     both = String(decoding: try JSONSerialization.data(withJSONObject: [heldAs, held]), as: UTF8.self)

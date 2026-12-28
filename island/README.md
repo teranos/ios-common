@@ -36,10 +36,22 @@ both Info.plists:
 | `mark` | `IslandMark` | The mark drawn on the island: an SF Symbol's name, drawn as the symbol, or a character, drawn as text. |
 | `name` | `IslandName` | The name drawn beside it on the lock screen. |
 | `accent` | `IslandAccent` | The accent, six hex digits. |
+| `widgets` | | May be left out. A folder of the app with widgets of its own. |
 
 The node (`IslandNode`) and the Sentry DSN (`IslandSentry`) are the CI's to
 say, as `ci/ios.nix`'s `island.node` and `island.sentry`. The app's ids also
 name `.island`, and its `Info.ios.plist` says `NSSupportsLiveActivities`.
+
+## 「[Opus 5.6] An app's own widgets」
+
+"right, it would belong to QNTX-App"
+
+「[Opus 5.6] An app whose `apple.json` names `widgets` has that folder's Swift compiled into the widget, beside」
+「[Opus 5.6] `widget/` and `shared/`. It declares `AppWidgets`, a `WidgetBundle`, and what is drawn is all the app's.」
+
+「[Opus 5.6] Such a widget asks the node itself, with the app closed: `WidgetAsks.node(path)`, in the app's session.」
+「[Opus 5.6] For that the app keeps its session in a Keychain group it shares with its widget alone, `IslandKeychain`,」
+「[Opus 5.6] and it is there once the app was opened after the update.」
 
 ## The node says, the app draws
 

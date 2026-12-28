@@ -36,6 +36,10 @@
           '';
         }
         {
+          name = "An app's own widgets are built in, and share its session";
+          run = "python3 ci/ios-project/test.py";
+        }
+        {
           name = "The template evaluates, with an island and without";
           run = ''
             nix eval --impure --json --expr 'import ./ci/ios.nix { tag = "v0"; profile = "p"; }' > /dev/null
