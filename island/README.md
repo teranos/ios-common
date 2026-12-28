@@ -51,7 +51,7 @@ name `.island`, and its `Info.ios.plist` says `NSSupportsLiveActivities`.
 
 「[Opus 5.6] Such a widget asks the node itself, with the app closed: `WidgetAsks.node(path)`, in the app's session.」
 「[Opus 5.6] For that the app keeps its session in a Keychain group it shares with its widget alone, `IslandKeychain`,」
-「[Opus 5.6] and it is there once the app was opened after the update.」
+「[Opus 5.6] and it is there once the app found its page logged in, or put its session back into it, after the update.」
 
 ## The node says, the app draws
 

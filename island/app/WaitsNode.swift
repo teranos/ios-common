@@ -47,24 +47,41 @@ private func kept(for node: URL, in group: String? = nil) -> String? {
   }
 }
 
+// 「[Opus 5.6] Where the app brings widgets of its own (IslandKeychain), it is kept where they read it, and another than before」
+// 「[Opus 5.6] has them drawn again. It is changed where it lies, so a widget that reads meanwhile finds the one or the other.」
 private func keep(_ said: String?, for node: URL) {
-  let session = said.flatMap { $0.isEmpty ? nil : $0 }
-  // 「[Opus 5.6] Where the app brings widgets of its own, it is kept where they read it, and they are drawn again with it.」
   let group = Island.said("IslandKeychain")
-  let another = group.map { kept(for: node, in: $0) != session } ?? false
-  defer { if another { WidgetCenter.shared.reloadAllTimelines() } }
-  let gone = SecItemDelete(KeptSession.item(node) as CFDictionary)
+  let before = kept(for: node, in: group)
+  guard let session = said, !session.isEmpty else {
+    letGo(KeptSession.item(node))
+    if group != nil, before != nil { WidgetCenter.shared.reloadAllTimelines() }
+    return
+  }
+  let item = KeptSession.item(node, in: group)
+  let holds: [String: Any] = [
+    kSecValueData as String: Data(session.utf8),
+    // Read with the phone locked too: a press on the lock screen is answered there.
+    kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+  ]
+  var status = SecItemUpdate(item as CFDictionary, holds as CFDictionary)
+  if status == errSecItemNotFound {
+    status = SecItemAdd(item.merging(holds) { _, new in new } as CFDictionary, nil)
+  }
+  if status != errSecSuccess {
+    Island.failed("the session was not kept", "the Keychain answered \(status)", region: "session")
+    return
+  }
+  guard let group = group else { return }
+  // 「[Opus 5.6] Before the app had widgets it was kept in the app's own group, which the shared one is named after」
+  // 「[Opus 5.6] (apple/ios-project.py).」
+  if group.hasSuffix(".session") { letGo(KeptSession.item(node, in: String(group.dropLast(".session".count)))) }
+  if before != session { WidgetCenter.shared.reloadAllTimelines() }
+}
+
+private func letGo(_ item: [String: Any]) {
+  let gone = SecItemDelete(item as CFDictionary)
   if gone != errSecSuccess && gone != errSecItemNotFound {
     Island.failed("the kept session was not let go of", "the Keychain answered \(gone)", region: "session")
-  }
-  guard let session = session else { return }
-  var adds = KeptSession.item(node, in: group)
-  adds[kSecValueData as String] = Data(session.utf8)
-  // Read with the phone locked too: a press on the lock screen is answered there.
-  adds[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-  let added = SecItemAdd(adds as CFDictionary, nil)
-  if added != errSecSuccess {
-    Island.failed("the session was not kept", "the Keychain answered \(added)", region: "session")
   }
 }
 
@@ -176,8 +193,6 @@ private func restored(_ held: String, to page: WKWebView, at node: URL) async ->
     Island.failed("the node did not say whether the kept session stands", "it answered \(status)", region: "session")
     return (held, "kept-node-answered-\(status)")
   }
-  // 「[Opus 5.6] Where it was kept before the app's widgets could read it, it is kept where they do.」
-  keep(held, for: node)
   let both: String
   do {
     both = String(decoding: try JSONSerialization.data(withJSONObject: [heldAs, held]), as: UTF8.self)
@@ -191,6 +206,8 @@ private func restored(_ held: String, to page: WKWebView, at node: URL) async ->
     Island.failed("the session was not put back into the page", from: error, region: "session")
     return (held, "kept")
   }
+  // 「[Opus 5.6] Where it was kept before the app's widgets could read it, it is kept where they do.」
+  keep(held, for: node)
   waitsIsSeen("restored the session to the page")
   return (held, "restored")
 }
