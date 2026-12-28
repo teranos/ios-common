@@ -3,6 +3,7 @@ import SacredError
 import Security
 import UIKit
 import WebKit
+import WidgetKit
 
 // The node, asked from the app's own process as the page asks it: at the
 // origin the app was built for, with the session the page is logged in with.
@@ -19,9 +20,8 @@ import WebKit
 // 「[Opus 5.5] Every failure here is a SacredError made by Island (island/shared/Island.swift),」
 // 「[Opus 5.5] which is what sends it: thrown up, or shown where it happened, never dropped.」
 
-// Where the page holds its session: Info.plist's IslandSession, the key the
-// app's page keeps it under (for QNTX-App, QNTX-Web ts/client/session.ts, KEY).
-private let heldAs = Island.said("IslandSession") ?? "session"
+// Where the page holds its session (for QNTX-App, QNTX-Web ts/client/session.ts, KEY).
+private let heldAs = KeptSession.heldAs
 
 // A node and a session the island's tests give it, in place of what a build
 // names and a page holds (ci/island-tests, against a node on the runner). A
@@ -33,62 +33,55 @@ struct WaitsTestedAgainst {
 }
 var waitsTestedAgainst: WaitsTestedAgainst?
 
-// Where the node is: Info.plist's IslandNode, written when the app is built
-// (apple/ios-project.py), as the page's own API origin is.
 private func theNode() throws -> URL {
   if let tested = waitsTestedAgainst { return tested.node }
-  let said = Island.said("IslandNode")
-  guard let said = said, let node = URL(string: said), node.scheme == "https", node.host != nil else {
-    throw Island.failed(
-      "this build names no node", "Info.plist's IslandNode is \(String(describing: said)), and an https URL is asked",
-      region: "node")
-  }
-  return node
+  return try KeptSession.node()
 }
 
-// A session is kept for the node it is of, by its origin: scheme, host and
-// port, as it was kept before. theNode said both scheme and host are there.
-private func keychain(_ node: URL) -> [String: Any] {
-  var origin = (node.scheme ?? "") + "://" + (node.host ?? "")
-  if let port = node.port { origin += ":" + String(port) }
-  return [
-    kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: heldAs,
-    kSecAttrAccount as String: origin,
+private func kept(for node: URL, in group: String? = nil) -> String? {
+  do {
+    return try KeptSession.of(node, in: group)
+  } catch {
+    Island.failed("the kept session was not read", from: error, region: "session")
+    return nil
+  }
+}
+
+// 「[Opus 5.6] Where the app brings widgets of its own (IslandKeychain), it is kept where they read it, and another than before」
+// 「[Opus 5.6] has them drawn again. It is changed where it lies, so a widget that reads meanwhile finds the one or the other.」
+private func keep(_ said: String?, for node: URL) {
+  let group = Island.said("IslandKeychain")
+  let before = kept(for: node, in: group)
+  guard let session = said, !session.isEmpty else {
+    letGo(KeptSession.item(node))
+    if group != nil, before != nil { WidgetCenter.shared.reloadAllTimelines() }
+    return
+  }
+  let item = KeptSession.item(node, in: group)
+  let holds: [String: Any] = [
+    kSecValueData as String: Data(session.utf8),
+    // Read with the phone locked too: a press on the lock screen is answered there.
+    kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
   ]
+  var status = SecItemUpdate(item as CFDictionary, holds as CFDictionary)
+  if status == errSecItemNotFound {
+    status = SecItemAdd(item.merging(holds) { _, new in new } as CFDictionary, nil)
+  }
+  if status != errSecSuccess {
+    Island.failed("the session was not kept", "the Keychain answered \(status)", region: "session")
+    return
+  }
+  guard let group = group else { return }
+  // 「[Opus 5.6] Before the app had widgets it was kept in the app's own group, which the shared one is named after」
+  // 「[Opus 5.6] (apple/ios-project.py).」
+  if group.hasSuffix(".session") { letGo(KeptSession.item(node, in: String(group.dropLast(".session".count)))) }
+  if before != session { WidgetCenter.shared.reloadAllTimelines() }
 }
 
-private func kept(for node: URL) -> String? {
-  var asks = keychain(node)
-  asks[kSecReturnData as String] = true
-  asks[kSecMatchLimit as String] = kSecMatchLimitOne
-  var found: CFTypeRef?
-  let status = SecItemCopyMatching(asks as CFDictionary, &found)
-  if status == errSecItemNotFound { return nil }
-  guard status == errSecSuccess, let raw = found as? Data else {
-    Island.failed("the kept session was not read", "the Keychain answered \(status)", region: "session")
-    return nil
-  }
-  guard let session = String(data: raw, encoding: .utf8) else {
-    Island.failed("the kept session is not text", "\(raw.count) bytes the Keychain held are not UTF-8", region: "session")
-    return nil
-  }
-  return session
-}
-
-private func keep(_ session: String?, for node: URL) {
-  let gone = SecItemDelete(keychain(node) as CFDictionary)
+private func letGo(_ item: [String: Any]) {
+  let gone = SecItemDelete(item as CFDictionary)
   if gone != errSecSuccess && gone != errSecItemNotFound {
     Island.failed("the kept session was not let go of", "the Keychain answered \(gone)", region: "session")
-  }
-  guard let session = session, !session.isEmpty else { return }
-  var adds = keychain(node)
-  adds[kSecValueData as String] = Data(session.utf8)
-  // Read with the phone locked too: a press on the lock screen is answered there.
-  adds[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-  let added = SecItemAdd(adds as CFDictionary, nil)
-  if added != errSecSuccess {
-    Island.failed("the session was not kept", "the Keychain answered \(added)", region: "session")
   }
 }
 
@@ -213,6 +206,8 @@ private func restored(_ held: String, to page: WKWebView, at node: URL) async ->
     Island.failed("the session was not put back into the page", from: error, region: "session")
     return (held, "kept")
   }
+  // 「[Opus 5.6] Where it was kept before the app's widgets could read it, it is kept where they do.」
+  keep(held, for: node)
   waitsIsSeen("restored the session to the page")
   return (held, "restored")
 }

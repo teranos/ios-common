@@ -326,5 +326,9 @@ struct IslandWidgets: WidgetBundle {
     if #available(iOS 17.2, *) {
       WaitsLiveActivity()
     }
+    // 「[Opus 5.6] AppWidgets is the app's own, in the folder its apple.json names (apple/ios-project.py).」
+    #if ISLAND_WIDGETS
+      AppWidgets().body
+    #endif
   }
 }
