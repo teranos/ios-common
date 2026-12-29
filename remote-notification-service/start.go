@@ -129,6 +129,7 @@ func (s *service) Start(ctx context.Context, said *rnsv1.StartRequest) (*rnsv1.S
 	case !began:
 		return nil, refusal(connect.CodeAlreadyExists, origin.Make(not(surface, title, rnsv1.Reason_REASON_NAME_TAKEN, "%s is started already", name)))
 	}
+	t.Since = starting.Started
 	if _, err := s.apple.send(ctx, t); err != nil {
 		// 「[Fable 5.2] Apple did not take it, so nothing is going: the name is given back, and where it could not be,」
 		// 「[Fable 5.2] the refusal says that too.」

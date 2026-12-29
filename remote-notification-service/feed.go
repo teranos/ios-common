@@ -190,7 +190,7 @@ func (s *service) feeds(ctx context.Context, name, id, start, fed string, t told
 		return took, false, no
 	}
 	now := s.now()
-	t.Token = taken.Token
+	t.Token, t.Since = taken.Token, taken.Started
 	if t.Priority, err = s.priority(ctx, id, taken, now); err != nil {
 		why := "its send at priority 10 was not kept, and Apple was not told: " + err.Error()
 		if err := s.store.unput(context.WithoutCancel(ctx), id, ticket); err != nil {

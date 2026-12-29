@@ -359,6 +359,7 @@ func (s *service) ask(ctx context.Context, caller string, a asked) answer {
 			return refuse(http.StatusConflict, "%s is started already", a.Activity)
 		}
 	}
+	t.Since = kept.Started
 	sent, err := s.apple.send(ctx, t)
 	// 「[Opus 5.5] What Apple did not take changed nothing: its send at 10 is given back.」
 	back := ""
