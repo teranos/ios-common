@@ -234,6 +234,37 @@ final class AKeptErrorIsReadAsTheRenderReadsIt: XCTestCase {
     XCTAssertEqual(fits.shown, ["two", "three"])
   }
 
+  // 「[Claude] As QNTX keeps an Error now, in the shape of error.proto: its place stands beside its title, its」
+  // 「[Claude] why is its chain, and its trace is what it passed.」
+  func testAnErrorInTheShapeOfErrorProtoIsReadAsTheRenderReadsIt() throws {
+    let said = """
+      {"id": "qntx-1798673633861-1", "at": "2026-12-30T23:33:53.861951185Z", "severity": "SEVERITY_PANIC",
+       "title": "Sentry refuses this node's errors", "surface": "sentry", "region": "usage",
+       "chain": [{"source": "qntx", "location": "server.sentryShown:56", "message": "usage_exceeded for the organization"}],
+       "passed": [{"location": "server.HandlePhones:12", "message": "the island asked"}]}
+      """
+    let kept = try XCTUnwrap(keptOf(try JSONDecoder().decode(JSON.self, from: Data(said.utf8))))
+    XCTAssertEqual(kept.severity, "panic")
+    XCTAssertEqual(kept.title, "Sentry refuses this node's errors")
+    XCTAssertEqual(kept.why, "usage_exceeded for the organization")
+    XCTAssertEqual(kept.place, "sentry · usage")
+    XCTAssertEqual(kept.location, "server.sentryShown:56")
+    XCTAssertEqual(kept.trace, ["the island asked"])
+  }
+
+  // 「[Claude] What is kept in that shape and is no Error whole, here one that says no severity, is read for」
+  // 「[Claude] what it says, and drawn as an error.」
+  func testWhatIsKeptInThatShapeAndIsNoErrorIsReadForWhatItSays() throws {
+    let said = #"{"title": "nothing waits", "surface": "collected", "chain": [{"location": "collected.rs:682", "message": "canceled"}]}"#
+    let kept = try XCTUnwrap(keptOf(try JSONDecoder().decode(JSON.self, from: Data(said.utf8))))
+    XCTAssertEqual(kept.severity, "error")
+    XCTAssertEqual(kept.title, "nothing waits")
+    XCTAssertEqual(kept.why, "canceled")
+    XCTAssertEqual(kept.place, "collected")
+    XCTAssertEqual(kept.location, "collected.rs:682")
+    XCTAssertEqual(kept.trace, [])
+  }
+
   // 「[Opus 5.5] Nothing kept, nothing drawn; kept, never drawn as nothing.」
   func testNothingKeptIsNoneAndWhatIsKeptIsNeverBlank() throws {
     XCTAssertNil(keptOf(nil))

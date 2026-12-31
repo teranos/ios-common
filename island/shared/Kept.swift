@@ -1,4 +1,5 @@
 import Foundation
+import SacredError
 
 // "the error has personality, the live activity changes, it needs to being me to the app wth the full callchain"
 // "and the personality o the error already exists"
@@ -20,21 +21,55 @@ struct Kept: Hashable {
   var trace: [String]
 }
 
+// "sacred-error should be the main owner of what we see as an error, the way an end user would experience it."
 /// 「[Opus 5.5] What was kept, read, or nil when nothing was. A kept Error with no title still stands as one:」
 /// 「[Opus 5.5] an Error is never drawn as nothing.」
+/// 「[Claude] An Error whole is read by sacred-error, in either shape it is said in. What is kept and is」
+/// 「[Claude] no Error whole is read for what it says, in either shape too.」
 func keptOf(_ failure: JSON?) -> Kept? {
   guard let failure else { return nil }
+  do {
+    let whole = try JSONDecoder().decode(SacredError.self, from: JSONEncoder().encode(failure))
+    return kept(
+      severity: whole.severity.rawValue, title: whole.title, why: whole.why,
+      surface: whole.context.surface, region: whole.context.region,
+      location: whole.location, trace: whole.trace)
+  } catch {
+    // 「[Claude] It is no Error whole, and what it says is drawn: never nothing.」
+    return keptAsSaid(failure)
+  }
+}
+
+// 「[Claude] In the shape of error.proto the surface and region stand beside the title, the why is its chain's」
+// 「[Claude] words and the location its first link's, the trace is what came before and what it passed, and」
+// 「[Claude] the severity is SEVERITY_ and its name. In the shape before it, each is its own member.」
+private func keptAsSaid(_ failure: JSON) -> Kept {
+  func said(_ member: String) -> String? { failure[member]?.string }
+  func links(_ member: String) -> [JSON] { failure[member]?.array ?? [] }
+  let chain = links("chain")
   let context = failure["context"]
-  let place = [context?["surface"]?.string, context?["region"]?.string]
-    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-  let title = failure["title"]?.string ?? ""
-  return Kept(
-    severity: failure["severity"]?.string ?? "error",
+  let severity = said("severity").map { $0.lowercased().replacingOccurrences(of: "severity_", with: "") }
+  return kept(
+    severity: severity ?? "error",
+    title: said("title") ?? "",
+    why: said("why") ?? chain.compactMap { $0["message"]?.string }.joined(separator: ": "),
+    surface: context?["surface"]?.string ?? said("surface"),
+    region: context?["region"]?.string ?? said("region"),
+    location: said("location") ?? chain.first?["location"]?.string,
+    trace: failure["trace"]?.array?.compactMap(\.string)
+      ?? (links("before") + links("passed")).compactMap { $0["message"]?.string })
+}
+
+private func kept(
+  severity: String, title: String, why: String, surface: String?, region: String?, location: String?, trace: [String]
+) -> Kept {
+  Kept(
+    severity: severity,
     title: title.isEmpty ? "a press was not done, and what it kept says no title" : title,
-    why: failure["why"]?.string ?? "",
-    place: place,
-    location: failure["location"]?.string ?? "",
-    trace: failure["trace"]?.array?.compactMap(\.string) ?? [])
+    why: why,
+    place: [surface, region].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
+    location: location ?? "",
+    trace: trace)
 }
 
 /// 「[Opus 5.5] The trace a Live Activity has room for: its last `room` hops, and how many above them are」
