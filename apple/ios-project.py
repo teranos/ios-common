@@ -98,7 +98,7 @@ WIDGETS_WITH = """        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ISL
 ISLAND_PACKAGES = """packages:
   SacredError:
     url: https://github.com/teranos/sacred-error
-    revision: 08be9e1b413c497bdb452a1cc621e161dd14d9de
+    revision: 31c70931befdb6bb888b269b04fbd3f22979c254
 """
 
 
