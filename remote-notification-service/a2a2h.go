@@ -152,6 +152,7 @@ func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequ
 	case !began:
 		return nil, refuses(because(connect.CodeUnavailable, rnsv1.Reason_REASON_AGAIN, "another start of %s came meanwhile%s", name, ended))
 	}
+	t.Since = starting.Started
 	if _, err := s.apple.send(ctx, t); err != nil {
 		var no *refused
 		if errors.As(err, &no) {

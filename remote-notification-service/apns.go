@@ -121,6 +121,8 @@ type told struct {
 	Stale      int64
 	Dismissal  int64
 	Priority   int
+	// 「[Opus 5.6] Since is when the activity started, in unix seconds. 0 is one that starts now.」
+	Since int64
 }
 
 func (t told) body(at int64) ([]byte, error) {
@@ -142,6 +144,16 @@ func (t told) body(at int64) ([]byte, error) {
 		}
 		state["alerted"] = json.RawMessage(strconv.FormatInt(at, 10))
 		aps["content-state"] = state
+	}
+	if t.Event != eventEnd {
+		// "for some reason the incoming one isnt placed on top or something like that."
+		// 「[Opus 5.6] Apple shows the highest score, and of equal scores the one that started first. So the score is」
+		// 「[Opus 5.6] when it started, and each update says it again: an older one does not come before a newer.」
+		since := t.Since
+		if since == 0 {
+			since = at
+		}
+		aps["relevance-score"] = since
 	}
 	if t.Stale != 0 {
 		aps["stale-date"] = t.Stale

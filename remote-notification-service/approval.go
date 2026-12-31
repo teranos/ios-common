@@ -207,6 +207,7 @@ func (s *service) asksOnThePhone(ctx context.Context, asking *activity, word, qu
 	case !began:
 		return nil
 	}
+	t.Since = asking.Started
 	if _, err := s.apple.send(ctx, t); err != nil {
 		var no *refused
 		if errors.As(err, &no) {
