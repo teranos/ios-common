@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -67,6 +68,11 @@ func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequ
 		return nil, invalid("a start alerts the person, and this has no title to alert with")
 	case len(said.GetA2Ui()) == 0:
 		return nil, invalid("a start displays something, and this has no a2ui")
+	}
+	if tell := said.GetTell(); tell != "" {
+		if at, err := url.Parse(tell); err != nil || at.Scheme != "https" || at.Host == "" {
+			return nil, invalid("a caller is told of a press at an https address, and " + tell + " is none")
+		}
 	}
 	if word != "" {
 		if no := oneWord(word); no != nil {
@@ -141,7 +147,7 @@ func (c a2a2hCalls) Start(ctx context.Context, said *rnsv1.A2A2HServiceStartRequ
 		return nil, refuses(because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "what was pressed before was not read, and Apple was not told: %v%s", err, ended))
 	}
 	now = s.now()
-	starting := &activity{ID: id, Caller: caller, Phone: phone, Started: now.Unix(), Start: start, State: state, Urgent: []int64{now.Unix()}, Expires: now.Add(messageKept).Unix()}
+	starting := &activity{ID: id, Caller: caller, Phone: phone, Started: now.Unix(), Start: start, State: state, Urgent: []int64{now.Unix()}, Expires: now.Add(messageKept).Unix(), Tell: said.GetTell()}
 	if was != nil {
 		starting.Presses, starting.Pressed = pressesSince(was.Presses, now.Add(-messageKept).UnixMilli()), was.Pressed
 	}
@@ -390,10 +396,23 @@ func (s *service) pressOnMessage(ctx context.Context, phone, id, start, option s
 			return because(connect.CodeInternal, rnsv1.Reason_REASON_FAILED, "the press was not kept: %v", err)
 		}
 		if took {
-			return nil
+			return s.toldOf(ctx, a, id, start)
 		}
 	}
 	return because(connect.CodeAborted, rnsv1.Reason_REASON_AGAIN, "%s#%s changed each of the 3 times it was pressed; the press is not taken", id, start)
+}
+
+// 「[Fable 5.2] The press is kept before its caller is told. Not told, the phone is answered why: the person pressed,」
+// 「[Fable 5.2] and it is theirs to know that nothing came of it. A press again is told again.」
+func (s *service) toldOf(ctx context.Context, a *activity, id, start string) *why {
+	if a.Tell == "" {
+		return nil
+	}
+	name := strings.TrimPrefix(id, a2a2hKept+a.Caller+"/")
+	if err := s.tells.tell(ctx, a.Tell, name, id+"#"+start); err != nil {
+		return because(connect.CodeUnavailable, rnsv1.Reason_REASON_FAILED, "the press on %s is kept, and %s was not told of it: %v", name, a.Tell, err)
+	}
+	return nil
 }
 
 func (c a2a2hCalls) Answer(ctx context.Context, said *rnsv1.A2A2HServiceAnswerRequest) (*rnsv1.A2A2HServiceAnswerResponse, error) {

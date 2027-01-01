@@ -59,6 +59,9 @@ func (s *service) one(ctx context.Context, raw json.RawMessage, serve func(conte
 	return serve(answering(ctx), &request)
 }
 
+// 「[Fable 5.2] tellWithin is how long the caller of a message has to take that it was pressed: the phone waits for it.」
+const tellWithin = 3 * time.Second
+
 // 「[Opus 5.5] answerAfter is how long a call keeps once its own time runs out: to write its refusal to CloudWatch and」
 // 「[Opus 5.5] answer it, before the Lambda's timeout ends the call with neither.」
 const answerAfter = 2 * time.Second
@@ -203,13 +206,14 @@ func main() {
 		log.Fatalf("AWS's configuration was not loaded: %v", err)
 	}
 	store := dynamo{db: dynamodb.NewFromConfig(cfg), table: need("TABLE")}
-	// 「[Opus 5.5] PhoneService is this same program, started with the phones' secret: it hears phones, and sends nothing.」
+	// 「[Opus 5.5] PhoneService is this same program, started with the phones' secret: it hears phones, and sends Apple nothing.」
+	// 「[Fable 5.2] A press on a message is told to the message's caller from here, where the press arrives.」
 	if name := os.Getenv("PHONE_SECRET_PARAMETER"); name != "" {
 		secret, err := ssm.NewFromConfig(cfg).GetParameter(ctx, &ssm.GetParameterInput{Name: aws.String(name), WithDecryption: aws.Bool(true)})
 		if err != nil {
 			log.Fatalf("the phones' secret was not read: %v", err)
 		}
-		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value)}
+		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value), tells: tells{client: &http.Client{Timeout: tellWithin}}}
 		lambda.Start(s.phoneService())
 		return
 	}
@@ -234,6 +238,7 @@ func main() {
 		apple:   apple,
 		now:     time.Now,
 		wait:    pause,
+		tells:   tells{client: &http.Client{Timeout: tellWithin}},
 	}
 	lambda.Start(s.invoked())
 }

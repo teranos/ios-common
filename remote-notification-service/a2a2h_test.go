@@ -695,3 +695,82 @@ func TestTheHoursOfA2A2HAreNotAskedOfDynamoDB(t *testing.T) {
 		t.Fatalf("DynamoDB was asked %q", seen.calls)
 	}
 }
+
+// 「[Fable 5.2] The caller of a message, as the service tells it of a press.」
+type laye struct {
+	heard []string
+	down  error
+}
+
+func (l *laye) tell(_ context.Context, to, activity, start string) error {
+	if l.down != nil {
+		return l.down
+	}
+	l.heard = append(l.heard, to+" "+activity+" "+start)
+	return nil
+}
+
+func toldAt(t *testing.T, s *service, clock *at, told *laye) (rnsv1connect.A2A2HServiceClient, *rnsv1.A2A2HServiceStartResponse) {
+	t.Helper()
+	s.tells = told
+	calls, _, _ := speaking(t, s, clock)
+	asked := wantsToSpeak(t, "Rose", "Tulip", "one")
+	asked.Tell = "https://laye.example/laye/device/pressed"
+	started, err := calls.Start(context.Background(), asked)
+	if err != nil {
+		t.Fatalf("it was refused: %v", err)
+	}
+	return calls, started
+}
+
+func TestAPressIsToldOnceToTheCallerOfItsMessageWhichThenReadsIt(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, _ := serviceAt(clock)
+	told := &laye{}
+	calls, started := toldAt(t, s, clock, told)
+	if len(told.heard) != 0 {
+		t.Fatalf("it was told %v before anything was pressed", told.heard)
+	}
+	presses(t, s, started.GetStart(), "send now")
+	if want := "https://laye.example/laye/device/pressed Rose " + started.GetStart(); !slices.Equal(told.heard, []string{want}) {
+		t.Fatalf("it was told %v, and not once %q", told.heard, want)
+	}
+	if options, _ := optionsRead(t, calls, 0); !slices.Equal(options, []string{"send now"}) {
+		t.Fatalf("told, it read %v", options)
+	}
+}
+
+func TestAPressItsCallerWasNotToldOfIsKeptAndThePhoneIsAnsweredWhy(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, _, _ := serviceAt(clock)
+	told := &laye{down: errors.New("laye.example did not answer")}
+	calls, started := toldAt(t, s, clock, told)
+	said := s.pressed(context.Background(), pressing(started.GetStart(), "", "send now"))
+	if said.Status == http.StatusOK || !strings.Contains(said.Why, "is kept") || !strings.Contains(said.Why, "laye.example did not answer") {
+		t.Fatalf("the phone was answered %+v", said)
+	}
+	if options, _ := optionsRead(t, calls, 0); !slices.Equal(options, []string{"send now"}) {
+		t.Fatalf("the press that was not told reads %v", options)
+	}
+	told.down = nil
+	presses(t, s, started.GetStart(), "send now")
+	if len(told.heard) != 1 {
+		t.Fatalf("pressed again, it was told %v", told.heard)
+	}
+}
+
+func TestAStartThatIsToldNowhereOverHTTPSIsRefused(t *testing.T) {
+	clock := &at{time.Unix(1_800_000_000, 0)}
+	s, k, a := serviceAt(clock)
+	calls, _, caller := speaking(t, s, clock)
+	asked := wantsToSpeak(t, "Rose", "Tulip", "one")
+	asked.Tell = "http://laye.example/laye/device/pressed"
+	_, err := calls.Start(context.Background(), asked)
+	refused := refusedWith(t, err, connect.CodeInvalidArgument, rnsv1.Reason_REASON_INVALID)
+	if why, _ := json.Marshal(refused); !strings.Contains(string(why), "http://laye.example/laye/device/pressed is none") {
+		t.Fatalf("it was refused with %s", why)
+	}
+	if k[a2a2hID(caller, "Rose")] != nil || len(a.told) != 0 {
+		t.Fatalf("it was kept, or Apple was told: %d", len(a.told))
+	}
+}

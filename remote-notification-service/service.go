@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -11,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -84,6 +86,8 @@ type activity struct {
 	// 「[Opus 5.6] Pressed is the number of the last of Presses.」
 	Presses []press `dynamodbav:"presses,omitempty"`
 	Pressed int64   `dynamodbav:"pressed"`
+	// 「[Fable 5.2] Tell is where the caller of a message is told of a press on it: A2A2HServiceStartRequest.tell.」
+	Tell string `dynamodbav:"tell,omitempty"`
 	// 「[Opus 5.6] Face is a phone's own: RegisterPhoneRequest.face, as rns.proto says it.」
 	Face []byte `dynamodbav:"face,omitempty"`
 }
@@ -192,6 +196,44 @@ type service struct {
 	phones string
 	// 「[Opus 5.5] callers are the did:keys whose signature lets a request in.」
 	callers []string
+	// 「[Fable 5.2] tells says a press on a message to the caller that put the message there.」
+	tells teller
+}
+
+// "it is this thing i need to go through about how most of what I have built is with this awful polling cancer built into everything."
+// "as if it's the pattern to copy."
+// 「[Fable 5.2] Whoever has the news tells it. The press is here first, so the service says it once to the caller of」
+// 「[Fable 5.2] the message, which then reads it with Answer. What is told is only that there is a press: what was」
+// 「[Fable 5.2] pressed is read from the service by the caller's own signature, so nobody can tell a press that was not made.」
+type teller interface {
+	tell(ctx context.Context, to, activity, start string) error
+}
+
+type tells struct{ client *http.Client }
+
+func (t tells) tell(ctx context.Context, to, activity, start string) error {
+	body, err := json.Marshal(map[string]string{"activity": activity, "start": start})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, to, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("content-type", "application/json")
+	answer, err := t.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer answer.Body.Close()
+	said, err := io.ReadAll(answer.Body)
+	if err != nil {
+		return fmt.Errorf("it answered %d, and what it said was not read: %w", answer.StatusCode, err)
+	}
+	if answer.StatusCode/100 != 2 {
+		return fmt.Errorf("it answered %d: %s", answer.StatusCode, said)
+	}
+	return nil
 }
 
 // 「[Opus 5.5] asked is what a caller says: which of its activities, on which phone, and what Apple is to be told.」
