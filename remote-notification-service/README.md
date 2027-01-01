@@ -51,6 +51,7 @@ Presentation is governed by: [AXIOMAS](../island/AXIOMAS.md)
 | 4 | Press, Answer | Any option shown can be pressed, and the activity stays. `activity a2a2h answer` prints every press. | #68, merged |
 | 5 | The island | "the cller decides what does go into those 4 buttons" As the pictures soft-locked below. An option without a sign is drawn with its text. An option that holds options opens them. "a press should not take it off my phone" | #70, merged |
 | 6 | A silent phone | Start answers once the phone has said it has the message. Where it does not say so in 10 seconds: REASON_PHONE_SILENT. | #67, merged |
+| 7 | A press is told | A start says where its caller is told, as `tell`. A press is kept, and its caller is told once that there is one; it reads it with Answer. Not told, the phone is answered why. Nobody asks for a press that was not made. | this PR |
 
 "i soft-lock this one"
 「[Opus 5.6] The island opened, with send now and cancel: https://claude.ai/artifact/T76fp1mV8HpWjtZMRSrmQM」
