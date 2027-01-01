@@ -213,7 +213,7 @@ func main() {
 		if err != nil {
 			log.Fatalf("the phones' secret was not read: %v", err)
 		}
-		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value), tells: tells{client: &http.Client{Timeout: tellWithin}}}
+		s := &service{store: store, now: time.Now, phones: aws.ToString(secret.Parameter.Value), tells: telling(&http.Client{Timeout: tellWithin})}
 		lambda.Start(s.phoneService())
 		return
 	}
@@ -238,7 +238,7 @@ func main() {
 		apple:   apple,
 		now:     time.Now,
 		wait:    pause,
-		tells:   tells{client: &http.Client{Timeout: tellWithin}},
+		tells:   telling(&http.Client{Timeout: tellWithin}),
 	}
 	lambda.Start(s.invoked())
 }

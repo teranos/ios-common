@@ -410,7 +410,11 @@ func (s *service) toldOf(ctx context.Context, a *activity, id, start string) *wh
 	}
 	name := strings.TrimPrefix(id, a2a2hKept+a.Caller+"/")
 	if err := s.tells.tell(ctx, a.Tell, name, id+"#"+start); err != nil {
-		return because(connect.CodeUnavailable, rnsv1.Reason_REASON_FAILED, "the press on %s is kept, and %s was not told of it: %v", name, a.Tell, err)
+		at := "its caller"
+		if to, unread := url.Parse(a.Tell); unread == nil && to.Host != "" {
+			at = to.Host
+		}
+		return because(connect.CodeUnavailable, rnsv1.Reason_REASON_FAILED, "the press on %s is kept, and %s was not told of it: %v", name, at, err)
 	}
 	return nil
 }

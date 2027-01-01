@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -211,6 +212,19 @@ type teller interface {
 
 type tells struct{ client *http.Client }
 
+// 「[Fable 5.2] telling tells over client, and goes nowhere the caller did not name: an address that sends it on is」
+// 「[Fable 5.2] answered as it answered, which is no taking of what was told.」
+func telling(client *http.Client) tells {
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return tells{client: client}
+}
+
+// 「[Fable 5.2] saidAtMost is how much of what a caller answers a telling with is read: what it refuses with is an」
+// 「[Fable 5.2] Error, which is small, and a phone's press waits on this with 128 MiB.」
+const saidAtMost = 64 << 10
+
+// 「[Fable 5.2] The address a caller is told at holds a word only the caller and the service know. So no error of a」
+// 「[Fable 5.2] telling says the address: the phone that pressed is answered with it.」
 func (t tells) tell(ctx context.Context, to, activity, start string) error {
 	body, err := json.Marshal(map[string]string{"activity": activity, "start": start})
 	if err != nil {
@@ -218,22 +232,30 @@ func (t tells) tell(ctx context.Context, to, activity, start string) error {
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, to, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return errors.New("its address made no request")
 	}
 	req.Header.Set("content-type", "application/json")
 	answer, err := t.client.Do(req)
 	if err != nil {
+		var at *url.Error
+		if errors.As(err, &at) {
+			return at.Err
+		}
 		return err
 	}
 	defer answer.Body.Close()
-	said, err := io.ReadAll(answer.Body)
-	if err != nil {
+	// 「[Fable 5.2] It took what was told by its status: what it says beside a 2xx is not waited for.」
+	if answer.StatusCode/100 == 2 {
+		return nil
+	}
+	said, err := io.ReadAll(io.LimitReader(answer.Body, saidAtMost+1))
+	switch {
+	case err != nil:
 		return fmt.Errorf("it answered %d, and what it said was not read: %w", answer.StatusCode, err)
+	case len(said) > saidAtMost:
+		return fmt.Errorf("it answered %d, and the first %d bytes of what it said are: %s", answer.StatusCode, saidAtMost, said[:saidAtMost])
 	}
-	if answer.StatusCode/100 != 2 {
-		return fmt.Errorf("it answered %d: %s", answer.StatusCode, said)
-	}
-	return nil
+	return fmt.Errorf("it answered %d: %s", answer.StatusCode, said)
 }
 
 // 「[Opus 5.5] asked is what a caller says: which of its activities, on which phone, and what Apple is to be told.」
