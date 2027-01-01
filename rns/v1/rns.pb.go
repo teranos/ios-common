@@ -1228,12 +1228,16 @@ type A2A2HServiceStartRequest struct {
 	// 「[Fable 5.2] The agent that wants to speak.」
 	Activity string `protobuf:"bytes,1,opt,name=activity,proto3" json:"activity,omitempty"`
 	// 「[Fable 5.2] The agent it wants to speak to.」
-	To            string             `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
-	Phone         string             `protobuf:"bytes,3,opt,name=phone,proto3" json:"phone,omitempty"`
-	Word          string             `protobuf:"bytes,4,opt,name=word,proto3" json:"word,omitempty"`
-	Title         string             `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
-	Body          string             `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
-	A2Ui          []*structpb.Struct `protobuf:"bytes,7,rep,name=a2ui,proto3" json:"a2ui,omitempty"`
+	To    string             `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
+	Phone string             `protobuf:"bytes,3,opt,name=phone,proto3" json:"phone,omitempty"`
+	Word  string             `protobuf:"bytes,4,opt,name=word,proto3" json:"word,omitempty"`
+	Title string             `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
+	Body  string             `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
+	A2Ui  []*structpb.Struct `protobuf:"bytes,7,rep,name=a2ui,proto3" json:"a2ui,omitempty"`
+	// "we will never everpay a cent to cloudfront as along as we can do something on our side"
+	// 「[Fable 5.2] Where its caller is told that something was pressed on it, as an https address. Told, the caller」
+	// 「[Fable 5.2] reads the press with Answer: nobody asks for a press that was not made. Empty, nobody is told.」
+	Tell          string `protobuf:"bytes,8,opt,name=tell,proto3" json:"tell,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1315,6 +1319,13 @@ func (x *A2A2HServiceStartRequest) GetA2Ui() []*structpb.Struct {
 		return x.A2Ui
 	}
 	return nil
+}
+
+func (x *A2A2HServiceStartRequest) GetTell() string {
+	if x != nil {
+		return x.Tell
+	}
+	return ""
 }
 
 type A2A2HServiceStartResponse struct {
@@ -2032,7 +2043,7 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x06answer\x18\x06 \x01(\x0e2\x10.rns.v1.ApprovalR\x06answer\x12\x1c\n" +
 	"\tsignature\x18\a \x01(\fR\tsignature\"C\n" +
 	"\rPressResponse\x122\n" +
-	"\x06closes\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes\"\xc7\x01\n" +
+	"\x06closes\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06closes\"\xdb\x01\n" +
 	"\x18A2A2HServiceStartRequest\x12\x1a\n" +
 	"\bactivity\x18\x01 \x01(\tR\bactivity\x12\x0e\n" +
 	"\x02to\x18\x02 \x01(\tR\x02to\x12\x14\n" +
@@ -2040,7 +2051,8 @@ const file_rns_v1_rns_proto_rawDesc = "" +
 	"\x04word\x18\x04 \x01(\tR\x04word\x12\x14\n" +
 	"\x05title\x18\x05 \x01(\tR\x05title\x12\x12\n" +
 	"\x04body\x18\x06 \x01(\tR\x04body\x12+\n" +
-	"\x04a2ui\x18\a \x03(\v2\x17.google.protobuf.StructR\x04a2ui\"]\n" +
+	"\x04a2ui\x18\a \x03(\v2\x17.google.protobuf.StructR\x04a2ui\x12\x12\n" +
+	"\x04tell\x18\b \x01(\tR\x04tell\"]\n" +
 	"\x19A2A2HServiceStartResponse\x12\x14\n" +
 	"\x05start\x18\x01 \x01(\tR\x05start\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\x8c\x01\n" +
